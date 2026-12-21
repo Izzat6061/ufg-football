@@ -1,0 +1,11 @@
+# UFG Fotball 26 ikonka
+
+Yakuniy ikonka foydalanuvchi ko'rsatgan `Downloads/IMG_2400.PNG` rasmiga asoslangan. Rasmning tashqi oq burchaklari va metall romi olib tashlanib, stadion foni butun kvadratga davom ettirildi. Futbolchi va UFG yozuvi saqlandi. Asl kirish fayli `IMG_2400_original.png`, tayyor rasm `UFG_Fotball_26_icon_master.png`.
+
+Tahrirlash uchun built-in `image_gen` ishlatildi. APK ushbu rasmni `@mipmap/ic_launcher` orqali oladi. API 26+ uchun adaptive icon, API 24/25 uchun besh density PNG berilgan. Oq qo'shimcha inset yo'q. `previews/icon-circle.png` va boshqa shakllar desktopda chizilgan mask ko'rinishlari; telefon skrinshotlari emas.
+
+Adaptive qatlamdagi 16.667% ichki joylashuv Androidning 108/72 o'lchov nisbatini hisobga oladi: rasm ko'rinadigan maydonni to'ldiradi, tashqi qism to'q fon bilan qoplanadi. Asos: [Android AdaptiveIconDrawable](https://developer.android.com/reference/android/graphics/drawable/AdaptiveIconDrawable), [InsetDrawable](https://developer.android.com/reference/android/graphics/drawable/InsetDrawable).
+
+Yakuniy prompt:
+
+> Use case: precise-object-edit. Asset type: opaque full-bleed square Android app icon for UFG. Edit ONLY the supplied IMG_2400 image. It shows a footballer in a red Portugal shirt and the large white UFG wordmark over a dark monochrome stadium. The unwanted feature is the pre-baked rounded square silver border and white areas outside it at the four corners. Remove that outer white background and metallic perimeter frame. Extend the EXISTING dark stadium imagery smoothly to fill the entire square edge to edge, with no white external margins, no rounded outer corners baked in, no transparent padding. Preserve the exact footballer identity, face, hair, pose, red shirt, logos and exact UFG lettering design. Keep the original visual style and composition recognizable. Place the entire important foreground (head/torso and complete UFG wordmark) within the central 65 percent of the square so Android adaptive circular/squircle icon masks will not crop the face or lettering. A slight zoom-out is allowed solely for this mask-safe fitting; fill the surrounding space with the same dark stadium background. No other text, no new objects, no redesign, no change to the face, no white border. Output a single 1024x1024 square launcher-ready raster.

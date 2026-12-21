@@ -1,0 +1,34 @@
+# UFG Football style. Same as upstream/League-Soccer-master/.clang-format, but
+# include order is preserved: several UFG files rely on #undef NDEBUG or
+# feature macros placed before specific includes.
+---
+Language: Cpp
+BasedOnStyle: Google
+ColumnLimit: 100
+AccessModifierOffset: -2
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+PointerAlignment: Left
+SortIncludes: Never
+ReflowComments: false
+BreakStringLiterals: false
+FixNamespaceComments: false
+SortUsingDeclarations: Never
+InsertBraces: false
+RemoveParentheses: Leave
+Standard: c++17
+---
+Language: Java
+BasedOnStyle: Google
+ColumnLimit: 100
+SortIncludes: Never
+ReflowComments: false
+BreakStringLiterals: false
+FixNamespaceComments: false
+SortUsingDeclarations: Never
+InsertBraces: false
+RemoveParentheses: Leave
+...
