@@ -1,0 +1,3106 @@
+{
+  "schema": 2,
+  "records": [
+    {
+      "name": "bellingham",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\bellingham.bytes",
+      "sha256": "86f4fd5e06418695e10ad0b313f39413f46b54665550caf2825b97ab8f26a0ae",
+      "vertices": 18213,
+      "triangles": 23725,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_bellingham_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_bellingham_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_bellingham_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_bellingham_skin_3.png",
+          "kit": false,
+          "name": "avaturn_hair_2_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_bellingham_skin_4.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_bellingham_kit_5.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1305225,
+      "bounds": {
+        "sourceHeight": 1.8465002809971338
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.3304429951122277e-16,
+            0.0008282638583788488,
+            1.059587561486083
+          ],
+          [
+            -5.452430350934549e-15,
+            0.06869589494974816,
+            1.5390395197684543
+          ],
+          [
+            0.20982886750641017,
+            0.05306976131713859,
+            1.5183864148333721
+          ],
+          [
+            0.19982886750641016,
+            0.05306976131713859,
+            1.188386414833372
+          ],
+          [
+            -0.20982886750641286,
+            0.05306976131713611,
+            1.5183864148333703
+          ],
+          [
+            -0.19982886750641285,
+            0.05306976131713611,
+            1.1883864148333703
+          ],
+          [
+            0.08911752001984201,
+            -0.0008595842566559807,
+            0.9286393416557401
+          ],
+          [
+            0.08911752001984201,
+            -0.0008595842566559807,
+            0.5086393416557402
+          ],
+          [
+            0.08911752001984201,
+            -0.04085958425665598,
+            0.06863934165574015
+          ],
+          [
+            -0.0891175166486637,
+            -0.0008595869402642447,
+            0.9286393990542414
+          ],
+          [
+            -0.0891175166486637,
+            -0.0008595869402642447,
+            0.5086393990542415
+          ],
+          [
+            -0.0891175166486637,
+            -0.040859586940264245,
+            0.06863939905424143
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "izzat",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\izzat.bytes",
+      "sha256": "2a02127d68a4555c3af5704e40f821adc44be3ed1f988e0426ddb8f97983e7e5",
+      "vertices": 18825,
+      "triangles": 20402,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_izzat_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_izzat_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_izzat_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_izzat_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1299459,
+      "bounds": {
+        "sourceHeight": 1.8488023928366601
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.327541148797459e-16,
+            0.0008272325117936141,
+            1.0594635559648573
+          ],
+          [
+            -5.445641034502618e-15,
+            0.06861035544931078,
+            1.53831850505148
+          ],
+          [
+            0.20956759051865173,
+            0.053003679335460935,
+            1.5176911171738716
+          ],
+          [
+            0.19956759051865172,
+            0.053003679335460935,
+            1.1876911171738715
+          ],
+          [
+            -0.20956759051865442,
+            0.05300367933545846,
+            1.5176911171738696
+          ],
+          [
+            -0.19956759051865441,
+            0.05300367933545846,
+            1.1876911171738695
+          ],
+          [
+            0.08900655169854288,
+            -0.0008585139101971133,
+            0.9286783916608403
+          ],
+          [
+            0.08900655169854288,
+            -0.0008585139101971133,
+            0.5086783916608404
+          ],
+          [
+            0.08900655169854288,
+            -0.04085851391019711,
+            0.06867839166084033
+          ],
+          [
+            -0.08900654833156232,
+            -0.0008585165904637727,
+            0.9286784489878697
+          ],
+          [
+            -0.08900654833156232,
+            -0.0008585165904637727,
+            0.5086784489878697
+          ],
+          [
+            -0.08900654833156232,
+            -0.04085851659046377,
+            0.06867844898786968
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "Izzatjon_Character",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\Izzatjon_Character.bytes",
+      "sha256": "57411b63d7bd6bf68e8d9930b1a75ca669c4baefeabb829a09cc9b206fe8444e",
+      "vertices": 15161,
+      "triangles": 18890,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_Izzatjon_Character_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_Izzatjon_Character_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_Izzatjon_Character_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_Izzatjon_Character_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1076183,
+      "bounds": {
+        "sourceHeight": 1.887419252190739
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.482534153247273e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            -1.9968012949897883e-17,
+            0.00016496591838943445,
+            1.0461164831522851
+          ],
+          [
+            0.000014280873765121765,
+            0.0564167086926009,
+            1.5299681141064039
+          ],
+          [
+            0.18709215580997282,
+            0.0463128118547216,
+            1.5021264783417863
+          ],
+          [
+            0.1770921558099728,
+            0.0463128118547216,
+            1.1721264783417862
+          ],
+          [
+            -0.18709213653621365,
+            0.04631280811560928,
+            1.5021264101212575
+          ],
+          [
+            -0.17709213653621364,
+            0.04631280811560928,
+            1.1721264101212574
+          ],
+          [
+            0.09052985976232661,
+            -0.000485903556400212,
+            0.9255039357585799
+          ],
+          [
+            0.09052985976232661,
+            -0.000485903556400212,
+            0.50550393575858
+          ],
+          [
+            0.09052985976232661,
+            -0.040485903556400214,
+            0.06550393575857993
+          ],
+          [
+            -0.09125623498793126,
+            -0.0004859039997945726,
+            0.9255039357589427
+          ],
+          [
+            -0.09125623498793126,
+            -0.0004859039997945726,
+            0.5055039357589428
+          ],
+          [
+            -0.09125623498793126,
+            -0.04048590399979457,
+            0.06550393575894276
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "messi",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\messi.bytes",
+      "sha256": "93421a7fade3e475067b09ac1dd0e0aba06a557792e608d70b307aa5aadcb038",
+      "vertices": 15658,
+      "triangles": 20628,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_messi_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_messi_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_messi_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_messi_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1124819,
+      "bounds": {
+        "sourceHeight": 1.8809231081977487
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 8.355534721610418e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            -1.5479135367335255e-15,
+            -0.00020376115860127922,
+            1.0548544657370498
+          ],
+          [
+            -7.37312750128055e-15,
+            0.063560531702957,
+            1.5034709150687546
+          ],
+          [
+            0.20836523522315453,
+            0.03994992552131366,
+            1.4950602511165292
+          ],
+          [
+            0.19836523522315452,
+            0.03994992552131366,
+            1.165060251116529
+          ],
+          [
+            -0.2083652491574934,
+            0.039949947068678146,
+            1.4950601951849538
+          ],
+          [
+            -0.1983652491574934,
+            0.039949947068678146,
+            1.1650601951849537
+          ],
+          [
+            0.09704736243847185,
+            -0.00046921097023180767,
+            0.9111017695003212
+          ],
+          [
+            0.09704736243847185,
+            -0.00046921097023180767,
+            0.49110176950032125
+          ],
+          [
+            0.09704736243847185,
+            -0.04046921097023181,
+            0.05110176950032119
+          ],
+          [
+            -0.09704736504835004,
+            -0.0004692104599579976,
+            0.9111017693719617
+          ],
+          [
+            -0.09704736504835004,
+            -0.0004692104599579976,
+            0.4911017693719618
+          ],
+          [
+            -0.09704736504835004,
+            -0.040469210459958,
+            0.05110176937196176
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "model",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\model.bytes",
+      "sha256": "57411b63d7bd6bf68e8d9930b1a75ca669c4baefeabb829a09cc9b206fe8444e",
+      "vertices": 15161,
+      "triangles": 18890,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_model_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_model_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_model_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_model_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1076131,
+      "bounds": {
+        "sourceHeight": 1.887419252190739
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.482534153247273e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            -1.9968012949897883e-17,
+            0.00016496591838943445,
+            1.0461164831522851
+          ],
+          [
+            0.000014280873765121765,
+            0.0564167086926009,
+            1.5299681141064039
+          ],
+          [
+            0.18709215580997282,
+            0.0463128118547216,
+            1.5021264783417863
+          ],
+          [
+            0.1770921558099728,
+            0.0463128118547216,
+            1.1721264783417862
+          ],
+          [
+            -0.18709213653621365,
+            0.04631280811560928,
+            1.5021264101212575
+          ],
+          [
+            -0.17709213653621364,
+            0.04631280811560928,
+            1.1721264101212574
+          ],
+          [
+            0.09052985976232661,
+            -0.000485903556400212,
+            0.9255039357585799
+          ],
+          [
+            0.09052985976232661,
+            -0.000485903556400212,
+            0.50550393575858
+          ],
+          [
+            0.09052985976232661,
+            -0.040485903556400214,
+            0.06550393575857993
+          ],
+          [
+            -0.09125623498793126,
+            -0.0004859039997945726,
+            0.9255039357589427
+          ],
+          [
+            -0.09125623498793126,
+            -0.0004859039997945726,
+            0.5055039357589428
+          ],
+          [
+            -0.09125623498793126,
+            -0.04048590399979457,
+            0.06550393575894276
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "ron",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\ron.bytes",
+      "sha256": "af9e6eeb62b34ed41a71dfb5356690105c6975eeeb4c5d337a95cc4a2d1b82aa",
+      "vertices": 23509,
+      "triangles": 25244,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_ron_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ron_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ron_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ron_skin_3.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ron_kit_4.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1619923,
+      "bounds": {
+        "sourceHeight": 1.8756818226538599
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.220446049250313e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.2941863557829237e-16,
+            0.0008153778688713931,
+            1.0580381949896447
+          ],
+          [
+            -5.367602358524262e-15,
+            0.06762713579459154,
+            1.5300309205151406
+          ],
+          [
+            0.20656438535172442,
+            0.052244110915303676,
+            1.5096991331056242
+          ],
+          [
+            0.1965643853517244,
+            0.052244110915303676,
+            1.1796991331056241
+          ],
+          [
+            -0.20656438535172705,
+            0.052244110915301234,
+            1.5096991331056224
+          ],
+          [
+            -0.19656438535172704,
+            0.052244110915301234,
+            1.1796991331056224
+          ],
+          [
+            0.08773104466384392,
+            -0.0008462109896710814,
+            0.9291272454925222
+          ],
+          [
+            0.08773104466384392,
+            -0.0008462109896710814,
+            0.5091272454925223
+          ],
+          [
+            0.08773104466384392,
+            -0.04084621098967108,
+            0.06912724549252225
+          ],
+          [
+            -0.08773104134511384,
+            -0.0008462136315282204,
+            0.9291273019980274
+          ],
+          [
+            -0.08773104134511384,
+            -0.0008462136315282204,
+            0.5091273019980275
+          ],
+          [
+            -0.08773104134511384,
+            -0.04084621363152822,
+            0.06912730199802741
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "sunnat",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\sunnat.bytes",
+      "sha256": "af9c1bfaa9d9a2710a3c4e2460881b3dcd30165ca9cc584d1ce52ab1fc720e6c",
+      "vertices": 19443,
+      "triangles": 25961,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_sunnat_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_sunnat_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_sunnat_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_sunnat_skin_3.png",
+          "kit": false,
+          "name": "avaturn_hair_2_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_sunnat_skin_4.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_sunnat_kit_5.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1400913,
+      "bounds": {
+        "sourceHeight": 1.8565764461964136
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 8.326672684688674e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.317795022197155e-16,
+            0.0008237686362818992,
+            1.0590470716380171
+          ],
+          [
+            -5.422838470101342e-15,
+            0.06832306290857683,
+            1.535896908609053
+          ],
+          [
+            0.2086900669270406,
+            0.05278173672046046,
+            1.5153558939127705
+          ],
+          [
+            0.19869006692704058,
+            0.05278173672046046,
+            1.1853558939127704
+          ],
+          [
+            -0.20869006692704328,
+            0.052781736720457995,
+            1.5153558939127687
+          ],
+          [
+            -0.19869006692704327,
+            0.052781736720457995,
+            1.1853558939127686
+          ],
+          [
+            0.08863385404653415,
+            -0.0008549190499037835,
+            0.928809544813753
+          ],
+          [
+            0.08863385404653415,
+            -0.0008549190499037835,
+            0.5088095448137531
+          ],
+          [
+            0.08863385404653415,
+            -0.040854919049903786,
+            0.06880954481375301
+          ],
+          [
+            -0.08863385069365216,
+            -0.0008549217189473469,
+            0.9288096019007365
+          ],
+          [
+            -0.08863385069365216,
+            -0.0008549217189473469,
+            0.5088096019007365
+          ],
+          [
+            -0.08863385069365216,
+            -0.04085492171894735,
+            0.06880960190073648
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "vini",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\vini.bytes",
+      "sha256": "4b058f4ca626409f5fed5154ded3092e5db06918e5e1733bc2e1889d09773867",
+      "vertices": 17346,
+      "triangles": 22985,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_vini_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vini_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vini_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vini_skin_3.png",
+          "kit": false,
+          "name": "avaturn_hair_2_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vini_skin_4.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vini_kit_5.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1247757,
+      "bounds": {
+        "sourceHeight": 1.8461091553181177
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.237726045655905e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.330936734117988e-16,
+            0.0008284393383947946,
+            1.0596086605920028
+          ],
+          [
+            -5.453585529390359e-15,
+            0.06871044919670612,
+            1.5391621979019192
+          ],
+          [
+            0.20987332287246707,
+            0.05308100493530201,
+            1.5185047172994133
+          ],
+          [
+            0.19987332287246706,
+            0.05308100493530201,
+            1.1885047172994132
+          ],
+          [
+            -0.20987332287246974,
+            0.053081004935299526,
+            1.5185047172994115
+          ],
+          [
+            -0.19987332287246973,
+            0.053081004935299526,
+            1.1885047172994114
+          ],
+          [
+            0.08913640089177181,
+            -0.0008597663723640837,
+            0.928632697433889
+          ],
+          [
+            0.08913640089177181,
+            -0.0008597663723640837,
+            0.5086326974338891
+          ],
+          [
+            0.08913640089177181,
+            -0.04085976637236408,
+            0.068632697433889
+          ],
+          [
+            -0.08913639751987927,
+            -0.00085976905654091,
+            0.9286327548445511
+          ],
+          [
+            -0.08913639751987927,
+            -0.00085976905654091,
+            0.5086327548445512
+          ],
+          [
+            -0.08913639751987927,
+            -0.04085976905654091,
+            0.06863275484455111
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "vratar",
+      "source": "C:\\Users\\Sobirjon\\Desktop\\game\\UnityFootBall_Match\\Unity_FootBall-master\\Assets\\Resources\\vratar.bytes",
+      "sha256": "09f8a7d0d5a06105644e2f65d7eb1c59807573a865d980c7317cb4c118ed04cf",
+      "vertices": 23214,
+      "triangles": 24046,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_vratar_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vratar_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vratar_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vratar_skin_3.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_vratar_kit_4.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1589042,
+      "bounds": {
+        "sourceHeight": 1.8680923632346094
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.3035068982732664e-16,
+            0.0008186904873312424,
+            1.0584364926953975
+          ],
+          [
+            -5.389409203346516e-15,
+            0.06790188313195794,
+            1.5323467731057892
+          ],
+          [
+            0.20740359012068715,
+            0.05245636196214163,
+            1.511932384172653
+          ],
+          [
+            0.19740359012068714,
+            0.05245636196214163,
+            1.181932384172653
+          ],
+          [
+            -0.20740359012068982,
+            0.05245636196213918,
+            1.5119323841726513
+          ],
+          [
+            -0.1974035901206898,
+            0.05245636196213918,
+            1.1819323841726512
+          ],
+          [
+            0.08808746772749364,
+            -0.0008496488732000908,
+            0.9290018194043339
+          ],
+          [
+            0.08808746772749364,
+            -0.0008496488732000908,
+            0.509001819404334
+          ],
+          [
+            0.08808746772749364,
+            -0.04084964887320009,
+            0.06900181940433392
+          ],
+          [
+            -0.08808746439528062,
+            -0.000849651525790247,
+            0.9290018761394028
+          ],
+          [
+            -0.08808746439528062,
+            -0.000849651525790247,
+            0.5090018761394028
+          ],
+          [
+            -0.08808746439528062,
+            -0.040849651525790245,
+            0.06900187613940278
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "courtois",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/Curtua.glb",
+      "sha256": "6479586162d6d21027ced421bd59687114233af7e703a6cc453c58fcf0e688f0",
+      "vertices": 16119,
+      "triangles": 21526,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_courtois_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_courtois_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_courtois_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_courtois_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1161423,
+      "bounds": {
+        "sourceHeight": 1.8509019648045069
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 8.326672684688674e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.324900900830279e-16,
+            0.0008262941400020878,
+            1.0593507294089959
+          ],
+          [
+            -5.4394637676995084e-15,
+            0.0685325272435254,
+            1.537662489041566
+          ],
+          [
+            0.2093298673724296,
+            0.05294355457388978,
+            1.5170584998561525
+          ],
+          [
+            0.19932986737242958,
+            0.05294355457388978,
+            1.1870584998561524
+          ],
+          [
+            -0.20932986737243225,
+            0.0529435545738873,
+            1.5170584998561507
+          ],
+          [
+            -0.19932986737243225,
+            0.0529435545738873,
+            1.1870584998561506
+          ],
+          [
+            0.08890558705295146,
+            -0.0008575400543289303,
+            0.9287139213496662
+          ],
+          [
+            0.08890558705295146,
+            -0.0008575400543289303,
+            0.5087139213496663
+          ],
+          [
+            0.08890558705295146,
+            -0.04085754005432893,
+            0.06871392134966625
+          ],
+          [
+            -0.08890558368979024,
+            -0.0008575427315552275,
+            0.9287139786116666
+          ],
+          [
+            -0.08890558368979024,
+            -0.0008575427315552275,
+            0.5087139786116667
+          ],
+          [
+            -0.08890558368979024,
+            -0.04085754273155523,
+            0.06871397861166662
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "carvajal",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/carvajal.glb",
+      "sha256": "1d417b184f56f5f339a080429ed09b296b0b6232c08387911bc8320d48746d4d",
+      "vertices": 15771,
+      "triangles": 20827,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_carvajal_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_carvajal_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_carvajal_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_carvajal_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1133547,
+      "bounds": {
+        "sourceHeight": 1.850971463820315
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.220446049250313e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.324813607034768e-16,
+            0.0008262631148725163,
+            1.059346999055477
+          ],
+          [
+            -5.439259530418832e-15,
+            0.06852995403087066,
+            1.5376407993638792
+          ],
+          [
+            0.20932200759714617,
+            0.052941566685363026,
+            1.5170375838030181
+          ],
+          [
+            0.19932200759714616,
+            0.052941566685363026,
+            1.187037583803018
+          ],
+          [
+            -0.20932200759714883,
+            0.05294156668536055,
+            1.5170375838030163
+          ],
+          [
+            -0.19932200759714883,
+            0.05294156668536055,
+            1.1870375838030163
+          ],
+          [
+            0.08890224888652329,
+            -0.0008575078559990496,
+            0.9287150960580381
+          ],
+          [
+            0.08890224888652329,
+            -0.0008575078559990496,
+            0.5087150960580382
+          ],
+          [
+            0.08890224888652329,
+            -0.04085750785599905,
+            0.06871509605803816
+          ],
+          [
+            -0.08890224552348834,
+            -0.000857510533124824,
+            0.9287151533178885
+          ],
+          [
+            -0.08890224552348834,
+            -0.000857510533124824,
+            0.5087151533178885
+          ],
+          [
+            -0.08890224552348834,
+            -0.04085751053312482,
+            0.06871515331788847
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "mbappe",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/mbappe.glb",
+      "sha256": "a01a8108722c852e1e6838f8e71201e53165ccb0b7afc7f38599535c58761751",
+      "vertices": 15522,
+      "triangles": 20359,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_mbappe_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_mbappe_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_mbappe_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_mbappe_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1113979,
+      "bounds": {
+        "sourceHeight": 1.8385021721333032
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.3405812136350983e-16,
+            0.0008318670874681044,
+            1.0600208012017178
+          ],
+          [
+            -5.476150274783552e-15,
+            0.06899474542413668,
+            1.541558538340075
+          ],
+          [
+            0.21074169434476153,
+            0.05330063280308275,
+            1.5208155853840597
+          ],
+          [
+            0.20074169434476152,
+            0.05330063280308275,
+            1.1908155853840596
+          ],
+          [
+            -0.21074169434476422,
+            0.053300632803080256,
+            1.520815585384058
+          ],
+          [
+            -0.20074169434476422,
+            0.053300632803080256,
+            1.1908155853840579
+          ],
+          [
+            0.08950521149913258,
+            -0.0008633237401151664,
+            0.9285029121408445
+          ],
+          [
+            0.08950521149913258,
+            -0.0008633237401151664,
+            0.5085029121408445
+          ],
+          [
+            0.08950521149913258,
+            -0.04086332374011517,
+            0.06850291214084447
+          ],
+          [
+            -0.0895052081132885,
+            -0.0008633264353980377,
+            0.9285029697890488
+          ],
+          [
+            -0.0895052081132885,
+            -0.0008633264353980377,
+            0.5085029697890489
+          ],
+          [
+            -0.0895052081132885,
+            -0.040863326435398035,
+            0.0685029697890488
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "rudiger",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/Rudiger.glb",
+      "sha256": "d915f76a851c8051373c4bd099799228a252ea7146a15a6966d39df4b3fcfdbe",
+      "vertices": 15522,
+      "triangles": 20359,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_rudiger_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_rudiger_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_rudiger_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_rudiger_kit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1113983,
+      "bounds": {
+        "sourceHeight": 1.8432790075748926
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 8.326672684688674e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.334515625490675e-16,
+            0.000829711313887556,
+            1.0597615984949582
+          ],
+          [
+            -5.461958897022206e-15,
+            0.0688159463688276,
+            1.5400514363626283
+          ],
+          [
+            0.2101955597713032,
+            0.05316250485241082,
+            1.5193622385204275
+          ],
+          [
+            0.20019555977130318,
+            0.05316250485241082,
+            1.1893622385204274
+          ],
+          [
+            -0.21019555977130588,
+            0.05316250485240833,
+            1.5193622385204257
+          ],
+          [
+            -0.20019555977130588,
+            0.05316250485240833,
+            1.1893622385204257
+          ],
+          [
+            0.08927325981697325,
+            -0.0008610864469965443,
+            0.9285845364662852
+          ],
+          [
+            0.08927325981697325,
+            -0.0008610864469965443,
+            0.5085845364662853
+          ],
+          [
+            0.08927325981697325,
+            -0.04086108644699654,
+            0.06858453646628526
+          ],
+          [
+            -0.08927325643990353,
+            -0.0008610891352946225,
+            0.928584593965095
+          ],
+          [
+            -0.08927325643990353,
+            -0.0008610891352946225,
+            0.508584593965095
+          ],
+          [
+            -0.08927325643990353,
+            -0.040861089135294626,
+            0.06858459396509498
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "tchouameni",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/tchuameni.glb",
+      "sha256": "c927003935373a3ad7f7f5ce31887eb1dbe2f8efd7133cddb7db1e1be1ccfdf9",
+      "vertices": 20508,
+      "triangles": 25170,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_tchouameni_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_tchouameni_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_tchouameni_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_tchouameni_skin_3.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_tchouameni_kit_4.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1451014,
+      "bounds": {
+        "sourceHeight": 1.870879534384585
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.300075213949054e-16,
+            0.0008174708307659148,
+            1.0582898454380498
+          ],
+          [
+            -5.381380249279239e-15,
+            0.0678007252721299,
+            1.5314941108234437
+          ],
+          [
+            0.2070946074779453,
+            0.05237821430163945,
+            1.5111101345357145
+          ],
+          [
+            0.1970946074779453,
+            0.05237821430163945,
+            1.1811101345357145
+          ],
+          [
+            -0.20709460747794795,
+            0.052378214301637,
+            1.5111101345357127
+          ],
+          [
+            -0.19709460747794794,
+            0.052378214301637,
+            1.1811101345357127
+          ],
+          [
+            0.08795623808698914,
+            -0.0008483830959100679,
+            0.9290479994138269
+          ],
+          [
+            0.08795623808698914,
+            -0.0008483830959100679,
+            0.509047999413827
+          ],
+          [
+            0.08795623808698914,
+            -0.04084838309591007,
+            0.06904799941382689
+          ],
+          [
+            -0.08795623475974033,
+            -0.0008483857445484876,
+            0.9290480560643738
+          ],
+          [
+            -0.08795623475974033,
+            -0.0008483857445484876,
+            0.5090480560643739
+          ],
+          [
+            -0.08795623475974033,
+            -0.040848385744548486,
+            0.06904805606437381
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "valverde",
+      "source": "C:/Users/Sobirjon/Downloads/Telegram Desktop/valverde.glb",
+      "sha256": "77cbe45a13d1779c90fb79811046eaa898e58a557d43c787a154638df54a2879",
+      "vertices": 20939,
+      "triangles": 24977,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_valverde_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_valverde_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_valverde_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_valverde_skin_3.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_valverde_kit_4.png",
+          "kit": true,
+          "name": "avaturn_look_0_material"
+        }
+      ],
+      "bytes": 1472824,
+      "bounds": {
+        "sourceHeight": 1.8639240299671656
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.3086582801329804e-16,
+            0.0008205213424193345,
+            1.0586566283343162
+          ],
+          [
+            -5.401461654687342e-15,
+            0.06805373356890197,
+            1.5336267244645863
+          ],
+          [
+            0.20786741121563948,
+            0.05257367124896901,
+            1.5131666823958305
+          ],
+          [
+            0.19786741121563947,
+            0.05257367124896901,
+            1.1831666823958304
+          ],
+          [
+            -0.20786741121564214,
+            0.05257367124896655,
+            1.5131666823958287
+          ],
+          [
+            -0.19786741121564214,
+            0.05257367124896655,
+            1.1831666823958287
+          ],
+          [
+            0.08828445962001184,
+            -0.0008515489611901944,
+            0.9289324975085218
+          ],
+          [
+            0.08828445962001184,
+            -0.0008515489611901944,
+            0.5089324975085219
+          ],
+          [
+            0.08828445962001184,
+            -0.0408515489611902,
+            0.06893249750852182
+          ],
+          [
+            -0.08828445628034691,
+            -0.0008515516197123948,
+            0.9289325543704685
+          ],
+          [
+            -0.08828445628034691,
+            -0.0008515516197123948,
+            0.5089325543704686
+          ],
+          [
+            -0.08828445628034691,
+            -0.04085155161971239,
+            0.06893255437046852
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "farrukh",
+      "source": "project/model_sources/media_20_13/Fara.glb",
+      "sha256": "c40eeffd4f7451a0465c40352ceb54ca1ad06429851a19c634996ed3c0071dd7",
+      "vertices": 20990,
+      "triangles": 26368,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_farrukh_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_farrukh_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_farrukh_skin_2.png",
+          "kit": false,
+          "name": "avaturn_hair_1_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_farrukh_skin_3.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_farrukh_clubkit_4.png",
+          "kit": true,
+          "name": "avaturn_look_0_material",
+          "clubAtlas": true,
+          "garment": "media_uniform"
+        }
+      ],
+      "bytes": 1492371,
+      "bounds": {
+        "sourceHeight": 1.8760321175068384
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.237726045655905e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.2937579826944754e-16,
+            0.000815225620587351,
+            1.0580198891862527
+          ],
+          [
+            -5.366600113700476e-15,
+            0.06761450837879761,
+            1.529924483692641
+          ],
+          [
+            0.2065258154145031,
+            0.05223435583542989,
+            1.5095964926576186
+          ],
+          [
+            0.1965258154145031,
+            0.05223435583542989,
+            1.1795964926576186
+          ],
+          [
+            -0.20652581541450574,
+            0.052234355835427446,
+            1.5095964926576166
+          ],
+          [
+            -0.19652581541450573,
+            0.052234355835427446,
+            1.1795964926576166
+          ],
+          [
+            0.08771466342329617,
+            -0.0008460529841916179,
+            0.9291330100883948
+          ],
+          [
+            0.08771466342329617,
+            -0.0008460529841916179,
+            0.5091330100883948
+          ],
+          [
+            0.08771466342329617,
+            -0.04084605298419162,
+            0.06913301008839479
+          ],
+          [
+            -0.08771466010518576,
+            -0.0008460556255554662,
+            0.9291330665833492
+          ],
+          [
+            -0.08771466010518576,
+            -0.0008460556255554662,
+            0.5091330665833492
+          ],
+          [
+            -0.08771466010518576,
+            -0.04084605562555547,
+            0.06913306658334917
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "abdujabborov",
+      "source": "project/model_sources/media_20_13/abdujaborov.glb",
+      "sha256": "0169924ade973f2e4d99f7c2ec66c9fe6d586c427a9de8928ad407cb51f9fc19",
+      "vertices": 15709,
+      "triangles": 20359,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_abdujabborov_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_abdujabborov_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_abdujabborov_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_abdujabborov_clubkit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material",
+          "clubAtlas": true,
+          "garment": "media_uniform"
+        }
+      ],
+      "bytes": 1124479,
+      "bounds": {
+        "sourceHeight": 1.8429940973728662
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.237726045655905e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.33487652047099e-16,
+            0.0008298395797449455,
+            1.0597770207349004
+          ],
+          [
+            -5.462803266418194e-15,
+            0.06882658469111551,
+            1.5401411070632318
+          ],
+          [
+            0.21022805410185194,
+            0.05317072329435771,
+            1.519448710858353
+          ],
+          [
+            0.20022805410185193,
+            0.05317072329435771,
+            1.189448710858353
+          ],
+          [
+            -0.21022805410185463,
+            0.053170723294355224,
+            1.519448710858351
+          ],
+          [
+            -0.20022805410185462,
+            0.053170723294355224,
+            1.189448710858351
+          ],
+          [
+            0.08928706065471127,
+            -0.0008612195631654597,
+            0.9285796799200408
+          ],
+          [
+            0.08928706065471127,
+            -0.0008612195631654597,
+            0.5085796799200408
+          ],
+          [
+            0.08928706065471127,
+            -0.04086121956316546,
+            0.06857967992004077
+          ],
+          [
+            -0.0892870572771195,
+            -0.0008612222518791244,
+            0.9285797374277392
+          ],
+          [
+            -0.0892870572771195,
+            -0.0008612222518791244,
+            0.5085797374277393
+          ],
+          [
+            -0.0892870572771195,
+            -0.040861222251879124,
+            0.06857973742773926
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "israilov",
+      "source": "project/model_sources/media_20_13/Israilov.glb",
+      "sha256": "bf940cdcca46fa89bd346a4aaae2f82729ac6b1fa0551f09d4ecf20d2bde4661",
+      "vertices": 16306,
+      "triangles": 21526,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_israilov_skin_0.jpg",
+          "kit": false,
+          "name": "avaturn_body_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_israilov_skin_1.png",
+          "kit": false,
+          "name": "avaturn_hair_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_israilov_skin_2.jpg",
+          "kit": false,
+          "name": "avaturn_shoes_0_material"
+        },
+        {
+          "path": "media/objects/players/donor/donor_israilov_clubkit_3.png",
+          "kit": true,
+          "name": "avaturn_look_0_material",
+          "clubAtlas": true,
+          "garment": "media_uniform"
+        }
+      ],
+      "bytes": 1171899,
+      "bounds": {
+        "sourceHeight": 1.8498240744083887
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            2.3262556179558696e-16,
+            0.000826775620662978,
+            1.0594086209666629
+          ],
+          [
+            -5.44263333708524e-15,
+            0.06857246106964404,
+            1.537999092320629
+          ],
+          [
+            0.209451843649408,
+            0.05297440472326401,
+            1.5173830972140192
+          ],
+          [
+            0.199451843649408,
+            0.05297440472326401,
+            1.1873830972140191
+          ],
+          [
+            -0.2094518436494107,
+            0.05297440472326153,
+            1.5173830972140172
+          ],
+          [
+            -0.19945184364941068,
+            0.05297440472326153,
+            1.1873830972140171
+          ],
+          [
+            0.08895739223798034,
+            -0.0008580397419487615,
+            0.9286956909870194
+          ],
+          [
+            0.08895739223798034,
+            -0.0008580397419487615,
+            0.5086956909870195
+          ],
+          [
+            0.08895739223798034,
+            -0.040858039741948765,
+            0.06869569098701944
+          ],
+          [
+            -0.08895738887285941,
+            -0.0008580424207350754,
+            0.9286957482823862
+          ],
+          [
+            -0.08895738887285941,
+            -0.0008580424207350754,
+            0.5086957482823863
+          ],
+          [
+            -0.08895738887285941,
+            -0.040858042420735076,
+            0.06869574828238623
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "generic_fp",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/models/generic_fp.glb",
+      "sha256": "e5393c9e0a3c12c3b6cfc41641cd56cdb021b21fc8b56eacfbd088f07f61b46a",
+      "vertices": 65832,
+      "triangles": 24092,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_generic_fp_skin_0.jpg",
+          "kit": false,
+          "name": "skin_atlas"
+        },
+        {
+          "path": "media/objects/players/donor/donor_generic_fp_kit_1.jpg",
+          "kit": true,
+          "name": "uniform_atlas"
+        },
+        {
+          "path": "media/objects/players/donor/donor_generic_fp_skin_2.jpg",
+          "kit": false,
+          "name": "boots"
+        }
+      ],
+      "bytes": 3976434,
+      "bounds": {
+        "sourceHeight": 1.6998431393989222
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2215299868541707e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            0.001847384067427655,
+            0.010176812655454552,
+            1.1005171233298123
+          ],
+          [
+            0.007311972731814777,
+            0.03470897138835844,
+            1.4466067400268536
+          ],
+          [
+            0.19468407386782094,
+            0.060519352490811036,
+            1.4007525358335688
+          ],
+          [
+            0.18468407386782093,
+            0.060519352490811036,
+            1.0707525358335688
+          ],
+          [
+            -0.19884107153673175,
+            0.061097591747222714,
+            1.3924386464815621
+          ],
+          [
+            -0.18884107153673174,
+            0.061097591747222714,
+            1.062438646481562
+          ],
+          [
+            0.11754100370085603,
+            0.0054287203904018,
+            0.8575882132591557
+          ],
+          [
+            0.11754100370085603,
+            0.0054287203904018,
+            0.43758821325915576
+          ],
+          [
+            0.11754100370085603,
+            -0.0345712796095982,
+            -0.0024117867408443017
+          ],
+          [
+            -0.1054197028549691,
+            0.004775077197487445,
+            0.8575883204112908
+          ],
+          [
+            -0.1054197028549691,
+            0.004775077197487445,
+            0.4375883204112909
+          ],
+          [
+            -0.1054197028549691,
+            -0.035224922802512555,
+            -0.002411679588709137
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "neymar",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/models/neymar.glb",
+      "sha256": "3052cf374f3b1e4195066629f2bd445305e0109eab14bc3ecfb4b7eb3a91a9cb",
+      "vertices": 18018,
+      "triangles": 32556,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_neymar_kit_0.png",
+          "kit": true,
+          "name": "uniform_shirt"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_1.jpg",
+          "kit": false,
+          "name": "Material__88"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_2.jpg",
+          "kit": false,
+          "name": "Material__71"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_3.png",
+          "kit": false,
+          "name": "Material__105"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_4.png",
+          "kit": false,
+          "name": "Material__122"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_5.png",
+          "kit": false,
+          "name": "Material__156"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_6.png",
+          "kit": false,
+          "name": "Material__139"
+        },
+        {
+          "path": "media/objects/players/donor/donor_neymar_skin_7.png",
+          "kit": false,
+          "name": "wire_000000013"
+        }
+      ],
+      "bytes": 1400387,
+      "bounds": {
+        "sourceHeight": 3.1790642738342285
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 5.722615854522149e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            -1.047688497929736e-18,
+            0.00804008218066447,
+            1.067351133125054
+          ],
+          [
+            -5.2384424896486795e-18,
+            0.04020041647043363,
+            1.496755686519942
+          ],
+          [
+            0.1939025701569369,
+            0.038609437538679445,
+            1.4187909456208148
+          ],
+          [
+            0.1839025701569369,
+            0.038609437538679445,
+            1.0887909456208147
+          ],
+          [
+            -0.1939025626511257,
+            0.0417913980585384,
+            1.4187909460774757
+          ],
+          [
+            -0.1839025626511257,
+            0.0417913980585384,
+            1.0887909460774756
+          ],
+          [
+            0.094415967383644,
+            -0.0007624748002530504,
+            0.9002032678863681
+          ],
+          [
+            0.094415967383644,
+            -0.0007624748002530504,
+            0.48020326788636813
+          ],
+          [
+            0.094415967383644,
+            -0.04076247480025305,
+            0.04020326788636808
+          ],
+          [
+            -0.094415967383644,
+            -0.0019394663477104812,
+            0.9002032678863681
+          ],
+          [
+            -0.094415967383644,
+            -0.0019394663477104812,
+            0.48020326788636813
+          ],
+          [
+            -0.094415967383644,
+            -0.04193946634771048,
+            0.04020326788636808
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "ronaldo",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/cr7/out/ronaldo.glb",
+      "sha256": "9216777d60125d43b3f31959961df6d0d80e0335b3f38a033f90a8163cb572cd",
+      "vertices": 17496,
+      "triangles": 31597,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_kit_0.png",
+          "kit": true,
+          "name": "uniform_shirt"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_skin_1.jpg",
+          "kit": false,
+          "name": "Material__203"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_skin_2.png",
+          "kit": false,
+          "name": "boots"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_skin_3.png",
+          "kit": false,
+          "name": "Material__264"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_skin_4.png",
+          "kit": false,
+          "name": "Material__316"
+        },
+        {
+          "path": "media/objects/players/donor/donor_ronaldo_skin_5.png",
+          "kit": false,
+          "name": "Material__277"
+        }
+      ],
+      "bytes": 1359519,
+      "bounds": {
+        "sourceHeight": 3.251721501350403
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 5.887846720064156e-17,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            0.004226866621211469,
+            0.008885867935553435,
+            1.068452620971555
+          ],
+          [
+            0.021134332348577915,
+            0.04442934429075214,
+            1.5022630854224257
+          ],
+          [
+            0.21269022470763552,
+            0.04281955072158435,
+            1.4071273837926048
+          ],
+          [
+            0.2026902247076355,
+            0.04281955072158435,
+            1.0771273837926048
+          ],
+          [
+            -0.1772449914966922,
+            0.046039138876931424,
+            1.4223248505234174
+          ],
+          [
+            -0.1672449914966922,
+            0.046039138876931424,
+            1.0923248505234173
+          ],
+          [
+            0.08854498644439449,
+            0.0046868332909202936,
+            0.8961427903231662
+          ],
+          [
+            0.08854498644439449,
+            0.0046868332909202936,
+            0.4761427903231663
+          ],
+          [
+            0.08854498644439449,
+            -0.035313166709079705,
+            0.03614279032316625
+          ],
+          [
+            -0.09324642780899661,
+            0.001444917868907469,
+            0.9032279861814758
+          ],
+          [
+            -0.09324642780899661,
+            0.001444917868907469,
+            0.4832279861814759
+          ],
+          [
+            -0.09324642780899661,
+            -0.03855508213109253,
+            0.04322798618147583
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "squad_marcus",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/squad_prep/squad_marcus.glb",
+      "sha256": "3eb8851d80b5ca8ca1dd9b001595755919c5ab5256e7ec62fa0af5f21ef73b03",
+      "vertices": 25203,
+      "triangles": 22548,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_0.jpg",
+          "kit": false,
+          "name": "Skin"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_1.png",
+          "kit": false,
+          "name": "squad_trainers"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_kit_2.png",
+          "kit": true,
+          "name": "uniform_shorts"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_kit_3.png",
+          "kit": true,
+          "name": "uniform_shirt"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_4.png",
+          "kit": false,
+          "name": "Eyebrow"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_5.png",
+          "kit": false,
+          "name": "Eyelash"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_6.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_7.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_8.png",
+          "kit": false,
+          "name": "Cornea"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_9.png",
+          "kit": false,
+          "name": "Hair"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_10.jpg",
+          "kit": false,
+          "name": "Teeth"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_skin_11.jpg",
+          "kit": false,
+          "name": "Tongue"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_marcus_kit_12.png",
+          "kit": true,
+          "name": "uniform_socks"
+        }
+      ],
+      "bytes": 1682771,
+      "bounds": {
+        "sourceHeight": 1.8746082272846252
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.238146252229315e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            6.615982723507633e-11,
+            0.04385752490521145,
+            1.050283272553137
+          ],
+          [
+            3.308280725205236e-11,
+            0.00919106939444259,
+            1.5734709768928228
+          ],
+          [
+            0.19323954715743097,
+            -0.006873604147925168,
+            1.467164824444953
+          ],
+          [
+            0.18323954715743096,
+            -0.006873604147925168,
+            1.137164824444953
+          ],
+          [
+            -0.1932395457344205,
+            -0.006873601871572199,
+            1.4671647983911136
+          ],
+          [
+            -0.1832395457344205,
+            -0.006873601871572199,
+            1.1371647983911135
+          ],
+          [
+            0.11533186966411133,
+            0.009334374974617456,
+            0.9506270576872955
+          ],
+          [
+            0.11533186966411133,
+            0.009334374974617456,
+            0.5306270576872956
+          ],
+          [
+            0.11533186966411133,
+            -0.030665625025382545,
+            0.09062705768729551
+          ],
+          [
+            -0.11533188250195277,
+            0.00933437381170943,
+            0.9506270578399799
+          ],
+          [
+            -0.11533188250195277,
+            0.00933437381170943,
+            0.53062705783998
+          ],
+          [
+            -0.11533188250195277,
+            -0.030665626188290572,
+            0.09062705783997993
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "squad_luka",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/squad_prep/squad_luka.glb",
+      "sha256": "a18b4fe79bc6283e28b2e5fa77a51f3e63acbe01ffedcceba2f69c5ecff17535",
+      "vertices": 24111,
+      "triangles": 21792,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_0.jpg",
+          "kit": false,
+          "name": "Skin"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_1.png",
+          "kit": false,
+          "name": "squad_trainers"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_kit_2.png",
+          "kit": true,
+          "name": "uniform_shorts"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_kit_3.png",
+          "kit": true,
+          "name": "uniform_shirt"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_4.png",
+          "kit": false,
+          "name": "Eyebrow"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_5.png",
+          "kit": false,
+          "name": "Eyelash"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_6.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_7.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_8.png",
+          "kit": false,
+          "name": "Cornea"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_9.png",
+          "kit": false,
+          "name": "Hair"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_10.jpg",
+          "kit": false,
+          "name": "Teeth"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_skin_11.jpg",
+          "kit": false,
+          "name": "Tongue"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_luka_kit_12.png",
+          "kit": true,
+          "name": "uniform_socks"
+        }
+      ],
+      "bytes": 1612529,
+      "bounds": {
+        "sourceHeight": 1.7811207498889416
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 2.2210558292432945e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            6.71360148054031e-11,
+            0.0445069834337915,
+            1.0516202971439745
+          ],
+          [
+            3.3560423532292653e-11,
+            0.009327211198043842,
+            1.5825549525409992
+          ],
+          [
+            0.19610089395625235,
+            -0.006975330504434405,
+            1.4746748428187366
+          ],
+          [
+            0.18610089395625234,
+            -0.006975330504434405,
+            1.1446748428187365
+          ],
+          [
+            -0.1961008741904415,
+            -0.006975331370082334,
+            1.4746747137976723
+          ],
+          [
+            -0.1861008741904415,
+            -0.006975331370082334,
+            1.1446747137976723
+          ],
+          [
+            0.11703959797096078,
+            0.0094726167250353,
+            0.9504884888508457
+          ],
+          [
+            0.11703959797096078,
+            0.0094726167250353,
+            0.5304884888508458
+          ],
+          [
+            0.11703959797096078,
+            -0.030527383274964702,
+            0.0904884888508457
+          ],
+          [
+            -0.11703961215233102,
+            0.009472616473609622,
+            0.9504884885418267
+          ],
+          [
+            -0.11703961215233102,
+            0.009472616473609622,
+            0.5304884885418267
+          ],
+          [
+            -0.11703961215233102,
+            -0.03052738352639038,
+            0.09048848854182667
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    },
+    {
+      "name": "squad_amir",
+      "source": "/tmp/claude-0/-home-user-profi-chat/0cc71efb-5104-5692-81e6-af119de3d5d6/scratchpad/squad_prep/squad_amir.glb",
+      "sha256": "4ef07e213e8c06dbb4b3deaeace04f301925d8b9c694f3b23f440b4d6273cba0",
+      "vertices": 24608,
+      "triangles": 23430,
+      "materials": [
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_0.jpg",
+          "kit": false,
+          "name": "Skin"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_1.png",
+          "kit": false,
+          "name": "squad_trainers"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_kit_2.png",
+          "kit": true,
+          "name": "uniform_shorts"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_kit_3.png",
+          "kit": true,
+          "name": "uniform_shirt"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_4.png",
+          "kit": false,
+          "name": "Eyebrow"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_5.png",
+          "kit": false,
+          "name": "Eyelash"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_6.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_7.jpg",
+          "kit": false,
+          "name": "Eye"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_8.png",
+          "kit": false,
+          "name": "Cornea"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_9.png",
+          "kit": false,
+          "name": "Hair"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_10.jpg",
+          "kit": false,
+          "name": "Teeth"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_skin_11.jpg",
+          "kit": false,
+          "name": "Tongue"
+        },
+        {
+          "path": "media/objects/players/donor/donor_squad_amir_kit_12.png",
+          "kit": true,
+          "name": "uniform_socks"
+        }
+      ],
+      "bytes": 1660017,
+      "bounds": {
+        "sourceHeight": 1.7797412381041795
+      },
+      "rig": [
+        "Hips",
+        "Spine",
+        "Neck",
+        "LeftArm",
+        "LeftForeArm",
+        "RightArm",
+        "RightForeArm",
+        "LeftUpLeg",
+        "LeftLeg",
+        "LeftFoot",
+        "RightUpLeg",
+        "RightLeg",
+        "RightFoot"
+      ],
+      "retarget": {
+        "preserveSourceBodyShape": true,
+        "attachmentErrorMax": 1.1210126175528405e-16,
+        "visualBindPositions": [
+          [
+            0,
+            0,
+            0.96
+          ],
+          [
+            6.665746413454908e-11,
+            0.044192269964116744,
+            1.0509723475660047
+          ],
+          [
+            3.3324116154156415e-11,
+            0.009261245801221441,
+            1.5781530340804468
+          ],
+          [
+            0.19471433644123767,
+            -0.006926017021980692,
+            1.4710357902181048
+          ],
+          [
+            0.18471433644123766,
+            -0.006926017021980692,
+            1.1410357902181048
+          ],
+          [
+            -0.19471435387229388,
+            -0.006926015180531326,
+            1.4710357926918312
+          ],
+          [
+            -0.18471435387229387,
+            -0.006926015180531326,
+            1.141035792691831
+          ],
+          [
+            0.1162120584364535,
+            0.009405580395920163,
+            0.9505555410616096
+          ],
+          [
+            0.1162120584364535,
+            0.009405580395920163,
+            0.5305555410616096
+          ],
+          [
+            0.1162120584364535,
+            -0.03059441960407984,
+            0.09055554106160957
+          ],
+          [
+            -0.11621207251754595,
+            0.009405580151277607,
+            0.9505555407650778
+          ],
+          [
+            -0.11621207251754595,
+            0.009405580151277607,
+            0.5305555407650778
+          ],
+          [
+            -0.11621207251754595,
+            -0.030594419848722396,
+            0.09055554076507777
+          ]
+        ],
+        "upperPaletteUsesModelPivots": true
+      }
+    }
+  ]
+}
