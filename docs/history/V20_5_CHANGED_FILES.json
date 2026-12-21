@@ -1,0 +1,331 @@
+{
+  "version": "2026.20.5 / 28",
+  "date": "2026-10-17",
+  "referenceArchive": "UFG_Fotball_2026_v20_4_Repaired_Source.zip",
+  "referenceSHA256": "be896eb945f25d76f21aef9ad6a4d5a0766bc9129c69109b7f8733b9fbccf4d2",
+  "coreBaseline": {
+    "entries": 1474,
+    "unchanged": 1458,
+    "changed": 16,
+    "added": 3
+  },
+  "originalVectorBaselineSHA256": "b5bbd3caf83b0661411899f95b7bcbee6e9b9b00318e0ebbe05eb1b1c4e0d4c2",
+  "excluded": [
+    "build/cache/dependency/evidence/history files",
+    "this inventory"
+  ],
+  "files": [
+    {
+      "file": "CHANGED_FILES.md",
+      "status": "modified",
+      "referenceSHA256": "493202160ebdc3144ce80ab4042054ed84597aa7f040db89c41cf5c699419355",
+      "sha256": "16ff7c030ca3eb121d3370c829bb52e6288199c95eb6a7aad63b9fa2d81fdebc"
+    },
+    {
+      "file": "MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "40adc5d3214a78db21dafaebdecd6adfcb4e0d8b6e52acee6b081d7aa304c15a",
+      "sha256": "535b1bd41308a0507adf389723bd6580aa6f537672f4819961fb41e21f294829"
+    },
+    {
+      "file": "README_MOBILE_UZ.md",
+      "status": "modified",
+      "referenceSHA256": "8a84c0f775e7210e02257be61f60247d3cffe6e0a5802f6f70fefc426bceacc8",
+      "sha256": "4526e2da72a8b50386f58bc6c15651b386b4da346a7a4d81f30a49c7236b0c2b"
+    },
+    {
+      "file": "REPAIR_2026_20_5_UZ.md",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c61bc373ae54bc1a2e2c084f258cee6380e63aca2ef56c28f1f04564bdfeedf3"
+    },
+    {
+      "file": "TEKSHIRUV.md",
+      "status": "modified",
+      "referenceSHA256": "ff97c180db531c876de9b0204cde886789dbb53c6623ab7688fa9d9b8782e33e",
+      "sha256": "63ad22d270635899f3d3985715eb57fde25d767daee5b335ee633e8c9912d92e"
+    },
+    {
+      "file": "project/app/build.gradle",
+      "status": "modified",
+      "referenceSHA256": "23b490e0c0fc11b73247307e364e2432de98da06c56ab95b4b3441f37cec76e6",
+      "sha256": "58dfa33cb6259329e82da0f355d99cb8f348283cf2fadaf0e4368176584f2c9b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/shaders/mobile.frag",
+      "status": "modified",
+      "referenceSHA256": "d12badd47b4bf11406a4f10483740264c0f3f002bb20a210e44b46cd4ef5fefb",
+      "sha256": "b3ebdd3af83d6175ce42d8af0bf8d59f879662bfdab1d26bcba36746e4dad574"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGControlPollState.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a51faa11bce5bfef74c190ca9d8de0f6af65691fa3f5395c85b3f2b4c5aefffc"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGControls.java",
+      "status": "modified",
+      "referenceSHA256": "d3c76f6b8db8b6337c9a45d211582b6c6ac05e4b19b3219d4cf61ce7c6d9ff6a",
+      "sha256": "cd3fc61a25c976cd6e5a078a868489889053a50c465729dfe33e2bbbac3e935d"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGMobileModel.java",
+      "status": "modified",
+      "referenceSHA256": "a198bb036ade0e25c0460f5ca72336d0f4d7707ddb9d7b4d87595275878f6fa1",
+      "sha256": "987bc2532d74d2e581f7aaf1b79dea53e5c349490d36fb6ab1842a8f9c4fe248"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java",
+      "status": "modified",
+      "referenceSHA256": "89ea7c74e1ecee6e4e4f87109242b5d0c6753fbe3a41238e770a4d54c2b75fdd",
+      "sha256": "4dc448f012a356c970c07cbbf1810eac240fcb1a1bbfe07011469c1687e1f1e1"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGModelParser.java",
+      "status": "modified",
+      "referenceSHA256": "6ce726fc71a69595089f1415db7d30c708021a5bf0dd85d349785b4658af75f1",
+      "sha256": "fec60db5ea007b1b94131fe6edf6f92905a0092fb9de1d12596df3fe163f00e2"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGRenderBudget.java",
+      "status": "modified",
+      "referenceSHA256": "855cca63f158a11687ff6dbf54295d93bdf307d9b99a3221a5aec7bb4153b77b",
+      "sha256": "c07c0cf598f3c9f87c50558ef9944fc6b277710d5fb8fef80b39fd0cb5bcf302"
+    },
+    {
+      "file": "project/jni/mobile_ui.cpp",
+      "status": "modified",
+      "referenceSHA256": "aa3b4c35054e213cbf2be1cd6cbbf03728c52d79fcc314b64bffe31b78e1fcd4",
+      "sha256": "67ac5778326a2370f2fda9a37f747fe799e3989b32d95e5c724faf016e264674"
+    },
+    {
+      "file": "project/tests/UFGBroadcastCameraTest.cpp",
+      "status": "modified",
+      "referenceSHA256": "c5552694b3b7c753096102448b67b44a783ca1bad21f79a47260fe2918654fbd",
+      "sha256": "647aa420f5edd1ce80459b35b8411ccae650559a63ba1a5e5c659e4fa89034bd"
+    },
+    {
+      "file": "project/tests/UFGCinemaTest.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "32a9292d0d9bb79d7d516f0e6d94841464f1f3e5cd3e7feb813aef8387bd063d"
+    },
+    {
+      "file": "project/tests/UFGGoalGeometryFrames.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8bb0ecd4651c2eb9e2ab555e39dc1d29105908db4c39bd079e919abf896dabbe"
+    },
+    {
+      "file": "project/tests/UFGGoalPresentationTest.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3132b08ecaf187269b7a3eac31538dfc084b0b6e3d40098572de7e2c3d953831"
+    },
+    {
+      "file": "project/tests/UFGRenderBudgetTest.java",
+      "status": "modified",
+      "referenceSHA256": "a99b81309d167db68cbbe2dc465b1886b5ec0fcd273b8a6fa832641e1f952523",
+      "sha256": "818a23f5e7b2ca918eab25e5ab4563c733247d9a34b22d4d65efd7a79716552e"
+    },
+    {
+      "file": "project/tests/UFGRenderSnapshotFixture.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "862a04365ba7269c1bedefb9e24f0d676d5ccedac86ac3b92bbf5e0d920b8341"
+    },
+    {
+      "file": "project/tests/player_clarity_shader_test.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5a9d44cb45cfb7bf391c8b5d16c84123b766e4d59383aff6691376d13b93c8e7"
+    },
+    {
+      "file": "project/tests/reference_cinema_baseline.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b9b1746ff0bb37459e077e05fca4b53a9aff5c8eaca06faab163789127ff8871"
+    },
+    {
+      "file": "project/tests/reference_cinema_origin.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "abe0ea981145ebe0e98ca98fc7d1dbf5e0613d0c0dbce92e340d66a5e70c6231"
+    },
+    {
+      "file": "project/tests/reference_cinema_vector_updates.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "34ed4cefcba33de28cec9c82198ae3d7485d8c262401f757924b0b7430da5119"
+    },
+    {
+      "file": "project/tests/render_goal_preview.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "cc523e4d15b76d41e7ae6a6abd71b41172c8a61044457be538bebd1ca0f9c859"
+    },
+    {
+      "file": "project/tests/render_goal_preview.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3b592aefa7b2cba537e8b62b30e10d9e48b6b89442666c1b95f304bc2cc697f3"
+    },
+    {
+      "file": "project/tests/verify_apk.ps1",
+      "status": "modified",
+      "referenceSHA256": "0cbc9b9b32d845d8f251321be828b5d4bd7c269f80c5e6f2b4dfd8f59112f8ea",
+      "sha256": "b4918a6f37124ee4d25382c76e61897eb84beaca53e9e9b064cef6bd994602bb"
+    },
+    {
+      "file": "project/tests/verify_camera_geometry.js",
+      "status": "modified",
+      "referenceSHA256": "72239ad5f7ee328769168bbfe434910ebb15a1725caec00e22dc3e4b31800127",
+      "sha256": "e210e225a224319b8c657c41fd330261a4f4ada992292faec1da1f9f547c6c02"
+    },
+    {
+      "file": "project/tests/verify_camera_perf_scope.js",
+      "status": "modified",
+      "referenceSHA256": "96ea4d1174e27db7930edd1e8f4464897cbf812e7ff034280dd55d5e1793d325",
+      "sha256": "4f99d1aff49e48e7484aefde407495ed1768a0a0e23b13e1d671ffb66640f575"
+    },
+    {
+      "file": "project/tests/verify_camera_presentation.js",
+      "status": "modified",
+      "referenceSHA256": "b477de1baf8f978f21cfef4761fb380433b0f4f5bad675063d0a38cad1d8f0fb",
+      "sha256": "8f39b670df11a4a5a5f04ceef33ea939ae6c6354c533fcf855a61909992ef398"
+    },
+    {
+      "file": "project/tests/verify_cinema.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "828d3dc5915808c10f1f696574a99b821db120a7b6ce1524e28e2a5ae20b4dc6"
+    },
+    {
+      "file": "project/tests/verify_cinema_scope.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bc6f0695ac118743ce7cee653a9e28581b59801cce9e77d66401da7b68b77f4f"
+    },
+    {
+      "file": "project/tests/verify_finish_scope.js",
+      "status": "modified",
+      "referenceSHA256": "397c4f32ee8db9f1a40e5d8132b817cffde52c07422270d71333ddfe3fc56432",
+      "sha256": "fdc9c8bf05cde79dbd428e6437e3ee8b742e43f4bc61f63351d9aac293bdf760"
+    },
+    {
+      "file": "project/tests/verify_goal_geometry.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6bb6cdab17f674c93dbbacec820fbfca69c3bebddd6650103ee5aeec100f78f6"
+    },
+    {
+      "file": "project/tests/verify_goal_skip.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0143aec26d876bb257cd0d996c894a70e357404837861c018b4a3bb97a75688b"
+    },
+    {
+      "file": "project/tests/verify_render_snapshot.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "003e8ff806cfb26ec0ca60223b1acd255c53eb8627d01ea4daefba2df16dab29"
+    },
+    {
+      "file": "project/tests/verify_repair_scope.js",
+      "status": "modified",
+      "referenceSHA256": "aea670c42fe0537cfd80b5bdeec20d848dc0c444a6bc25e8220b3a6ed4705bc8",
+      "sha256": "1f135c07cfb70e5359cfcf442aa566cae7bbb788e811ca4a911a118ab7b139df"
+    },
+    {
+      "file": "project/tests/verify_shaders.ps1",
+      "status": "modified",
+      "referenceSHA256": "0839084f2c8f131173fdff1fc122be34b4103cad0f6e912ede89401f6f3b4700",
+      "sha256": "30ee185c46a92b88aae4bec7ff00de6bab864a7f1f5532d6b93e28ff3d1ea3dc"
+    },
+    {
+      "file": "project/tests/verify_vector_scope.js",
+      "status": "modified",
+      "referenceSHA256": "48b02e9e6807b6676015bf404e9b6016f5a834639aed061587d4e4d18609b41a",
+      "sha256": "b23a7a0f12c646c4c870da71632574568a63f4fdc8ccc5392b75a901885e07b8"
+    },
+    {
+      "file": "project/verify_mobile.ps1",
+      "status": "modified",
+      "referenceSHA256": "de061161cbf6e0402b40deebb0ccadc123ce32151daf4700a1938d2fd24326de",
+      "sha256": "b5a1715e498a8985b44f9729c71d5f053abb1e510ae85b94a6344c32e283c68b"
+    },
+    {
+      "file": "upstream/League-Soccer-master/data/media/shaders/mobile.frag",
+      "status": "modified",
+      "referenceSHA256": "d12badd47b4bf11406a4f10483740264c0f3f002bb20a210e44b46cd4ef5fefb",
+      "sha256": "b3ebdd3af83d6175ce42d8af0bf8d59f879662bfdab1d26bcba36746e4dad574"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/gametask.cpp",
+      "status": "modified",
+      "referenceSHA256": "e1178295401bdc491cac156bdebef91807d883343ed43d09f8ffa3701927510d",
+      "sha256": "d0e9f04f2df660e17f0dc928563b8fd83c6d39e6e3865094a4be790acc386792"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/broadcastcamera.hpp",
+      "status": "modified",
+      "referenceSHA256": "1b33fc98f66641336df502d7fb899d8e3b5ae6f11526db35bb31cfab01c30b23",
+      "sha256": "3181d3299b6a74ae46d4ded7a7f022ac15b6caff640b00ac55599d74d2dbd244"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/donorkit.hpp",
+      "status": "modified",
+      "referenceSHA256": "b079e8c238567062e0c5899a993240f16f3e13a68a93c0e39935b19320da7f22",
+      "sha256": "613900e2f984860a639a43403f960a9298c8f609d339ef21fbf8cfafbebbc9e7"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/match.cpp",
+      "status": "modified",
+      "referenceSHA256": "e5e585f85f7c40380a8fa4c4dfdc7eab120415e9b53f26f2bf65bed2b523130b",
+      "sha256": "22db764b992f3401b6c395fea48633951caf3c01f0d60fb6581fcd0ea1ab413c"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/match.hpp",
+      "status": "modified",
+      "referenceSHA256": "f151682ec9fb0669ad6ce5b787d642a58d3fad98be02c3e087258e35da00cfdc",
+      "sha256": "70209e0098eeaf08cf1b49501cbc13ffa6ba40854d78331ebdb894fa67d89a0c"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/mobilegoalcelebration.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "66d6e2b540f9c8e6b4a803074783da389cd98bafef906a8387a2de6271e4b910"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp",
+      "status": "modified",
+      "referenceSHA256": "3a2fe91339bfe2b99a2aaffa67ad61b8926d0b29e4c366fe15f45d8979d167dd",
+      "sha256": "66e53f206f308d195f78aba44ab5c68361717875ffb566fdf7511d5fb415e5cc"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.hpp",
+      "status": "modified",
+      "referenceSHA256": "30b2293fa53cff663a97552ff8048f063b2bad2ead2dc4e49ef93ea5694a93f2",
+      "sha256": "f827a440c02987e8a8b25b245fca07dd56fb8aa016ee49e00bf742a55ed5a136"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/playerbase.hpp",
+      "status": "modified",
+      "referenceSHA256": "42ab9b13e1e2bf9af46e36c03824b63606151acd5522df620624a89ac7ce5ae5",
+      "sha256": "e39fe767c3e51a88ce967876d85f3f890d941c4b6718af2d8334a96363c8354c"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/systems/graphics/mobile_context_policy.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a6516c53780c52ac5addbd0a84d0d9ee77915155f164ea576450b7bd5b2f2413"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/systems/graphics/rendering/opengl_renderer3d.cpp",
+      "status": "modified",
+      "referenceSHA256": "ff3eec29d56e1e548032449711bbdd9715da3754993dfffb7eb3c4a98e4ddcf1",
+      "sha256": "0d78ebafa381da64ed6e32367456867d91d4a8cc4c6146156eea2675ec102213"
+    }
+  ]
+}

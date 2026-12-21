@@ -1,0 +1,918 @@
+{
+  "version": "2026.20.13",
+  "reference": "UFG_Fotball_2026_v20_12_Repaired_Source.zip",
+  "files": [
+    {
+      "file": "MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "8e8c8e43b546ddae67150f8b103d389be6a33e360c0e99a2e7de8b2ab9374586",
+      "sha256": "c704e7186672c0e46288171ceff40fed4ac34e7866180e17e99e5ad41b7d406d"
+    },
+    {
+      "file": "NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "00913d9f72c90a0e617cab231677bbf0773ca1a3aa5af29596a8eb70241394fd",
+      "sha256": "08b48c06474ca01675f06dae9e3a5cc57320e9ffacd0148048097ab64ca94c03"
+    },
+    {
+      "file": "REPAIR_2026_20_13_UZ.md",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "446b30cab79eb431b8dac1f7cd1d74665e01c1aed459c1f42edec79320e61b85"
+    },
+    {
+      "file": "THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "efe5bb88cac4ea36f1478ba56e4096122d8773bc317fa2da84394ddb8f978772",
+      "sha256": "b9de166888ba0a930fef13feb9529ef75d65bbc0db007bca916b757a60af63ef"
+    },
+    {
+      "file": "evidence/v20_13/arm64-v8a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "30f02d851a42b9062cdf3a5b01e6c098cf48e1f2989d11143197e88bd62371d4"
+    },
+    {
+      "file": "evidence/v20_13/arm64-v8a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d102368e8ba08867930310b19eb59add81949e18e3b2ce7f23aa56a66695d5a0"
+    },
+    {
+      "file": "evidence/v20_13/armeabi-v7a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "20c2eb1eaacf0b011be9903f5154eefe4d44b616b16aa1e1e15e604a0b2d983b"
+    },
+    {
+      "file": "evidence/v20_13/armeabi-v7a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ee047201889b6c3f4a7440644442b8a2ab4cbb322a239c23873deaa845a93cb1"
+    },
+    {
+      "file": "evidence/v20_13/held-controls.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2b431ee5272b8179984130b5dea852d5c2709abc824e4e56f157586ce08f09b2"
+    },
+    {
+      "file": "evidence/v20_13/kit-abdujabborov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "06490aeb962d1ff1fa8bdeb5252f747e2be70a1cec8aaaeaaf4d39de6b3837cb"
+    },
+    {
+      "file": "evidence/v20_13/kit-farrukh.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "953e95852296abc8ba012085ba2fb888631b3a1afa3a1e204c2584c52163a02c"
+    },
+    {
+      "file": "evidence/v20_13/kit-israilov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c6df0ca6cfe136001be7ad3a78f3cbdec3268ac25a6b29eee47532d924d7cdab"
+    },
+    {
+      "file": "evidence/v20_13/market-facts.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d9e0e9a7bf8fc5205787fdc563a2448bb0901d799028995a814cfb36706c0767"
+    },
+    {
+      "file": "evidence/v20_13/market-native.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c67510dbe813f923d6e65324f9cd7a1d2b483cc3daebede20691ea9bb28871e1"
+    },
+    {
+      "file": "evidence/v20_13/media-assets.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d5922d946ef7d45bd33f7228e851c368ae5f4818a7ad1d8e5a6e5a50b1327d29"
+    },
+    {
+      "file": "evidence/v20_13/media-geometry.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0e21c3e3d248783221938a28e0c51b2dbba5d15e7f3419f6814fad4b45cd94a7"
+    },
+    {
+      "file": "evidence/v20_13/media-goals.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6c7f6f49555392683b053d8920708e0c1067976fc7198be3be7ffcbb80ee2828"
+    },
+    {
+      "file": "evidence/v20_13/media-scope.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "82a0f079671ddc50540a3f5720f1395a628e705609302cf60d49740878f2caa8"
+    },
+    {
+      "file": "evidence/v20_13/media-ui.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f817a3ff37e1a270f2e12f443fb429f3f590192b803ee78e8ea74ba7a94882f7"
+    },
+    {
+      "file": "evidence/v20_13/mobile.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4293f953fe6fd7fcecccec4e4ebe7c123f980eab0b9fbef177be984098d3852b"
+    },
+    {
+      "file": "evidence/v20_13/native32-20_13.log",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "05ef86e3cf33781f075ddd130e2a7313a5b020fc567f33e269539ce1e2041b1a"
+    },
+    {
+      "file": "evidence/v20_13/native64-20_13.log",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1c1a2d8c8b837b143290d66c596e18771c6b7930b17bb164701fcf95e015230c"
+    },
+    {
+      "file": "evidence/v20_13/player-details.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "21ff82160794ba83165af7a5f061edf95a749b0b48a555c3734d6b434f946cb4"
+    },
+    {
+      "file": "evidence/v20_13/render-abdujabborov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "037566643d69d340ed169bf76fe002eaef995a3ed48adadcc178974fbfae37ea"
+    },
+    {
+      "file": "evidence/v20_13/render-farrukh.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2b3dd2736caafbd8e759c57a7656e26ab810bb23261995e51594b587d5f9d05f"
+    },
+    {
+      "file": "evidence/v20_13/render-israilov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d78084a768d06afadbc7d320579a8bad3a5627c2f9b7e31bb42180e764bf5067"
+    },
+    {
+      "file": "evidence/v20_13/rig.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5642486adf5c16705f68c724c077c76b5e1c46a5bede5139f1a68c66fe8b39ef"
+    },
+    {
+      "file": "evidence/v20_13/room.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1ba54b9d888245aa5f174a7cf4259289d62608a13045bd1423a3ee792c64f42a"
+    },
+    {
+      "file": "previews/v20_13/abdujabborov_1280.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "16a3a576f9e2df84aac0aeaeb5132da3f2bb157907984eabc4478881abc9ee28"
+    },
+    {
+      "file": "previews/v20_13/abdujabborov_goal.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d2e84d144ccd34b5350afde52ecf34a8b1b34051ad88256652fd987acf27ace2"
+    },
+    {
+      "file": "previews/v20_13/abdujabborov_kit_front_back.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3cce569212796bcad60cc690a13e360b83b5b39ca46b0106f394223427719ea0"
+    },
+    {
+      "file": "previews/v20_13/abdujabborov_portrait.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d6c4d7f0ca019a236cb29805dda57c08628a632abe3b4d82a49fde4c1bd992e8"
+    },
+    {
+      "file": "previews/v20_13/abdujabborov_rig_comparison.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0489a7beda31ed798169479a399c5ce8813259175a2ad5e2fa13286d83f6b629"
+    },
+    {
+      "file": "previews/v20_13/farrukh_1280.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e884c0bb28b45a028885bf526ffc5ab6e811b766ba99c79ebf91a04c368d8ee3"
+    },
+    {
+      "file": "previews/v20_13/farrukh_goal.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e1b870e9fe36eb346ce40da846a8e051b69913ebdefbc5ea0d621d295a100a4b"
+    },
+    {
+      "file": "previews/v20_13/farrukh_kit_front_back.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a1d23f83a05411fd4c21d688f0ba5bce0f25740e62ad9bd769945c8e15d1b7ab"
+    },
+    {
+      "file": "previews/v20_13/farrukh_portrait.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3015f1a591e50013d183fa8577f3bf3fa3f1d9ef59111a09ab9475bba2d90970"
+    },
+    {
+      "file": "previews/v20_13/farrukh_rig_comparison.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4300afeae7b1a07f68e1fcd9f3e4126e61f828fd38d7bf858a7175121f4f8a0e"
+    },
+    {
+      "file": "previews/v20_13/israilov_1280.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f4a169f07726663530c2ee756872c8a74f69ab94b0012b2c259621eb906b9e0b"
+    },
+    {
+      "file": "previews/v20_13/israilov_goal.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "48c37cb6ea46e34642d8e1374ea043a278802be510d331f206feb883f8ee757f"
+    },
+    {
+      "file": "previews/v20_13/israilov_kit_front_back.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2433f7841358b280a3b7f9cd750a5bee5ca08226417e0ef045283669aa1edad5"
+    },
+    {
+      "file": "previews/v20_13/israilov_portrait.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b35e444aa9d353d4f4c99c88a943d5032c3a760ca30127bd0f335577b2bfe8bd"
+    },
+    {
+      "file": "previews/v20_13/israilov_rig_comparison.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "065d632012159a33d20e7a1d4ba79fe5b6d0cdfa5e59b78a8892d3a78b00c7c5"
+    },
+    {
+      "file": "previews/v20_13/messi.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a13d2bb8829dc335c4726319f151452e8fec45a322fd74a6d2e602ebdcc8dd0a"
+    },
+    {
+      "file": "previews/v20_13/ronaldo.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ad3dc1886abbb041dff3547cc969d8335dc235cac7846eec970b7e51db952494"
+    },
+    {
+      "file": "previews/v20_13/unwanted_1280.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5138f4d13afa977a87f7ec2a88c11eb4f005f626775548575d585bd283e632f4"
+    },
+    {
+      "file": "previews/v20_13/unwanted_kit.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "377b14fdeb1dadc64ee58b4c9527702bf790ecfbe3ca4dbaae41490ebc1fe34f"
+    },
+    {
+      "file": "project/app/build.gradle",
+      "status": "modified",
+      "referenceSHA256": "9e16e62a608d4d67c2aa1df07b8fa6caff038def62a30135dcadcb2a7d117ed3",
+      "sha256": "67d70faafbbe2485e827eefcce1c8fd2a2431266e64c301d9cc3d94e360fb554"
+    },
+    {
+      "file": "project/app/src/main/assets/databases/default/images_teams/ufg26/UBOY_kit_01.png",
+      "status": "modified",
+      "referenceSHA256": "7d3acaf8ef4e98589c0f210a0db5239a6f85f03734a9e457125c94a71f78983b",
+      "sha256": "377b14fdeb1dadc64ee58b4c9527702bf790ecfbe3ca4dbaae41490ebc1fe34f"
+    },
+    {
+      "file": "project/app/src/main/assets/databases/default/images_teams/ufg26/UBOY_kit_02.png",
+      "status": "modified",
+      "referenceSHA256": "b74b0bc24c112b0aabeeed50c66300db859dca21f1c2e5d4e3a5599494562c30",
+      "sha256": "377b14fdeb1dadc64ee58b4c9527702bf790ecfbe3ca4dbaae41490ebc1fe34f"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "8e8c8e43b546ddae67150f8b103d389be6a33e360c0e99a2e7de8b2ab9374586",
+      "sha256": "c704e7186672c0e46288171ceff40fed4ac34e7866180e17e99e5ad41b7d406d"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "00913d9f72c90a0e617cab231677bbf0773ca1a3aa5af29596a8eb70241394fd",
+      "sha256": "08b48c06474ca01675f06dae9e3a5cc57320e9ffacd0148048097ab64ca94c03"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "efe5bb88cac4ea36f1478ba56e4096122d8773bc317fa2da84394ddb8f978772",
+      "sha256": "b9de166888ba0a930fef13feb9529ef75d65bbc0db007bca916b757a60af63ef"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/abdujabborov/IMPORT.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "485924306f9bf8f80ac4d7401545d0bc700bf41c93caa0ad3fa0d714b84a56f8"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/abdujabborov/abdujabborov.animation.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a7b60838b9fb95ccdc8d99de57cc9a93163f04b5ffada3f171efba9b4a7309e0"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/farrukh/IMPORT.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6aaa4aeb892a28a8cafe9b14f8ef4c6c4946a33c2ff94711d00094d7f8555d25"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/farrukh/farrukh.animation.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1a1ce05ed7cf0f6c4975040bd86e4deff27db7c45c8e6a96d831c57723ac6529"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/israilov/IMPORT.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bd9f74c4832453b5d65bfdd0486e12e37106d5ade2ada9d3fb5f3de8c9b3c04c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/animations/celebration/israilov/israilov.animation.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ca4dab04bdff19303b6b7f8d32e62392acb4c477921bd5e811c500b2b01bdf2c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/avatars/abdujabborov_20_13.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d6c4d7f0ca019a236cb29805dda57c08628a632abe3b4d82a49fde4c1bd992e8"
+    },
+    {
+      "file": "project/app/src/main/assets/media/avatars/farrukh_20_13.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3015f1a591e50013d183fa8577f3bf3fa3f1d9ef59111a09ab9475bba2d90970"
+    },
+    {
+      "file": "project/app/src/main/assets/media/avatars/israilov_20_13.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b35e444aa9d353d4f4c99c88a943d5032c3a760ca30127bd0f335577b2bfe8bd"
+    },
+    {
+      "file": "project/app/src/main/assets/media/avatars/messi.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f82c3dad7969b9a701b35e62181878be1b5e9804d8dcc9cbea38aae2897003ad"
+    },
+    {
+      "file": "project/app/src/main/assets/media/avatars/ronaldo.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ece1a3a73c3b8d72c52c052d8790c43d5815e41658099659955fc5e2e2fb75e0"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/card_stats.tsv",
+      "status": "modified",
+      "referenceSHA256": "04d3569ed89cb3d56e0dbb23d44c21d1c1478cd91097149e568481a01bca2fb1",
+      "sha256": "09f42db2d179c43236ba6b98f612b12d0f0ba9db9decee527141a4c0e5f73c6b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/catalog.json",
+      "status": "modified",
+      "referenceSHA256": "6df4e052268b4df9aae7509652b8230ee6a9d268e944874adca1433c301c1cc1",
+      "sha256": "27fd2b59657629b50cb429f1ada01fdfc944e346b57c9d0da0a622f78262be38"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/club_players.tsv",
+      "status": "modified",
+      "referenceSHA256": "5dd0ae86b0de4bec909901b149611ee6daa3f4eb736f08c3573811ecc2d9eba5",
+      "sha256": "e6015afd9784383e3bb5260c25b954206eb378cb8f09de30ce53ae07d886273a"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/clubs.json",
+      "status": "modified",
+      "referenceSHA256": "24c3f584e50926bf796c0042aee8daafb67e88696cf95755cf488027e18ea4c2",
+      "sha256": "854d8cc26036afb94a9cd6fb0ddf54e4a3acd8ae1dc796c460b619bf1e3d0ca7"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/clubs.tsv",
+      "status": "modified",
+      "referenceSHA256": "6ae0db9aad0ec3b899ec6ac6bc981ba2e85432db18b5f9da94f489e80d2204bd",
+      "sha256": "34a086df3fb22f069d766abc87d765833c20c31055860605a4739dbf23945882"
+    },
+    {
+      "file": "project/app/src/main/assets/media/donor/players.tsv",
+      "status": "modified",
+      "referenceSHA256": "5c04c7183180bee08e4bda8a601e07186e37fb646687608220d98308cebc83db",
+      "sha256": "8f927d9f0106ba2bcadd746a9a640f57dcc11c2b0e9f1509e1c83007095d4f6b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/abdujabborov.ufgp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f2c1d5b5324626c46b044a2bf2edde78f315b81a9bd561d271483aeb5763d5cf"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_abdujabborov_clubkit_3.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b6d34573051cd37107bc41171b046bb047f3925e6c2e45ecbf3135cd9ab4cf6b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_abdujabborov_skin_0.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f84cdaea5a0d6b576180f189bc4a69673e2b8da83df7a1cf57dbf2d669ec4705"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_abdujabborov_skin_1.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "23e0090e9998c17e45e1c805de8bdf9e392dceea463b2bdf11989026f5ad9cbe"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_abdujabborov_skin_2.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d299389cbfa1aad7d05745e1c733268050e337aca6bcc402030142ce6f9eef63"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_farrukh_clubkit_4.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b6d34573051cd37107bc41171b046bb047f3925e6c2e45ecbf3135cd9ab4cf6b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_farrukh_skin_0.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f872172bf367976935f13218dfbe8fa4a38c558f371a11db152a4c499dd9de17"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_farrukh_skin_1.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "20054389e1d9b188c1541d5642dddd15b7f5ac9c5cece8a23e853ced4076f888"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_farrukh_skin_2.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "20054389e1d9b188c1541d5642dddd15b7f5ac9c5cece8a23e853ced4076f888"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_farrukh_skin_3.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d299389cbfa1aad7d05745e1c733268050e337aca6bcc402030142ce6f9eef63"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_israilov_clubkit_3.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b6d34573051cd37107bc41171b046bb047f3925e6c2e45ecbf3135cd9ab4cf6b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_israilov_skin_0.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9e92508ab106bcc9a756b7cb552280302263a0dbfaa21f9920eaecf7b1f93cff"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_israilov_skin_1.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "083d5de1ba4db57a5f848db2958c6f61ef51bc640135166955317581dba02fb7"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/donor_israilov_skin_2.jpg",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d299389cbfa1aad7d05745e1c733268050e337aca6bcc402030142ce6f9eef63"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/farrukh.ufgp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9d6e0287dd82bc6212e613306f88cfaf52911e631adf1fa1a4fcb731abc7a3d8"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/israilov.ufgp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c9b49c5bf954002b27ab3ec7c93363b12b6971083ea36294ccaa9831ea4f7789"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/manifest.json",
+      "status": "modified",
+      "referenceSHA256": "d7e4499033ce55287908f4b103941a44433bbda8161a8a8c47e37f021d16b0ce",
+      "sha256": "1f26f762d39027125690a5b49c36ba9e56a3fac5ee1df3b284382b865de41232"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGCanvasSurface.java",
+      "status": "modified",
+      "referenceSHA256": "89dfeeb3451203d5712d2215656c14f23f63db2fe9e75fc4581176b0b43ae4fc",
+      "sha256": "a36588e1d95285235a1c7be6d48175678e86ca7b50ec4d32e5234fc0046f3eb8"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java",
+      "status": "modified",
+      "referenceSHA256": "6f24d9e1ad7702fb9954d1728c2c1ef008e6965a3a12c57ee09c1ec3248da33b",
+      "sha256": "82baade07455af3be57722839a3c31d9973665f9c3eaee0bcee5371d0f4abd80"
+    },
+    {
+      "file": "project/data/media_art_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8be2d56630c6f9f19851018dc2beb5e2dfd97b79d33110bf9c9a6e7d10598882"
+    },
+    {
+      "file": "project/data/media_geometry_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "60cd06a9c60ace399908e4b06f565eb642abac02c7213b78fc46fc0eddb9ccab"
+    },
+    {
+      "file": "project/data/media_models_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0935d0b8b0a332d4209a3e65110a0ef5945cde9636402cd4770dcda98b8ed834"
+    },
+    {
+      "file": "project/data/media_names_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "04309d78c702fc2d18a18aff41aef884eb1d826c640e00896162e67bc3a654b8"
+    },
+    {
+      "file": "project/data/media_players_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4cf24f1a3a954e5223410d8c3d8bdaa59ae6fd36ec0dab3ea873803e92ea2d6b"
+    },
+    {
+      "file": "project/data/portrait_policy_20_12.json",
+      "status": "modified",
+      "referenceSHA256": "ca73d81642332f7c0f6b9b895b5433b60cef1ab179e1f04c5832111001138fa3",
+      "sha256": "f9690de9d33699b7464246be4969c66274e6c5fa6c4b4101103feb3552df6fa9"
+    },
+    {
+      "file": "project/data/star_portraits_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8cbbadbae16e08dc31225a5a3f94abee7d022ea5cc6cbbc01c8ce93b72ef1c40"
+    },
+    {
+      "file": "project/jni/mobile_club.hpp",
+      "status": "modified",
+      "referenceSHA256": "0722311c53f54baad271f559cfd1c0d7499d784b92bd24f4c9507a81bb90c33b",
+      "sha256": "1f797ffa8c93b460ff2b6b23b7c998aaf6f26361ea168f6f382375eebc36369a"
+    },
+    {
+      "file": "project/jni/mobile_ui.cpp",
+      "status": "modified",
+      "referenceSHA256": "6f283fdc52b93300b7c17f1ec46dc6414bdfa6328856ef2084b2fb4b66182876",
+      "sha256": "3aa613ef618c976694383eec90cf1a600ab6877f994121153e13fc1dde5a714a"
+    },
+    {
+      "file": "project/model_sources/media_20_13/Fara.glb",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c40eeffd4f7451a0465c40352ceb54ca1ad06429851a19c634996ed3c0071dd7"
+    },
+    {
+      "file": "project/model_sources/media_20_13/Israilov.glb",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bf940cdcca46fa89bd346a4aaae2f82729ac6b1fa0551f09d4ecf20d2bde4661"
+    },
+    {
+      "file": "project/model_sources/media_20_13/abdujaborov.glb",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0169924ade973f2e4d99f7c2ec66c9fe6d586c427a9de8928ad407cb51f9fc19"
+    },
+    {
+      "file": "project/tests/UFGDonorVisualRigTest.cpp",
+      "status": "modified",
+      "referenceSHA256": "c44c7bffe0da9b35fdb7b2a3bf431dd0b2c8ae3e859ae7d50ab0e70306b14e62",
+      "sha256": "80b803460c5c2dbecee021671082bc7d74c4b148df285a47435c9486d7635b34"
+    },
+    {
+      "file": "project/tests/UFGMarket2026UiTest.java",
+      "status": "modified",
+      "referenceSHA256": "03f40e9b5e577106d13fcfc47bd6ec12d159d0160081d5c0083631b96d1483ec",
+      "sha256": "f4cc141afe70fb427f8544f728d54b21e467c6e7c318fdfa96639a453ac0f358"
+    },
+    {
+      "file": "project/tests/UFGMarketNativeTest.cpp",
+      "status": "modified",
+      "referenceSHA256": "5c900c2248ae88af944c31eea61a6dbf9a81296cdf694cc2cd6b878872cd7c0a",
+      "sha256": "9dd76aa7b8c5317fafe2d0ecb2a9cd4f92ba62a38fe5e917a6975b0161fa5482"
+    },
+    {
+      "file": "project/tests/UFGMediaGoalTest.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2f30c860ba253bf7d21babbe646b91fd759800d1fd65cfc47619dc154f74980e"
+    },
+    {
+      "file": "project/tests/UFGMediaPlayersTest.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "87b3a80b56917d3bacff2e7f9a083d78d40e45235b205b7dd9cf593be0ec86e4"
+    },
+    {
+      "file": "project/tests/UFGMobilePreview.java",
+      "status": "modified",
+      "referenceSHA256": "c42f763da761c5941f5995ead4abcd8d56402d4b857d2f488254e70212c785fe",
+      "sha256": "2d76ba867bcbb83bd7b35819c4351125e9e32c1f3aebb6f4c7e8d603da8ace95"
+    },
+    {
+      "file": "project/tests/UFGPlayerDetailsTest.java",
+      "status": "modified",
+      "referenceSHA256": "1e393a62fa373f2f289debe64f13df7b45a8aa367a9be59824b3620a502b0db5",
+      "sha256": "655a3b09668d89a712816adbe99de701f13cf01f5c8c59aedf2e84aa38c47eb2"
+    },
+    {
+      "file": "project/tests/reference_media_20_13.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "238cc1422f09aa571e3f02179a02d3294c287397394d7e5a233af3ff0632b242"
+    },
+    {
+      "file": "project/tests/render_donor_rig_test.js",
+      "status": "modified",
+      "referenceSHA256": "1ddda8ed293b83f7227e2e6e60047db8a6c0d6a2957bcd1bfa69fc202569d5c1",
+      "sha256": "443df8e0bacee77ecdd5e5e45a09a39f8c82d5b2a65f9d60b513a4dfb75b6aa1"
+    },
+    {
+      "file": "project/tests/verify_apk.ps1",
+      "status": "modified",
+      "referenceSHA256": "573bca0a87ed069f610d4ad6898ca8fa2c6215a6d04b1987fa47a93102e01f37",
+      "sha256": "d495df164761f72e1e7579c2b432c4c406d1bc94d525a636a6b16157417c86e8"
+    },
+    {
+      "file": "project/tests/verify_balance_scope.js",
+      "status": "modified",
+      "referenceSHA256": "fa8503300accc700126fdc9d9d9d70f5445861d17bcdcd8c040bfb4ab96cafaa",
+      "sha256": "d3e0c68b5fede82f0535f7349cfdeafe14fef22870ed413cb48c864d2114125b"
+    },
+    {
+      "file": "project/tests/verify_camera_perf_scope.js",
+      "status": "modified",
+      "referenceSHA256": "7d87dc796dcb79f6e19902fc696e0e521f1509700c74ad16e123c461d8d664d4",
+      "sha256": "ca08266b3d1bca7627deae1c4a01cd235d86ca577d2d69f1ca4e3ad789af9339"
+    },
+    {
+      "file": "project/tests/verify_cinema_scope.js",
+      "status": "modified",
+      "referenceSHA256": "3f940e98cd511e22a78d0196f11e0dcb77df746ba94aa3860417d0633f10f68e",
+      "sha256": "b0bfd7c81e0807a8be18e3c15edeca70b0b66d040f274a85b9223d38a073941d"
+    },
+    {
+      "file": "project/tests/verify_current_scope.js",
+      "status": "modified",
+      "referenceSHA256": "535645cb14e0f69579645172c0879f41f8a450fb352dbe581cee8801630ab542",
+      "sha256": "cd7d742614b4ba76d05d11ca47cc226483e07b8962ea3c12f136896bcdfd5cc9"
+    },
+    {
+      "file": "project/tests/verify_dribble_press_scope.js",
+      "status": "modified",
+      "referenceSHA256": "c8d766cd89865d6d8f0646e33f7fb17532f00e02408969309373831c549a36c7",
+      "sha256": "87b077a18a79d1aaf65755da415a1790223347266e20b14aaf5438870adfdbeb"
+    },
+    {
+      "file": "project/tests/verify_finish_scope.js",
+      "status": "modified",
+      "referenceSHA256": "fdc9c8bf05cde79dbd428e6437e3ee8b742e43f4bc61f63351d9aac293bdf760",
+      "sha256": "ad7b8aa7b94cb14b505383c4034cfb7dc92605d4f0428b8d1b9cdba068f5a265"
+    },
+    {
+      "file": "project/tests/verify_market_facts.py",
+      "status": "modified",
+      "referenceSHA256": "13ea94fa5e8d7f34298b2c7417a469739b08ebaf766f58c361bdb82208f51137",
+      "sha256": "61ac561ec697a34155ad3a1c0ade9469909cdb1cd897d5960559f18ada399892"
+    },
+    {
+      "file": "project/tests/verify_market_native.py",
+      "status": "modified",
+      "referenceSHA256": "2c41c270151daa5da2390c1a7bbf1a77bb12cc63882d9a1f30e096cf2e003138",
+      "sha256": "9ff050c9a832d11c2be6d53672e283f01e3291eade631545158671916402ba69"
+    },
+    {
+      "file": "project/tests/verify_market_scope.js",
+      "status": "modified",
+      "referenceSHA256": "ca07ed496b96bde4385b42cc0274308211a694f35b53ef765ca9736f4f8d93c3",
+      "sha256": "256825cd7dd7d305c5ba880089932040b6a8fef12925f6007ee0a03c79a300f0"
+    },
+    {
+      "file": "project/tests/verify_media_assets.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d3e2468df744dedb73a7f8710a020786aba1ad9788065160c5405ba6873f834f"
+    },
+    {
+      "file": "project/tests/verify_media_geometry.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8466c3d8336e2c6b56bf4a034ed55d0473517a5d7991fc9f3d08253d38f9b1fc"
+    },
+    {
+      "file": "project/tests/verify_media_goals.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "77736ceba0f0a04d9aac7bd40f21c217e2b5f603695ab640ccd17c8d3020a4d0"
+    },
+    {
+      "file": "project/tests/verify_media_scope.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "38c186544d49f639c591f25f5adbc20b73944ce2e8618cbf5670a4e7c992561c"
+    },
+    {
+      "file": "project/tests/verify_modification_inventory.js",
+      "status": "modified",
+      "referenceSHA256": "986dc39d48b6d48ecbafb73c7f796fa70359869d74767af1d5995df7981ada8c",
+      "sha256": "24c84b4bb5db5aa3bf8ef978e4d674be8d9b3da2db5e7da7e648345750aa3faa"
+    },
+    {
+      "file": "project/tests/verify_repair_scope.js",
+      "status": "modified",
+      "referenceSHA256": "fc953e9f06130c36aab948968ab262abc6061d30785099dd0ab3e3a7b6f41582",
+      "sha256": "b3be6c23784f2325ab3594e4042ea57d95b845e39138e2cb00bc5283402b7bbb"
+    },
+    {
+      "file": "project/tests/verify_rig_scope.js",
+      "status": "modified",
+      "referenceSHA256": "3382da6b1c1f55a6ceaa3077e298ad968f32aa115222563f530754dc609b6eb0",
+      "sha256": "f15bc878ca5b193f5e628613e05f40b60ce330adbefd5b0cc2713fa5bf51a78c"
+    },
+    {
+      "file": "project/tests/verify_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "59980c014d45f6d41f3be0e7adb411b6cd0263cd78dcd989c115fe799c36c784",
+      "sha256": "38c2a62bb3670d7c02b35faae6c9e9d178718f14f6dee6da970c9c4c1763e6d0"
+    },
+    {
+      "file": "project/tests/verify_v16_scope.js",
+      "status": "modified",
+      "referenceSHA256": "bee0f1080a14e4c226f134e202daeae4e177040d3b4d828d4298ba51551ed47b",
+      "sha256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b"
+    },
+    {
+      "file": "project/tests/verify_v18_scope.js",
+      "status": "modified",
+      "referenceSHA256": "bee0f1080a14e4c226f134e202daeae4e177040d3b4d828d4298ba51551ed47b",
+      "sha256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b"
+    },
+    {
+      "file": "project/tests/verify_v19_scope.js",
+      "status": "modified",
+      "referenceSHA256": "bee0f1080a14e4c226f134e202daeae4e177040d3b4d828d4298ba51551ed47b",
+      "sha256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b"
+    },
+    {
+      "file": "project/tests/verify_v20_13.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "80fcfbdf45a98b65eb44d102c6cf545fedf2309cbcd292b340de709b0d3ccb00"
+    },
+    {
+      "file": "project/tests/verify_v20_scope.js",
+      "status": "modified",
+      "referenceSHA256": "bee0f1080a14e4c226f134e202daeae4e177040d3b4d828d4298ba51551ed47b",
+      "sha256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b"
+    },
+    {
+      "file": "project/tests/verify_vector_scope.js",
+      "status": "modified",
+      "referenceSHA256": "6c65415b2fc88620ef1a5925c539e68b3300ab45b74c22fc48383fb1bce7bbee",
+      "sha256": "b3ffd44e8273531e480a470b0f1a5aff19559a857750cd2ec7908f34268f982e"
+    },
+    {
+      "file": "project/tests/verify_visual_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "ab7c0ea6e4fd5d27eccbc9ce70700ee6ebf0d7fdcc5b91d16f06933cf5051f89",
+      "sha256": "0bf201e2a3eab128bc1a944365c3a8669fe1cca2841520e94d99ea4e08aa1ee5"
+    },
+    {
+      "file": "project/tools/club_kit_uv.js",
+      "status": "modified",
+      "referenceSHA256": "65354172f8b3f9fb7d76700e3565a45b88a2c1ef81445aaa2f71db8fc850a53d",
+      "sha256": "1b6c32e0a96c34dd85986f02e569bc9f5ff0ffff0ae9d2f37c28941bafa36657"
+    },
+    {
+      "file": "project/tools/configure_catalog_20_12.py",
+      "status": "modified",
+      "referenceSHA256": "9f81ca64653b5a47a3eae8f04850c1fc6de1f895ee558d8620888236f1454efc",
+      "sha256": "1492cc4eb1877cececdc8e4062a3edda705071b8bfbc6d3adc79a09204ecd877"
+    },
+    {
+      "file": "project/tools/configure_media_20_13.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "7ba269fbbca0d1f70da4917068807a3472f9a24b74b3b46b2de97d128fd10c5a"
+    },
+    {
+      "file": "project/tools/import_donor_players.js",
+      "status": "modified",
+      "referenceSHA256": "e0520fc461fc9325ab28d5a40125087a3af1d07f0c1683ee4d69e017c29176e1",
+      "sha256": "8dd623f0d16254971176b999937eb4cdc33f93cbf1627aec613c0b6f7402de8c"
+    },
+    {
+      "file": "project/tools/import_media_goal_motion.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "57967e8a5dfb0f05231cf8f6f6718732861159679c35043dc15f1d3a379947a8"
+    },
+    {
+      "file": "project/tools/media_uniform_uv.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1933135a19c007df5086be903b3cb0fd8934ff72ee692870e80e4efc7a9493be"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/data/donorcatalog.cpp",
+      "status": "modified",
+      "referenceSHA256": "505a208bc13862c1b1ac5e762cb1e3019fb782cf3b314bb0d4b10feffd9b21c3",
+      "sha256": "e2377ec069ece073c6d584e92c18ebc81d1ca24461a3e5183148afc479c684d2"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/data/donorclubs.cpp",
+      "status": "modified",
+      "referenceSHA256": "020853f528cfd171cfeef4426dc03d4609c8073d0c047e1a1a431c9491a23874",
+      "sha256": "d5b9ef06ee7902c58ef7e41b497deb429feea8e7b81d99671ebcd41def3bff75"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/abdujabborovgoaldata.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c1d65bcdbe0e6856e522315d33353a77aedb12337c5eb17e2334f1298b6aedac"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/farrukhgoaldata.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "972395f206087358acd8979f2f52d2138f030963d64f7f94e11660d82b6b2aa3"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/israilovgoaldata.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "09ddd242afde75dae2541ef0546b6c384f6167b50cb56d4d7dc8efac926d7ba2"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/match.cpp",
+      "status": "modified",
+      "referenceSHA256": "d8e932bab3816864dd547ec1237aa4d1ef212faea4bcbb2a693bbc9efa281b8d",
+      "sha256": "66ab48ecfc14d60c4b3a52ed16e6904e3294ca036220d8746fb9a6f34ab87d42"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/match.hpp",
+      "status": "modified",
+      "referenceSHA256": "432c1cc5b27798a90a8cf524e06690ca5190c613dab27354233c9075aab5fddb",
+      "sha256": "a1e02d6cbb83dfe84a49ccf174c5838cf6ff484a009b00250e22af978b1fcd5a"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/mobilegoalcelebration.hpp",
+      "status": "modified",
+      "referenceSHA256": "ea1a1b13278fd91cf9b9fff3f7d98fb40ff03ab026ca5d64cc438d798b77e77c",
+      "sha256": "c61377f3463609f0b36add2c82473d55b77785e3fa25a8fec8f0a1f16f9eeece"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp",
+      "status": "modified",
+      "referenceSHA256": "bd1deabb6c51e27dde535beae20962c7b9ae8ca06694674b32eb2cc11f146e03",
+      "sha256": "ea72439065ee051ce33bd0d65b43ba41a7b045c7dd1f11f99b1ddb618c8e61f2"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.hpp",
+      "status": "modified",
+      "referenceSHA256": "f827a440c02987e8a8b25b245fca07dd56fb8aa016ee49e00bf742a55ed5a136",
+      "sha256": "324165eb76f483398cc79e2174ffe9b0aa8d50b9d31701b842788a7d5d47cc3c"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/referee.cpp",
+      "status": "modified",
+      "referenceSHA256": "01cad2020f3fe01482446e221797c5eb669bb9a4012e676301867b0b1a8e79f0",
+      "sha256": "58b9075c07579e76c53e7f586f1a45f39b3a065ea40c5dccd67b675c0f464203"
+    }
+  ]
+}

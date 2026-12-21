@@ -1,0 +1,31 @@
+{
+  "clip": "Brag_n_Claps_Clean",
+  "source_sha256": "b167659380403654782992a188039f2b27e4afc960a08915ba80ea0892a6c0e0",
+  "duration_ms": 9967,
+  "frames": 300,
+  "source_channels": 53,
+  "target_bones": 13,
+  "meshes_copied": 0,
+  "textures_copied": 0,
+  "source_floor": 0.10868876947766903,
+  "motion_root_range": [
+    0.31848523765802383,
+    0.4679120033979416,
+    0.1558453346794767
+  ],
+  "anatomy": {
+    "elbow_hinge_x": [
+      -2.05,
+      -0.04
+    ],
+    "elbow_yz": 0,
+    "shoulder_z_limit": 0.42,
+    "middle_pitch_limit": 0.26,
+    "middle_roll_limit": 0.18,
+    "shoulder_lift_max_m": 0.038,
+    "parent_translation_only": true,
+    "hand_target_error_max_m": 0.1899439607343799,
+    "hand_target_error_mean_m": 0.03657676251453567,
+    "runtime_solver": false
+  }
+}

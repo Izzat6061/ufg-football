@@ -1,0 +1,140 @@
+{
+  "version": "2026.20.8",
+  "versionCode": 31,
+  "apk": {
+    "file": "UFG_Football_2026_v20_8_Repaired.apk",
+    "bytes": 209289223,
+    "sha256": "45905c5487536998e0e87c908da664bab1ffaf25fc1eda3327471960a45cde98"
+  },
+  "patch": {
+    "baselineSha256": "d0f8eb59610a468e30cdce6a8622a0d91f2009e492beb3e8532e6faf06f76aa1",
+    "changes": {
+      "upstream/League-Soccer-master/src/menu/ingame/playerhud.cpp": {
+        "before": "e72ab8b152a754f82a02c4127b236e9ea800a09e075aef9c3824cd4cd300f924",
+        "after": "534e9c19c203ab1f71072f71ec2acc7f5fe25b06b88c14976c48617d504a2594",
+        "reason": "Name panels flank the radar at requested 21% width; narrow-aspect clearance."
+      },
+      "upstream/League-Soccer-master/src/onthepitch/broadcastcamera.hpp": {
+        "before": "ba73006ad59b71ab74c2ed06b23dab1a0a7d42b035ee7f264766bcb8191c5fa9",
+        "after": "8db4fb1bd1e54a55c7e92c2b323fc12e59fadb589b72094efd6cb5a2489ebbf4",
+        "reason": "Lower smooth broadcast profile with actual-matrix visibility guards and touchline passing space."
+      },
+      "upstream/League-Soccer-master/src/onthepitch/pitchappearance.hpp": {
+        "before": "b67cf67f9455032e1aeef81359fc47becf4be5b3061ba1e4d74eaa16f279e8ca",
+        "after": "5d8e1c08d797bda96814538cb877ab74239470127d4acbacf2344382cec630d2",
+        "reason": "Green-only warm mobile turf grade; neutral/black/pure-green and fallback guards."
+      },
+      "upstream/League-Soccer-master/src/onthepitch/proceduralpitch.cpp": {
+        "before": "1bc9a92c30ce2319bce235e434de72e1fe0cd476ebe9196c02447b00123f87ee",
+        "after": "ac1981df31047bb18399bcc9ab03b2f8e4d19812ecd2c2549ac033de6a622abb",
+        "reason": "Android vignette 0.05 and neutral chalk-only lift with original overlay coverage."
+      },
+      "project/jni/mobile_bridge.cpp": {
+        "before": "42bb097d13457678a671b83a0ef3ba073002ca386583d1e131b7d17292287eee",
+        "after": "b8bdbf712ac178710f63d47a81bbc5233e8d00b6ef763c45b3ebca281e72bb43",
+        "reason": "Accept up to 36000 Canvas floats without clipping the revised controls."
+      },
+      "project/jni/mobile_canvas.cpp": {
+        "before": "864e8408e04556e457f18b252c922b34f3222e8f033a91c478b8c843f4de5029",
+        "after": "68e32afa6389486b5dded26461ad6c5b07889543f693e0ae9237e101e6d32ffa",
+        "reason": "49152-float GPU expansion capacity for revised Canvas controls and labels."
+      },
+      "project/jni/mobile_room_protocol.hpp": {
+        "before": "49da62060def032b299798c1fc89757c487f3fd10ba4bb450ea97251b62305cf",
+        "after": "5cdeb128d1c605c7aecbbf95357fabb1a32ac75d38c1a7650d27c5d5b5855067",
+        "reason": "Build31 handshake, matching the new APK."
+      },
+      "project/jni/mobile_ui.cpp": {
+        "before": "1d2906cf7a11799238fe09011c89d520de5a68ae37a71a4867f110d3c13c306b",
+        "after": "ad14c4465b2299b9b3e14a730ce8fa3b4a16893f6d6664d81729e02c0f959634",
+        "reason": "Publish idle lobby search/status/address events instead of discarding them."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGControlFrameState.java": {
+        "before": "062b282b9e85baead06868f4d0e67946ba7ea8de7fff40276d8b5edcd8031d73",
+        "after": "31b8125fc062600eac7692f67e5bb32bd61c43d5fc825140882d5aee073248ba",
+        "reason": "Invalidate cached controls for a changed Pass charge arc."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGControlLayout.java": {
+        "before": "3cd3d8a52894654f89eebbf50fd709b3eb5dbe3d05b9d198792748a0b28bfd13",
+        "after": "231265b9d3d82dfeec9ee37ea100c33dc4054027333e44aa00bcc88262245ac6",
+        "reason": "Expanded Sprint touch radius with safe adjacent Shoot clearance."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGControlScene.java": {
+        "before": "1f5e7facb9678db60afec0c3a6d27319db6569a7d07b6457503a454611a9c60a",
+        "after": "859e40b8be79f85f1fad283ae1b2fe0e194484feb26a16f081df7be572cdbdb1",
+        "reason": "Layered graphite role colors, metallic stick, direction/power arcs and 36000-float budget."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGGameCanvas.java": {
+        "before": "8a952407d42d1a56eaf335c8c30f4fc47cfc942c0ab0ba115b0fd9ea7d7450d5",
+        "after": "7c20e6357b05a617c5908ecb50678777a75b6126cf38aac6382e1c6603d532ae",
+        "reason": "Matching preallocated 36000-float control buffer."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGLanTransport.java": {
+        "before": "4f412c5ca15e645bffc35b7fc44d8fe6eff11e68cfdbbe01befedf91e9b65d01",
+        "after": "a5e17cb48f021b800ea69ca0bb8d318a1a96e589c45c1013b5cc43610ed45f96",
+        "reason": "Deduplicated retried/cancellable UDP search, single completion callback and explicit TCP/permission errors."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java": {
+        "before": "a2df95289f53bc8b36a9ab53d87dc90d8ef9d70b0056ef20cc94a05b04b47c24",
+        "after": "0d3c93751cf1493f68592962e8965c1de2993fd28bcb38ae4fe9eb4851efdd18",
+        "reason": "Requested green match clock and club score plates; room/action logic retained."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGRoomController.java": {
+        "before": "c248a31c0933fd13f51c015ffa8d21d1745e1806a3e50202aeb065a91d371fb2",
+        "after": "d41b4918ab17b4e5736cffe892af76a84b628b6319fa308f2dd67b023e5c24b1",
+        "reason": "Immediate bounded join feedback, one room chooser, stale-callback and rapid-command guards."
+      },
+      "project/app/src/main/assets/media/shaders/mobile.frag": {
+        "before": "b3ebdd3af83d6175ce42d8af0bf8d59f879662bfdab1d26bcba36746e4dad574",
+        "after": "5fab2082c6f9461ddba1fd190b329afd5781c90dae5e612aa6d9c39fc4de0eb7",
+        "reason": "Warm detailed grass/chalk shader, preserving nonpitch/detail-disabled/gamma behavior."
+      },
+      "project/app/src/main/assets/licenses/modified_files.json": {
+        "before": "e29eb08043346ec4561c2e689a27a38f0efe31cec213f87e4e3b50d5b512b999",
+        "after": "deeaeb6de2790ccbf50d90cabef6f70aa61966236937eb7fa90d4af9cb33bade",
+        "reason": "Truthful current modification inventory."
+      },
+      "project/app/src/main/assets/licenses/MODIFICATIONS.md": {
+        "before": "e51f6828ebd5eb7531475eeae27c879d11153c58b8dd9e7d9fa2381e4ed0cf13",
+        "after": "a7639566a5540f959eca0cd407fcb9843cb00984fbbce031d0fbe60c2e823b5b",
+        "reason": "Packaged current modification notice."
+      },
+      "project/app/build.gradle": {
+        "before": "af726ef07c60f4fed342a12d7a392b920819286534e3a7a7e9257c7e3e96ae7f",
+        "after": "2091af40c82d6f41f8f7ef570f4e8b6d1ddcc6e2a7bcb6c6f8882695e59aa730",
+        "reason": "Release2026.20.8/code31."
+      },
+      "upstream/League-Soccer-master/data/media/shaders/mobile.frag": {
+        "before": "b3ebdd3af83d6175ce42d8af0bf8d59f879662bfdab1d26bcba36746e4dad574",
+        "after": "5fab2082c6f9461ddba1fd190b329afd5781c90dae5e612aa6d9c39fc4de0eb7",
+        "reason": "Source shader identical to packaged mobile.frag."
+      }
+    },
+    "added": {
+      "project/app/src/main/java/org/libsdl/app/UFGRoomJoinState.java": "050cac617cdd7867b2dd29f898b5ebc3ea50a74fcede36e2d511315bf316c171"
+    }
+  },
+  "evidence": {
+    "project/verification/room_connection_v20_8.log": "0436969f1a893e7f35ccdb103109379fbb9bd8788476c713b8650ef556a36883",
+    "project/verification_room_controller_v20_8.log": "1ba54b9d888245aa5f174a7cf4259289d62608a13045bd1423a3ee792c64f42a",
+    "project/verification/room_events_v20_8.log": "eb3507637ff8417dd60b9a0ac4a15801d35d6f9b0158bee4cc87324784f8228e",
+    "project/verification_camera_v20_8.log": "45ff5f9c4d28965f5cdc361062cdb247bec574363848220126fc1742c1ea988f",
+    "project/verification_pitch_visual_v20_8.log": "6220bdb914daf209eb52ab2c8ce5fd4b51703c0959aac12b6935328aa775629c",
+    "project/verification_shaders_v20_8_pitch.log": "87943015361e6751102aace89d31f34ea499bd6cec341ead6eb43529be3da1f8",
+    "project/verification_touch_visuals_v20_8.log": "a7a068f9e9cc0cff095aa40a00e27e8760a97d4275736dbbbd983c9fd434c81c",
+    "project/verification_canvas_visuals_v20_8.log": "259728438c12dee04d78c71e98985d2b9753a06ff02ff65cc483e5bf5e894c59",
+    "project/verification_room_regressions_v20_8.log": "8d7dacd92d85b60fa3b8fe0d85014b4d6000475fbd1fcbb4761fcf6598b69fb5",
+    "project/verification_cinema_regressions_v20_8.log": "629a04f8fed1ca5873c15fb83be345fc1ab5687e2f9a49aa23929b0b1d81c5fd",
+    "project/verification_finish_regressions_v20_8.log": "d959c294bffdb052b85d4d104df7cec40908a5cf1702d6eed84e5e0971630c42",
+    "project/verification_mobile_v20_8.log": "5e3342cf64d6fb38937a4a4ae0531252357ec16896e89e200583dddad427aeb5",
+    "project/verification_native_arm64_v20_8.log": "10619e9109e167f4bbe14c4a6a06c9940476beb2ceb2eb7ce06b3c1162b7865b",
+    "project/verification_native_armeabi_v20_8.log": "ab4d6a5c4ef34971c7f71836240d8278fadc9c61ef7630c6ae476001dedc4245",
+    "project/verification/gradle_java_v20_8.log": "872a22382760bd3332ef930677591fc2428287316c69841eda20aaa3d8b7c433",
+    "project/verification_build_apk_v20_8.log": "821bdafc9d69008568e0f516f1095c2ec950b36c617dccb4bdaf41a0918f1198",
+    "project/verification_room_exports_v20_8.log": "c1e5460c2921d21de5eeb238fc58ac2fae943152162f686e0d8c6fce89b275bc",
+    "project/verification_apk_v20_8.log": "19f7e204e69e36723bf510795bdeaf8b7f4c06aaedc2da5a9984ea57b3ee7e2e",
+    "project/verification_scope_final_v20_8.log": "0e197f84d5c0802f2962e413f41512ece56779f91ec12df39f97303d2c989567"
+  },
+  "deviceValidation": "No Android devices connected; physical two-phone hotspot/Wi-Fi game and phone FPS not measured.",
+  "zip": "Deferred by user; previous archives preserved."
+}

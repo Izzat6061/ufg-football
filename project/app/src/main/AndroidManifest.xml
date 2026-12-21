@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:installLocation="auto">
+    <!-- versionCode/versionName come from app/build.gradle (defaultConfig). -->
+
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:label="${ufgAppLabel}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true">
+        <!-- 2027.23: fill long screens (up to 3:1) and the notch area on every phone. Older
+             Android / OEM skins letterbox apps that do not declare a max aspect; Xiaomi and
+             Huawei read their own notch flags. -->
+        <meta-data android:name="android.max_aspect" android:value="3.0" />
+        <meta-data android:name="notch.config" android:value="portrait|landscape" />
+        <meta-data android:name="android.notch_support" android:value="true" />
+        <activity android:name="org.libsdl.app.UFGTrainingActivity"
+            android:maxAspectRatio="3.0"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/AppTheme"
+            android:exported="${ufgTestUi}" />
+        <activity android:name="org.libsdl.app.UFGPlayerRevealActivity"
+            android:maxAspectRatio="3.0"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/AppTheme"
+            android:exported="${ufgTestUi}" />
+
+        <activity
+            android:name="org.libsdl.app.UFGActivity"
+            android:label="${ufgAppLabel}"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleTop"
+            android:maxAspectRatio="3.0"
+            android:screenOrientation="sensorLandscape"
+            android:showWhenLocked="${ufgTestUi}"
+            android:turnScreenOn="${ufgTestUi}"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@style/AppTheme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

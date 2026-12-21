@@ -1,0 +1,960 @@
+{
+  "version": "2026.20.14",
+  "reference": "UFG_Fotball_2026_v20_13_Repaired_Source.zip",
+  "files": [
+    {
+      "file": "MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "c704e7186672c0e46288171ceff40fed4ac34e7866180e17e99e5ad41b7d406d",
+      "sha256": "89901e6aa3ef020819030dfab05b04bac2d86ae972a98d83580f4a221d1bbe30"
+    },
+    {
+      "file": "NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "08b48c06474ca01675f06dae9e3a5cc57320e9ffacd0148048097ab64ca94c03",
+      "sha256": "c9df66468db12ff82738afeae4ff4df793d5147f1fd8c52416b83036a8d8dece"
+    },
+    {
+      "file": "REPAIR_2026_20_14_UZ.md",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "646899ac6a21beb851995cbb2ae423dd4b91800ac908ca87d0c498b671111377"
+    },
+    {
+      "file": "THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "b9de166888ba0a930fef13feb9529ef75d65bbc0db007bca916b757a60af63ef",
+      "sha256": "63ba5c508d49123b2925ce47328698220ade59b4d1d9a3f4ecf516866ac8d4d7"
+    },
+    {
+      "file": "evidence/v20_14/PHONE_LIMITATION.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a5bb956e4985bc050875bb55dc70c67d1087a82b0ba2a829eb1dcbc3efa0049c"
+    },
+    {
+      "file": "evidence/v20_14/arm64-v8a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "dc069423e4d97f339591092ef216466f33473d93cb1f24b43a7f62a73fa8225c"
+    },
+    {
+      "file": "evidence/v20_14/arm64-v8a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "30f02d851a42b9062cdf3a5b01e6c098cf48e1f2989d11143197e88bd62371d4"
+    },
+    {
+      "file": "evidence/v20_14/armeabi-v7a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "769bfbf83df342641e3eb81fd33ea638ec825210e071f4528a297d487944d35d"
+    },
+    {
+      "file": "evidence/v20_14/armeabi-v7a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "20c2eb1eaacf0b011be9903f5154eefe4d44b616b16aa1e1e15e604a0b2d983b"
+    },
+    {
+      "file": "evidence/v20_14/gpu_summary.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9c6ee7181ef9057fdfded115a5c7f44c04010ebbf485146a08f83721d32b9afd"
+    },
+    {
+      "file": "evidence/v20_14/latest-final.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d19adc11ea0b81d62cd507724a0ebe408f3c3b4f8d597cac4333c5e91d51bcd8"
+    },
+    {
+      "file": "evidence/v20_14/native-balanced-walk.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6263766eafbbf37e2637aa029efe214b5d1130b4e550c975ca063857c422a5ff"
+    },
+    {
+      "file": "evidence/v20_14/native-final-fullgoal.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a3faacfd6cf3ec6471ae8991ec7d69f2d1ad652d2ada265d07c211647b9efc0d"
+    },
+    {
+      "file": "evidence/v20_14/native32.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e22282dc6f421469bd58d24e03d5974d0c6ce372f40ba064fdb981a2d6f22e94"
+    },
+    {
+      "file": "evidence/v20_14/native64.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "be46ee0b2a53c8a879464070bdad82b37d8fae7d4bdee845bd1fb9a8f59e4ee3"
+    },
+    {
+      "file": "evidence/v20_14/phone_partial_development_run.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bb81cf8a2b53b335693aeb557fcdd41a50b9a24d8d73149bba47cf1f8c98a13f"
+    },
+    {
+      "file": "evidence/v20_14/reveal-gpu-abdujabborov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a3d42ad8b4bed12cd8a6ad66b07f4256d8441fbd4dc8c9078023ee5d4b56f6fd"
+    },
+    {
+      "file": "evidence/v20_14/reveal-gpu-farrukh.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "65d06f8b9accaa2661ff46280a6c0a4b15bac750b85d268233b874f8502ebc2a"
+    },
+    {
+      "file": "evidence/v20_14/reveal-gpu-israilov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0761e6437b86f39d879cb36e1c5c62eb75eae3d896dbe5b4821e7ceb7ad6e3c8"
+    },
+    {
+      "file": "evidence/v20_14/reveal-gpu-ronaldo.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8542d1a0ac5e834d33737d40448e9c06356e6a0781e0d5d5a3d0eef7e9cd3ff4"
+    },
+    {
+      "file": "evidence/v20_14/training-gpu-abdujabborov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "390896441aee08bee31f0532f4f0c50ea4b923cb4cb4a1d0ade9283b41de7c53"
+    },
+    {
+      "file": "evidence/v20_14/training-gpu-farrukh.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4b6d9aa5e8cfec72cde5eef2b0fd446c774d1fe7ed87b9903d267dd26d6dbcfb"
+    },
+    {
+      "file": "evidence/v20_14/training-gpu-israilov.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "286f3414449caf0108496ada77c95ab755e38ec72b8932edca19a96b3acad9ac"
+    },
+    {
+      "file": "evidence/v20_14/training-gpu-ronaldo.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "659b301027dc652f2c75ab1f91ddc5292f360adce1ac81085eace9373f3ebbfc"
+    },
+    {
+      "file": "previews/v20_14/abdu_full_phone_partial.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "8b87cdb85011ed30b37cbf6cc2f9fa1f821ded9e8103805159732d2a7a66d2a7"
+    },
+    {
+      "file": "previews/v20_14/hero_clear_rating.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2389cc03e6b07a12ec106a9a5c9f28ab8c2de3b23da5b74a2414bfa6d077fed4"
+    },
+    {
+      "file": "previews/v20_14/market_clear_rating.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d6e8c17cf0dada20add032db7c782c650f4fd0997b07737cec741755bb92008c"
+    },
+    {
+      "file": "previews/v20_14/owned_training.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "03d6bda63a022c6c3d9c4e941e45eadedb8b74d6ace4b82919227d0d7f40d277"
+    },
+    {
+      "file": "previews/v20_14/reveal_abdujabborov.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1f61d360a52e0cce5b0035eaef42875b1b7300181746c6022aafb39f65acb565"
+    },
+    {
+      "file": "previews/v20_14/reveal_farrukh.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6b09a7697eb22b27ff362a1bf6eec23c3d98b8e3820198013de2d2f1916d838f"
+    },
+    {
+      "file": "previews/v20_14/reveal_israilov.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f306e40db83cafe69159696303a319c6f63d85e5b9606ea4895da7e1ccebdb4a"
+    },
+    {
+      "file": "previews/v20_14/reveal_ronaldo.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "355f9b53400c8c121271faa2129c0ce119b35c17fbeb186a7c79e401c288baf6"
+    },
+    {
+      "file": "previews/v20_14/squad_clear_rating.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6797b6978595058138ff2a0c3d97c44e8299f82382b60f8fd1405e3c5fc3323a"
+    },
+    {
+      "file": "previews/v20_14/training_abdujabborov.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "342a9f8762d29b8d23bfa75e1dccd49d900d06178b571635415e03be5c93b7c4"
+    },
+    {
+      "file": "previews/v20_14/training_farrukh.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0d09769b80202a030030b5bdbce945780bbcc60c21836b322740302c19c7dc01"
+    },
+    {
+      "file": "previews/v20_14/training_israilov.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e783f33036769f8cb6749251508e7a82bc2d0dad460c199648ef2c5b998aef95"
+    },
+    {
+      "file": "previews/v20_14/training_ronaldo.png",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1bd2dea9cf593ea927e5bc2db560accc1e934d883f84a7aade147044359c42b3"
+    },
+    {
+      "file": "project/app/build.gradle",
+      "status": "modified",
+      "referenceSHA256": "67d70faafbbe2485e827eefcce1c8fd2a2431266e64c301d9cc3d94e360fb554",
+      "sha256": "45dad576314711e383e658d1f648fbf22481e033aff6382b22d960f0a27c515f"
+    },
+    {
+      "file": "project/app/src/main/AndroidManifest.xml",
+      "status": "modified",
+      "referenceSHA256": "81f70c47c93d6b9e33c4d68519dbc59a070789a7475c451990d0ca5d73ac62ac",
+      "sha256": "ebabf887d6ed3e3737c4ebecdd9ecff54b23d5f0dfe4a61be21a74634b1f3f5d"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "c704e7186672c0e46288171ceff40fed4ac34e7866180e17e99e5ad41b7d406d",
+      "sha256": "89901e6aa3ef020819030dfab05b04bac2d86ae972a98d83580f4a221d1bbe30"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "08b48c06474ca01675f06dae9e3a5cc57320e9ffacd0148048097ab64ca94c03",
+      "sha256": "c9df66468db12ff82738afeae4ff4df793d5147f1fd8c52416b83036a8d8dece"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "b9de166888ba0a930fef13feb9529ef75d65bbc0db007bca916b757a60af63ef",
+      "sha256": "63ba5c508d49123b2925ce47328698220ade59b4d1d9a3f4ecf516866ac8d4d7"
+    },
+    {
+      "file": "project/app/src/main/assets/media/objects/players/donor/abdujabborov.ufgp",
+      "status": "modified",
+      "referenceSHA256": "f2c1d5b5324626c46b044a2bf2edde78f315b81a9bd561d271483aeb5763d5cf",
+      "sha256": "4dbc7a6ebb2f8517bd7a3d63ed57cb90d98e3ffb896d8f4919a63cde35006936"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/FULL_IMPORT.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "88bff7779075a5ed3b680d3f232d8b5701de93b84ebdd02b4daf748e2dee5192"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/IMPORT.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ba4ed00083033618107711caa1d6c462177eafbc802c9f1810dccf812ff2318e"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/Izzatjon_Character.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1b68154bb4d1561efb7efd1933258ec034b8c6a028cb8d586e186c063e995767"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/Izzatjon_Character.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "eae5bd9858745ce5a706bebbba2102b3ef1b31b0df1df97c8ccf4dbbf61a6060"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/abdujabborov.ufgf",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "40f10a44ffd1d111bcf262ec9063c69d50ee3f4caa7bb8fb6e9652472d3ee152"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/abdujabborov.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "84a85c8981f1e8c8597bc37d938c3750cdec8cf404c0cbcc1ae3dd5abc2d6d9d"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/abdujabborov.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2051c9f61e48dccaff5869789b640f26e36ed75eba278b737e1419b4cb975f13"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/background.frag",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "35f7e91d26fd52564cab6d95d7800d8cb3a21d6f2c4f487c1da5f9f9b3abd10a"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/background.vert",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "dca810bb5c896a00a771de17419f81b152c5778010404323cf486007ed5cffd1"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/bellingham.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "599d99873736764599a6baeb8a941c46905600b978e69c123fc3fcad7d4e284d"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/bellingham.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3b9e07b67d4f5502a8a7b5a1d8967c5ae46cc556f1df79bd72f85c8c7b361f07"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/carvajal.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6d9fdb3690d21b42d7589fa4126218e60039b441914ff25c8857c3c1487bc071"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/carvajal.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a30e82119096921185add010b8d67311946f2720c615dd652c57edcda0974e83"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/club_kits.tsv",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f2be66b0b15d5494aa0ee3fb4dad0aa92f7de19de20ccb9d26dc19f958821329"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/courtois.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "79c2b4f4490a2aa651e20dce13fb3567bccb823eaa1aecf6ce848dd38107e96d"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/courtois.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "676d01f46b2635cf5a058e657bb14b49031ad730198920f0681c9b4bab92813c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/farrukh.ufgf",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6f032dda6b413d6cdb76471d9063d3ffb03cd3af6c04824e3bcb81fa5ad2a817"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/farrukh.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e00ba0ab7e9cedab98db8fe0304e8727b870f4574f81c369e99096c46f6b8307"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/farrukh.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6d19c8aa111a9d752699aa902cfd973769d64e20d8fd1825d6585f49c7fff127"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/hammaga.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0d01afc73cbdde7388162cc637db7647e72dd129a27cbd71966b7cbdea9fc48a"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/hammaga.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "fb137c8d7508e416ce07a860216cb5e9959a42893bb48c644be4e115c476050e"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/israilov.ufgf",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "19f44a510b858c9f63abfa132e1f406436383587893ec44010d948d74bb2436d"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/israilov.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4a9bbce94bf6102a5eb623791a9b1007d97304938465e6b41c12703b8bda13fd"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/israilov.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "464aae64b228a20b511fa89677e7decdb439e0067542a4efa817356a8acc8675"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/izzat.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "91a4741558ae230d8ccc4a49ff613daefec2dff69d5b755e339d078c896d8c3e"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/izzat.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5b9e2c891fa4fd97d64001af831b0ef31e619707d5550c6b3a61590c7ee3a11e"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/manifest.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "6eb0369999d50dbfb1fc225737380b76c86d04a57c7da95e4dc3ea620c229bab"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/mbappe.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3f48277f20c063590ed70fb0903da2787c8084ae68038faa4c606232b79e9357"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/mbappe.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "eee67ea1e9c786889d1ca12b84dfe5f992d4b48d1359ffdd92a6f8470be75c20"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/messi.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c6cb45b448493df81bd1ca8477b5c0e2192851a1a71446fc71f928b05105854d"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/messi.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "276c760c15692fae89870d6da985e6d19125798f7fd2f37117a782e78c1e0837"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/model.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1b68154bb4d1561efb7efd1933258ec034b8c6a028cb8d586e186c063e995767"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/model.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "eae5bd9858745ce5a706bebbba2102b3ef1b31b0df1df97c8ccf4dbbf61a6060"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/ron.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d378dcc2773813f4ceae400f3f00a7148f0e1f46062850ef84d22b1360125c02"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/ron.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1025f3108590d3b483de55ec651c6eee83f4d4d7705e2e35bd80bc3ac2a7040f"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/ronaldo.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b96b2a898214213a0af8e94a45606cee0e87a97512803c487a33a0997748465c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/ronaldo.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1479601433c72eb3f1815c94fca550a6ffdef0c5a19aac4b54a3e3ed7bbe58d4"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/rudiger.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "adf1e94e04c0e0b622004f001040039e9b80b0b8e306668b0b8cea6691875ac7"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/rudiger.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e9d476a76eee6c149bc778911047503b6646c87d5af537a5ee9d0a9de519838a"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/stage.frag",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1a964a428152272b6f827becc16456bed3ba4ec571ac56170adda82c7ecea061"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/stage.vert",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "cf61d75696478f12e8a6d92c869b027e20e7ff112d1af8a0392ff3d283dd859c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/sunnat.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "41b426ba8481960a21b5bf3101aceb2100ce86c09ee40d707c9deec7870df88c"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/sunnat.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e2ba28e61bd31b7e139079792da239e0c08460d03f4ba27342aaf7715b014539"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/tchouameni.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c75c1680aca71d1562565875a82bdda19dbe6d276e59aefd14e25e3ec66b40a5"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/tchouameni.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a6320dafe93c112e56b5d1f276d4794da88f017c601f7ecea1e2be67af75166b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/training.frag",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e08ff3bde38061f083736bb3c586e87b9101801c110791d19b8039fc0217232e"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/training.vert",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4caf27e0fffc600cc596f56b85ddf0f312c54530911cdeb50ef89a78262b4f7b"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/valverde.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "df8cebee681a14b7240a9beb3a5052f43ff96ce75f30372f8911e44b6239ad31"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/valverde.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1ba6b04d023176f66124853d6f67836394bd2ccf782d1e34308675036d53c9f2"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/vini.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "b9c0826c547f2bd9d60b8a55c4329e112a5067cac1be0b370a32b80d6a8503a3"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/vini.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "370c6bf3d7a6a4f0089d16ac54a08545c3d97eae56f112fc81ba266de15a9e40"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/vratar.ufgr",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "7f66221ecd2ecb29e8d9e5c8e7ea85e14f3cd0e2e3a2f8a8f391ecae0f09d529"
+    },
+    {
+      "file": "project/app/src/main/assets/media/reveal/vratar.ufgt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bd3ca799d2d3ee8e6f8bff1aae9b57a8cc06b306827a140239623adc79014069"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGActivity.java",
+      "status": "modified",
+      "referenceSHA256": "b34ee0a7aed0c19752b274e50a9e88f65091129ff480d765793c9df997c49fb9",
+      "sha256": "c11d39f3fd20ca7dfb4fe4a2bb3515f8bfd23e9ef37fc7c4f99e5ce430a76fba"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGCanvasSurface.java",
+      "status": "modified",
+      "referenceSHA256": "a36588e1d95285235a1c7be6d48175678e86ca7b50ec4d32e5234fc0046f3eb8",
+      "sha256": "8971188ab1ca070e1c81eb11c7fbcea273690d36102fd4800575ae9dbf539487"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java",
+      "status": "modified",
+      "referenceSHA256": "82baade07455af3be57722839a3c31d9973665f9c3eaee0bcee5371d0f4abd80",
+      "sha256": "7b210a2f762c7ca066268262e2876dd02c72518bcef5ce6fc9d4875c0b79508f"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGMobileView.java",
+      "status": "modified",
+      "referenceSHA256": "a64fe7655c802813d5cb811be7bdbc71bdec5c0ca791b1299b20aac2d1c4e660",
+      "sha256": "7ddc49098bd1e30681b802de84e6886a9ca0fe2ddf9a93f61b343b9c4e6d61b7"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGPlayerRevealActivity.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "3c2e52efa41e0dc6a7dafcaa6e59d0615c35a1dd0b94cafbc9d91d958ebbca48"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGRevealAsset.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9806571bec0c37822f46e61efdc9da4732a0532fd5ee39615a0c67f9a4d0a1f2"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGRevealRenderer.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ffc8c8169095de2fda30f0598497fc65acea1f15bc63826f2a4cdd8264c64f63"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGRevealTimeline.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9d37ad3cdaf0c7a1e5473784ea3018df66e4128b006472c8e51fb95998cd3392"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGRevealView.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "302200890ca8bf84e53d48ede72a272f96da77545c13fc54c9e303df1722b0e8"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGTrainingActivity.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ace07944daaa1b0039145798d7c1f09fbaeeafc87d81480933c08cbe88eec252"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGTrainingGeometry.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "9a1a8a4cce225cf1a6f885f18967f3eb725d90d17f9bf6c3c9f94aedb6826eda"
+    },
+    {
+      "file": "project/app/src/main/java/org/libsdl/app/UFGTrainingState.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e4cc1590fbf711fba24d206fc12bab64a0f02ee2c739f9a4e83559b13b96e6d3"
+    },
+    {
+      "file": "project/data/hair_clearance_20_14.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2d66348e5fc3a497e8a2a6b51f7f773ee2980454c62fadf23dfd18e60b45858e"
+    },
+    {
+      "file": "project/jni/CMakeLists.txt",
+      "status": "modified",
+      "referenceSHA256": "f84753d3a085dbf3195ce443f25cbe2eec53e3aacf0c703f3a1b6af41cf72fc5",
+      "sha256": "bc4b5855ad1403185d480f5dfa9d506878f1df7ad0c5892ebbb639601ad252eb"
+    },
+    {
+      "file": "project/jni/mobile_fullgoal.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "42becf01887d99214b86a793685d0dc97d654925a3be675f4005b5d97e115fca"
+    },
+    {
+      "file": "project/jni/mobile_ui.cpp",
+      "status": "modified",
+      "referenceSHA256": "3aa613ef618c976694383eec90cf1a600ab6877f994121153e13fc1dde5a714a",
+      "sha256": "7d8b587eff55239455cafd7405e94f16e87b25d2de55c9eace5230e8d7101323"
+    },
+    {
+      "file": "project/tests/UFGFullGoalTest.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f9b6a2cb36b0e739cccb5498f9c3e82af726b379c9ae107e4d12f2bf81df8850"
+    },
+    {
+      "file": "project/tests/UFGMobilePreview.java",
+      "status": "modified",
+      "referenceSHA256": "2d76ba867bcbb83bd7b35819c4351125e9e32c1f3aebb6f4c7e8d603da8ace95",
+      "sha256": "04e11e6c041b5a1dcd4e473d65b0dc0e36e30e85670f319b0deddb71d5257aeb"
+    },
+    {
+      "file": "project/tests/UFGPlayerDetailsTest.java",
+      "status": "modified",
+      "referenceSHA256": "655a3b09668d89a712816adbe99de701f13cf01f5c8c59aedf2e84aa38c47eb2",
+      "sha256": "84ab1ff26b5ac0d4c5be07ec65e9a26f0bacc4f57e738fbfadfd032d282d0131"
+    },
+    {
+      "file": "project/tests/UFGRevealTest.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "c6e7804286922984a3f8777b1fc626eab54ae201753643bee7230cbd27a769e1"
+    },
+    {
+      "file": "project/tests/UFGTrainingFrameExport.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "fa59ea381399afb3dd9dda0011a66a5836a18dd80c8c118217d8019b30aedcba"
+    },
+    {
+      "file": "project/tests/UFGTrainingTest.java",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "dcff023ec82a9488c4ba4d9a48bc6aaa8582510dbf34fd4657703a09171fa09d"
+    },
+    {
+      "file": "project/tests/reference_reveal_20_14.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e883fb9fe7ce016545c3db219a0664d89863a3aaf73d3ddf79c4532bcf55257e"
+    },
+    {
+      "file": "project/tests/render_reveal.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d97202ebef9476355023733b3a8fd2d3ef75d575734b527b9b646dfa726dfbbc"
+    },
+    {
+      "file": "project/tests/run_reveal_fixture.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e0970d747a68262e0acb17fa0b699a633aae745536924d79aae4c261253dede1"
+    },
+    {
+      "file": "project/tests/verify_20_10_scope_historical.js",
+      "status": "modified",
+      "referenceSHA256": "cf4f0864dfd4693452249742cd71a828adde26dafc78ed21986282d8e9ce61f1",
+      "sha256": "72a7d12f8a824a2254be749e1a60339a32c9362ace76798f5b3361716bc0c29e"
+    },
+    {
+      "file": "project/tests/verify_apk.ps1",
+      "status": "modified",
+      "referenceSHA256": "d495df164761f72e1e7579c2b432c4c406d1bc94d525a636a6b16157417c86e8",
+      "sha256": "1518eef302b488a92c058bea22d65f3291a2946fdfc3e0bf713683f8b244dc53"
+    },
+    {
+      "file": "project/tests/verify_balance_scope.js",
+      "status": "modified",
+      "referenceSHA256": "d3e0c68b5fede82f0535f7349cfdeafe14fef22870ed413cb48c864d2114125b",
+      "sha256": "5fcf47d3d513c0a49956b84141dd2f6be0f135269fd4e5d41a368007634edbfd"
+    },
+    {
+      "file": "project/tests/verify_camera_perf_scope.js",
+      "status": "modified",
+      "referenceSHA256": "ca08266b3d1bca7627deae1c4a01cd235d86ca577d2d69f1ca4e3ad789af9339",
+      "sha256": "177946202b329862a64ca1e1ad09a17a77053f35ea7e8b6eed3922055f1dabfc"
+    },
+    {
+      "file": "project/tests/verify_cinema_scope.js",
+      "status": "modified",
+      "referenceSHA256": "b0bfd7c81e0807a8be18e3c15edeca70b0b66d040f274a85b9223d38a073941d",
+      "sha256": "358168c47365f3203cf2e40e0e9d9c21842cd6bf67f78b8b786cfd306b9b49ff"
+    },
+    {
+      "file": "project/tests/verify_current_scope.js",
+      "status": "modified",
+      "referenceSHA256": "cd7d742614b4ba76d05d11ca47cc226483e07b8962ea3c12f136896bcdfd5cc9",
+      "sha256": "1c4477b1f632e67057ec4137ab6fdc3e3e7ac274107df800405c7b97e98fbe52"
+    },
+    {
+      "file": "project/tests/verify_dribble_press_scope.js",
+      "status": "modified",
+      "referenceSHA256": "87b077a18a79d1aaf65755da415a1790223347266e20b14aaf5438870adfdbeb",
+      "sha256": "ef781e69cc49913b9723247c7560f28f3583c6df6579693ad5003e49ae3a06b1"
+    },
+    {
+      "file": "project/tests/verify_finish_scope.js",
+      "status": "modified",
+      "referenceSHA256": "ad7b8aa7b94cb14b505383c4034cfb7dc92605d4f0428b8d1b9cdba068f5a265",
+      "sha256": "19b57e3d6f632915588ec974108e5f516ba90ad767b48e27614309c00384e2c7"
+    },
+    {
+      "file": "project/tests/verify_full_reveal.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "39a022704ae0304a55c0a294062ba4eb8253917f346b13c62742d2685dfa57c3"
+    },
+    {
+      "file": "project/tests/verify_fullgoal_native.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "275c68ce2e31e76fad3af07f3bb5cfa8c6f8135388d96d0b078878ea1063c493"
+    },
+    {
+      "file": "project/tests/verify_market_scope.js",
+      "status": "modified",
+      "referenceSHA256": "256825cd7dd7d305c5ba880089932040b6a8fef12925f6007ee0a03c79a300f0",
+      "sha256": "a7986f680a7e507d6c3e3df5da409e8f8294d2d497067f9717e9771a14e766b4"
+    },
+    {
+      "file": "project/tests/verify_media_scope.js",
+      "status": "modified",
+      "referenceSHA256": "38c186544d49f639c591f25f5adbc20b73944ce2e8618cbf5670a4e7c992561c",
+      "sha256": "898f8f01921e78cd5f5cebdbfa82cc215a35444e6505602aea1bee2b313756b1"
+    },
+    {
+      "file": "project/tests/verify_modification_inventory.js",
+      "status": "modified",
+      "referenceSHA256": "24c84b4bb5db5aa3bf8ef978e4d674be8d9b3da2db5e7da7e648345750aa3faa",
+      "sha256": "fa657a7420b34de1ea308aea46a4ef9dc99b012f750a3182afb6d3a82e783dce"
+    },
+    {
+      "file": "project/tests/verify_repair_scope.js",
+      "status": "modified",
+      "referenceSHA256": "b3be6c23784f2325ab3594e4042ea57d95b845e39138e2cb00bc5283402b7bbb",
+      "sha256": "9cc05e65722d8f67a3b6de115ac920c95773abc7cd50b2cc3e5de83d308155fb"
+    },
+    {
+      "file": "project/tests/verify_reveal_motion.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "01050c67f7671e38da224a79b0b7eb6d3571ba29acc95023f928d48f2b01a42c"
+    },
+    {
+      "file": "project/tests/verify_reveal_phone.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "335b204276b463c215125720ef50c13c03776bb5d125d4718ad9b1b11b3cfafd"
+    },
+    {
+      "file": "project/tests/verify_reveal_scope.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "7925c760223c840146c68dfdff8026d3be9f63021ebadf285db0a6295e5c952c"
+    },
+    {
+      "file": "project/tests/verify_rig_scope.js",
+      "status": "modified",
+      "referenceSHA256": "f15bc878ca5b193f5e628613e05f40b60ce330adbefd5b0cc2713fa5bf51a78c",
+      "sha256": "b4388c919978459338e9991c64999242243acea569fc0aec6c48cc981cc19b16"
+    },
+    {
+      "file": "project/tests/verify_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "38c2a62bb3670d7c02b35faae6c9e9d178718f14f6dee6da970c9c4c1763e6d0",
+      "sha256": "1de5e5062953f1215f972170bd4309193e8c5b073b612d1b8eb3873c17e00bbb"
+    },
+    {
+      "file": "project/tests/verify_training_phone.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "a6586937c3b02b55d8dcb889a0dce13f9af6c29da5f9c13dfafca772cdf129fa"
+    },
+    {
+      "file": "project/tests/verify_v16_scope.js",
+      "status": "modified",
+      "referenceSHA256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b",
+      "sha256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c"
+    },
+    {
+      "file": "project/tests/verify_v18_scope.js",
+      "status": "modified",
+      "referenceSHA256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b",
+      "sha256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c"
+    },
+    {
+      "file": "project/tests/verify_v19_scope.js",
+      "status": "modified",
+      "referenceSHA256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b",
+      "sha256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c"
+    },
+    {
+      "file": "project/tests/verify_v20_14.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "d5230fa4d245686e7fb2f7d948a9fea59472cc19576acaa68fe205cf8c9b6f1d"
+    },
+    {
+      "file": "project/tests/verify_v20_scope.js",
+      "status": "modified",
+      "referenceSHA256": "70c5535c81bc52aed7bbe948929ae114c58eaa2946062a1b24cffe61f47d4f0b",
+      "sha256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c"
+    },
+    {
+      "file": "project/tests/verify_vector_scope.js",
+      "status": "modified",
+      "referenceSHA256": "b3ffd44e8273531e480a470b0f1a5aff19559a857750cd2ec7908f34268f982e",
+      "sha256": "af123ab177d1e67ea0221aba0d28280b38c059b26ce0c2ef02afdcde85903eca"
+    },
+    {
+      "file": "project/tests/verify_visual_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "0bf201e2a3eab128bc1a944365c3a8669fe1cca2841520e94d99ea4e08aa1ee5",
+      "sha256": "7ae2272d197d7750333daa5401ba8cb8e4e021198e46ad380940564aefca37c6"
+    },
+    {
+      "file": "project/tools/UFGRevealMotionExport.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "404ee8c127d37d27fa84e022e00f0b29b78c1de899ebbf035b7ef7034d475f5e"
+    },
+    {
+      "file": "project/tools/export_full_reveal.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "df108458a934164999a28d4cebbe6f72b34f37b67b2f93f9fd25b4b83ae916de"
+    },
+    {
+      "file": "project/tools/export_reveal_kits.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5263166ae33738aad842fbf1891eb1ff0ff455a743a419724c810e2aa1aaad79"
+    },
+    {
+      "file": "project/tools/export_reveal_motion.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "ee81089fe8cbfec22d88f6d5f28a7d63a9681ce9b11068f8a80ef7cb95b8bfbb"
+    },
+    {
+      "file": "project/tools/fix_abdu_hair.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4e3bf65ac76960c84705a63113d5c62ed578d176b530966470f2ed5567403b1e"
+    },
+    {
+      "file": "project/tools/full_reveal_uv.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "0233f8dd5b34521b36d5dbc9c7264694c37ffd6f795f3da0a9a3ff5e7c337627"
+    },
+    {
+      "file": "project/tools/update_reveal_provenance.py",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5b0f46f4b21e99e08a534a9108c86936e4e2ce16930fbc7be5c4fac2eba3bdca"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/fullgoalformat.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4030d468ec05a414a23958e0c9ae503bc355ec1ca363be16b4ce7ed9c6496177"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/mobilegoalcelebration.hpp",
+      "status": "modified",
+      "referenceSHA256": "c61377f3463609f0b36add2c82473d55b77785e3fa25a8fec8f0a1f16f9eeece",
+      "sha256": "0ae2bf8d2b95b4878e3796ab7b283fab38021e2ba8f756f89e1b3e61ef397dd5"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp",
+      "status": "modified",
+      "referenceSHA256": "ea72439065ee051ce33bd0d65b43ba41a7b045c7dd1f11f99b1ddb618c8e61f2",
+      "sha256": "5f3ed728a637d9691573ec97efb98f84930026e90e4e1e8ca7d9f4989744e41f"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.hpp",
+      "status": "modified",
+      "referenceSHA256": "324165eb76f483398cc79e2174ffe9b0aa8d50b9d31701b842788a7d5d47cc3c",
+      "sha256": "eeba23b0f50bdc9b446a5484f67bb02150c138ee2c7b64462a0d8f1360458949"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "clip": "Arm_Combo_Muay_Thai_Clean",
+  "source_sha256": "c40eeffd4f7451a0465c40352ceb54ca1ad06429851a19c634996ed3c0071dd7",
+  "duration_ms": 5667,
+  "frames": 171,
+  "source_channels": 53,
+  "target_bones": 13,
+  "meshes_copied": 0,
+  "textures_copied": 0,
+  "source_floor": 0.10830819447360235,
+  "motion_root_range": [
+    0.28453265130519867,
+    0.6128721237182617,
+    0.20441123827461227
+  ],
+  "anatomy": {
+    "elbow_hinge_x": [
+      -2.05,
+      -0.04
+    ],
+    "elbow_yz": 0,
+    "shoulder_z_limit": 0.42,
+    "middle_pitch_limit": 0.26,
+    "middle_roll_limit": 0.18,
+    "shoulder_lift_max_m": 0.038,
+    "parent_translation_only": true,
+    "hand_target_error_max_m": 0.15495748678130714,
+    "hand_target_error_mean_m": 0.012590754215480997,
+    "runtime_solver": false
+  }
+}

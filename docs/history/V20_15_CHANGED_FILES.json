@@ -1,0 +1,372 @@
+{
+  "version": "2026.20.15",
+  "reference": "UFG_Fotball_2026_v20_14_Repaired_Source.zip",
+  "files": [
+    {
+      "file": "MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "89901e6aa3ef020819030dfab05b04bac2d86ae972a98d83580f4a221d1bbe30",
+      "sha256": "1e2336228b867a9a260e5ce8fce519997c482505dbd6d0f1aa080551478bee8f"
+    },
+    {
+      "file": "NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "c9df66468db12ff82738afeae4ff4df793d5147f1fd8c52416b83036a8d8dece",
+      "sha256": "7c7acdbdd106ec69f3e25f9589e0fc64f1c52b1882c797a7bbd33f97518a7ce4"
+    },
+    {
+      "file": "REPAIR_2026_20_15_UZ.md",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "4b6c63a1441c12eec6a8537148c75f65fa162dcdd492af15db87c14d914379d1"
+    },
+    {
+      "file": "THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "63ba5c508d49123b2925ce47328698220ade59b4d1d9a3f4ecf516866ac8d4d7",
+      "sha256": "b58cb0416dac8fe307e523bf9b2d320d566534d502d7df0a35d9e461f42cf039"
+    },
+    {
+      "file": "evidence/v20_15/PHONE_LIMITATION.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "e6989cf2ee9e2e3fa80612b98220d0bc614f5750ac7305218fe13d7d3dc95a33"
+    },
+    {
+      "file": "evidence/v20_15/all-final.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "5cb8c6e2ed67af34eb11c374794321e81c250cd51166d8e12ac48a09e64a3246"
+    },
+    {
+      "file": "evidence/v20_15/arm64-v8a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "2043e142162c9476c14c97eca5ba7eeaecc7ec4c0c4148c76c80091d286da6f1"
+    },
+    {
+      "file": "evidence/v20_15/arm64-v8a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "dc069423e4d97f339591092ef216466f33473d93cb1f24b43a7f62a73fa8225c"
+    },
+    {
+      "file": "evidence/v20_15/armeabi-v7a_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "68db83785d254d5b6b3f31c14e1507ac90d39ac9d9a919bb0be909488c5d9ddc"
+    },
+    {
+      "file": "evidence/v20_15/armeabi-v7a_prior_build.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "769bfbf83df342641e3eb81fd33ea638ec825210e071f4528a297d487944d35d"
+    },
+    {
+      "file": "evidence/v20_15/flights.csv",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "474e4dfd010631791fb507b65b15c1e7829f116768b1dab400575490bef325f9"
+    },
+    {
+      "file": "evidence/v20_15/native32.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "cb173107058a0097f21dcaae5f306cb7ef897edaa34c14282a235772c12230e1"
+    },
+    {
+      "file": "evidence/v20_15/native64.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "63f425ba3866503dc007deb85dafd6af366a7e19068ff5c630b7241e8b9250b8"
+    },
+    {
+      "file": "evidence/v20_15/native_build_procedure.py.txt",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "cce6e0501d1587973dcd95b4f30eea897b1fc251f1eb168e3c3e6b786d13f9c2"
+    },
+    {
+      "file": "project/app/build.gradle",
+      "status": "modified",
+      "referenceSHA256": "45dad576314711e383e658d1f648fbf22481e033aff6382b22d960f0a27c515f",
+      "sha256": "50a4dfec417034f95d06906d5db01018a9b9c80523cae016da9aca0b28827717"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/MODIFICATIONS.md",
+      "status": "modified",
+      "referenceSHA256": "89901e6aa3ef020819030dfab05b04bac2d86ae972a98d83580f4a221d1bbe30",
+      "sha256": "1e2336228b867a9a260e5ce8fce519997c482505dbd6d0f1aa080551478bee8f"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/NOTICE-UFG.md",
+      "status": "modified",
+      "referenceSHA256": "c9df66468db12ff82738afeae4ff4df793d5147f1fd8c52416b83036a8d8dece",
+      "sha256": "7c7acdbdd106ec69f3e25f9589e0fc64f1c52b1882c797a7bbd33f97518a7ce4"
+    },
+    {
+      "file": "project/app/src/main/assets/licenses/THIRD_PARTY_ASSETS.md",
+      "status": "modified",
+      "referenceSHA256": "63ba5c508d49123b2925ce47328698220ade59b4d1d9a3f4ecf516866ac8d4d7",
+      "sha256": "b58cb0416dac8fe307e523bf9b2d320d566534d502d7df0a35d9e461f42cf039"
+    },
+    {
+      "file": "project/build_verified_apk.ps1",
+      "status": "modified",
+      "referenceSHA256": "9cc6b6f7ca7a4a75ca26203db37bf776fdbc42d9bbe053ad82af4300db98b640",
+      "sha256": "8be585f80790ea88ef71ee5b9f4a0e3d6b67df4330e38ae8e54cf289dbdaed54"
+    },
+    {
+      "file": "project/tests/UFGDribblePressCases.cpp",
+      "status": "modified",
+      "referenceSHA256": "e573d43989135112a20f6b147c569f80d630cb53ea238699c61d100103701d02",
+      "sha256": "442437247cd4b542b5b79382c2911244f71bac707c05b8f5b881edacd342ec07"
+    },
+    {
+      "file": "project/tests/UFGDribblePressFixture.hpp",
+      "status": "modified",
+      "referenceSHA256": "dab5763a11af047f3bc320aec693ab639eecaa80fff358b9d784abbac8de177c",
+      "sha256": "eb98333f6738160b7789e186dd05a860fd20a789197cf96138ff614f2470e4ec"
+    },
+    {
+      "file": "project/tests/UFGFinishCases.cpp",
+      "status": "modified",
+      "referenceSHA256": "345baf23c9191cc5078019cf958961171df243a159ea155a84b08bee6d803286",
+      "sha256": "8606d4b4ef7f928fd1115cea10b5db41d79b6025c87d539b64720a20aa1e576d"
+    },
+    {
+      "file": "project/tests/UFGFinishFixture.hpp",
+      "status": "modified",
+      "referenceSHA256": "b861e7b7a7aa832e67d982e4f7ced43dccc9db3f9e500bdf6f5d873ebce14777",
+      "sha256": "84071a55c578e9a2abb36a2b5554b5d36e2d477d9e7876ceecbaf94c36fcfceb"
+    },
+    {
+      "file": "project/tests/UFGPowerPlayCases.cpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "717efae52c983b22e62d7cf632d1b04b0859febea2726988f781d1460ed6f27f"
+    },
+    {
+      "file": "project/tests/UFGPowerPressCases.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "f993769f2e7a864343ba4e19dbc35ef6555f8775eb3cae381304307937816694"
+    },
+    {
+      "file": "project/tests/reference_pressshot_20_15.json",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "1c188f9f0ee346ca6e853f035b396907bffb41bce432ce6f217148e789eade6c"
+    },
+    {
+      "file": "project/tests/verify_apk.ps1",
+      "status": "modified",
+      "referenceSHA256": "1518eef302b488a92c058bea22d65f3291a2946fdfc3e0bf713683f8b244dc53",
+      "sha256": "df3f79b877613992251924a651bd1fe803ebef2d204b78089ff11f3bbf87d92a"
+    },
+    {
+      "file": "project/tests/verify_balance_scope.js",
+      "status": "modified",
+      "referenceSHA256": "5fcf47d3d513c0a49956b84141dd2f6be0f135269fd4e5d41a368007634edbfd",
+      "sha256": "85affce89dfbc497a58f640d60f8774547936c87b1f045ebd37cc2dc0d12624f"
+    },
+    {
+      "file": "project/tests/verify_camera_perf_scope.js",
+      "status": "modified",
+      "referenceSHA256": "177946202b329862a64ca1e1ad09a17a77053f35ea7e8b6eed3922055f1dabfc",
+      "sha256": "15b0ff2cbb7741914d895c1b817d96458243409185f933c5b374d50be19117de"
+    },
+    {
+      "file": "project/tests/verify_cinema_scope.js",
+      "status": "modified",
+      "referenceSHA256": "358168c47365f3203cf2e40e0e9d9c21842cd6bf67f78b8b786cfd306b9b49ff",
+      "sha256": "181b327150fcb616a8fc157cf728bcbb3af25e7e03a2cde0eed26466a5acafb7"
+    },
+    {
+      "file": "project/tests/verify_current_scope.js",
+      "status": "modified",
+      "referenceSHA256": "1c4477b1f632e67057ec4137ab6fdc3e3e7ac274107df800405c7b97e98fbe52",
+      "sha256": "ba44d0e3df84194608b9d968832badfa37d53f0563d0ed8c47a96e974e24c1cd"
+    },
+    {
+      "file": "project/tests/verify_dribble_press_behavior.js",
+      "status": "modified",
+      "referenceSHA256": "f10c1bdeba94d53a98d7031ab7965a409854051e76b96ed00ba28ad43620d779",
+      "sha256": "86a25526f666177240cb83cfa078b2ce6d6114a892f14bae4470eca072dd39cd"
+    },
+    {
+      "file": "project/tests/verify_dribble_press_scope.js",
+      "status": "modified",
+      "referenceSHA256": "ef781e69cc49913b9723247c7560f28f3583c6df6579693ad5003e49ae3a06b1",
+      "sha256": "677c3c0e9948bb7bdf8cbd8268e73d8eb114c1ea7da8eb6229f663838518f610"
+    },
+    {
+      "file": "project/tests/verify_finish_scope.js",
+      "status": "modified",
+      "referenceSHA256": "19b57e3d6f632915588ec974108e5f516ba90ad767b48e27614309c00384e2c7",
+      "sha256": "d733b4d28bead671b1f496e85e7d69887db91a8e09ddb54424aff90b36a5f958"
+    },
+    {
+      "file": "project/tests/verify_market_scope.js",
+      "status": "modified",
+      "referenceSHA256": "a7986f680a7e507d6c3e3df5da409e8f8294d2d497067f9717e9771a14e766b4",
+      "sha256": "0680cd682b1b23c773772274aff59a109bf5f4c02a2504f9db77c98612b48c1c"
+    },
+    {
+      "file": "project/tests/verify_match_assets.js",
+      "status": "modified",
+      "referenceSHA256": "8a7fb0bad8c482685186c58abbca4ad5b38a0de3a22b340177751038e1891039",
+      "sha256": "946eb7b493cc90eab0d1dfb81ebfb599b3fbfcbc2566e6741e833ee0a1e36641"
+    },
+    {
+      "file": "project/tests/verify_media_scope.js",
+      "status": "modified",
+      "referenceSHA256": "898f8f01921e78cd5f5cebdbfa82cc215a35444e6505602aea1bee2b313756b1",
+      "sha256": "9581d66c5a705f6494a7371f4ff253b1ba563b8faf01debecfef46ccefe8b8c5"
+    },
+    {
+      "file": "project/tests/verify_modification_inventory.js",
+      "status": "modified",
+      "referenceSHA256": "fa657a7420b34de1ea308aea46a4ef9dc99b012f750a3182afb6d3a82e783dce",
+      "sha256": "28973f6e39ead6e9f855ac6e2a05afa20bbbc21fabee38134d4556f5f462a990"
+    },
+    {
+      "file": "project/tests/verify_powerplay_behavior.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "37efe963d4d0ba8695c4589d9ca421dad141899550fe988b8b7d96f661d668b1"
+    },
+    {
+      "file": "project/tests/verify_pressshot_scope.js",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "233ed6bc576a4615e67e90162dc66c1e41a0cd8982b572ce3896da9247dcacaa"
+    },
+    {
+      "file": "project/tests/verify_repair_scope.js",
+      "status": "modified",
+      "referenceSHA256": "9cc05e65722d8f67a3b6de115ac920c95773abc7cd50b2cc3e5de83d308155fb",
+      "sha256": "e59df52e1ce6d3bf6cb36e3a4de5094321723dd5403349d0008def4f8c861ccb"
+    },
+    {
+      "file": "project/tests/verify_reveal_scope.js",
+      "status": "modified",
+      "referenceSHA256": "7925c760223c840146c68dfdff8026d3be9f63021ebadf285db0a6295e5c952c",
+      "sha256": "fec3c01dc3e577fcfe89dd5a52033538d817957bd182fbce94919c8e67fddf47"
+    },
+    {
+      "file": "project/tests/verify_rig_scope.js",
+      "status": "modified",
+      "referenceSHA256": "b4388c919978459338e9991c64999242243acea569fc0aec6c48cc981cc19b16",
+      "sha256": "b056f16403e962bda57931c40d6aff9acfd1f9758ac2a81f1eb5571f5d25ec7a"
+    },
+    {
+      "file": "project/tests/verify_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "1de5e5062953f1215f972170bd4309193e8c5b073b612d1b8eb3873c17e00bbb",
+      "sha256": "6edbd88731677c36042d9816c7810cb0c51608edef80a49f931beb263dc5365c"
+    },
+    {
+      "file": "project/tests/verify_v16_scope.js",
+      "status": "modified",
+      "referenceSHA256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c",
+      "sha256": "f95cc406fdf87aa27a64f554d494eea6e60a74f8fbf3bc8ddc5cdc5114254577"
+    },
+    {
+      "file": "project/tests/verify_v18_scope.js",
+      "status": "modified",
+      "referenceSHA256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c",
+      "sha256": "f95cc406fdf87aa27a64f554d494eea6e60a74f8fbf3bc8ddc5cdc5114254577"
+    },
+    {
+      "file": "project/tests/verify_v19_scope.js",
+      "status": "modified",
+      "referenceSHA256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c",
+      "sha256": "f95cc406fdf87aa27a64f554d494eea6e60a74f8fbf3bc8ddc5cdc5114254577"
+    },
+    {
+      "file": "project/tests/verify_v20_15.ps1",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "bb19b93f2551021131f543994ff488dedfc11cdcffbed0cec60dbdf9dec2cf2d"
+    },
+    {
+      "file": "project/tests/verify_v20_scope.js",
+      "status": "modified",
+      "referenceSHA256": "745935ab76e2eb062051a79babfee6f80393238cbcdc26021577020f248e714c",
+      "sha256": "f95cc406fdf87aa27a64f554d494eea6e60a74f8fbf3bc8ddc5cdc5114254577"
+    },
+    {
+      "file": "project/tests/verify_vector_scope.js",
+      "status": "modified",
+      "referenceSHA256": "af123ab177d1e67ea0221aba0d28280b38c059b26ce0c2ef02afdcde85903eca",
+      "sha256": "807ce2e2e71646faf700725594ccac4ec286441791faaabe3b8e5d84db4af1df"
+    },
+    {
+      "file": "project/tests/verify_visual_room_scope.js",
+      "status": "modified",
+      "referenceSHA256": "7ae2272d197d7750333daa5401ba8cb8e4e021198e46ad380940564aefca37c6",
+      "sha256": "5ed1f221070b1f4a2f796c2c2cd4a5df26403e990ccb1f57b21671a6c4a97897"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/AIsupport/AIfunctions.cpp",
+      "status": "modified",
+      "referenceSHA256": "960ebba44c64208cbbe2fbc0199151e19db1637d30047f09ebf36c5397a4816b",
+      "sha256": "df7b47bbad790917936098f516b6a0c20d5df854fab8bf76c66e96ce87b19f22"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/AIsupport/AIfunctions.hpp",
+      "status": "modified",
+      "referenceSHA256": "054b7d317c417bfe5e23262cba41d0536af9b15791dc3cd60805c6a2e4beff66",
+      "sha256": "7e583bbe222ffd7aec6ca89843c29f3e608c3390e321327e1bbd6bb0fc60d7d6"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/match.hpp",
+      "status": "modified",
+      "referenceSHA256": "a1e02d6cbb83dfe84a49ccf174c5838cf6ff484a009b00250e22af978b1fcd5a",
+      "sha256": "f220ccd5c48e2d487626cc45259eaef5d99936adf5fc3bf6057a404dc63458fc"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/mobilepowerplay.hpp",
+      "status": "added",
+      "referenceSHA256": null,
+      "sha256": "47a87d21a71fd44f81ddbf07a09cb1bca6502b89914c18931f0e516ca111a225"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/controller/humancontroller.cpp",
+      "status": "modified",
+      "referenceSHA256": "e60148f288829307cfcfba1ad10b4455c5d5d8dda0a38cce4c290dd0de9337e3",
+      "sha256": "cc39264f985b90b4d651a23846c91c7427600cf15c409d17cd27d29172a84908"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/controller/playercontroller.cpp",
+      "status": "modified",
+      "referenceSHA256": "6bf20df3c377cfbfad31d34c8e719bf79eb1c9fb045813182c587d1ad0e2a367",
+      "sha256": "c1b56c71e5f376641a4efbaec269bc1ef9766f7feb9d684b6d2f88ce6fe3328d"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/controller/strategies/offtheball/goalie_default.cpp",
+      "status": "modified",
+      "referenceSHA256": "6a248fc38b4d33ec23ce9b3767444e3bdbdbe4187df21ffb09029c070ffd91a7",
+      "sha256": "f350de6a12017e8a542b242822da60e669311791d3fbeda0752e33da0186e07c"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid.cpp",
+      "status": "modified",
+      "referenceSHA256": "9d53e208f1c7efc2cdfb3d1fbfe0f44bd083f13236f551cbfb13b6df873fdcc0",
+      "sha256": "83601e8696e2d4a30ba1b09c60ae2c09a3ab8187d480c99bbacb471399927c4f"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp",
+      "status": "modified",
+      "referenceSHA256": "afb97611a4aafb90e24753ac24403324a2ecacde5bc1fd69dfe8ed3039ca0dbc",
+      "sha256": "4e1c467cf4141728d5d3e08da3ddd98d3406b0e20a059da4590168b31e9637b9"
+    },
+    {
+      "file": "upstream/League-Soccer-master/src/onthepitch/team.cpp",
+      "status": "modified",
+      "referenceSHA256": "931b4f271902e866ab8b6838faf5fea810fb4bb526ae5ecaafdf5ffef2313408",
+      "sha256": "1f10e9548ec85c7885921c99e01a88722c08299ce2d14b9fb8b2302f422c2cf2"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+plugins { id 'com.android.application' }
+def phoneTestBuild = providers.gradleProperty('ufgPhoneTest').orNull == 'true'
+def verifiedNativeBuild = providers.gradleProperty('ufgPrebuiltNative').orNull == 'true'
+android {
+    namespace 'com.gameplayfootball.game'
+    compileSdk 34
+    ndkVersion '23.1.7779620'
+    defaultConfig {
+        applicationId 'com.gameplayfootball.game'
+        if (phoneTestBuild) { applicationId 'com.gameplayfootball.game.test' }
+        manifestPlaceholders = [ufgAppLabel: phoneTestBuild ? 'UFG Football 2027 Test' : '@string/app_name', ufgTestUi: phoneTestBuild ? 'true' : 'false']
+        minSdk 24
+        targetSdk 34
+        versionCode 117
+        versionName '2027.52.0'
+        ndk { if (phoneTestBuild) { abiFilters 'arm64-v8a' } else { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+        if (!phoneTestBuild && !verifiedNativeBuild) {
+            externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static'; targets 'main', 'SDL2' } }
+        }
+    }
+    if (!phoneTestBuild && !verifiedNativeBuild) {
+        externalNativeBuild { cmake { path file('../jni/CMakeLists.txt'); version '3.22.1' } }
+    } else if (phoneTestBuild) {
+        sourceSets.main.jniLibs.srcDirs = [file('../verification/phone/jniLibs')]
+        def phoneAssets = providers.gradleProperty('ufgPhoneAssets').orNull
+        if (phoneAssets) { sourceSets.main.assets.srcDirs = [file(phoneAssets)] }
+    } else {
+        sourceSets.main.jniLibs.srcDirs = [file('../verification/package/jniLibs')]
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    // Release signing: supply a private keystore through Gradle properties or
+    // environment variables (never commit it). Without them the release build
+    // stays unsigned and the debug key is used only for debug builds.
+    def releaseStore = providers.gradleProperty('ufgReleaseStoreFile').orElse(providers.environmentVariable('UFG_RELEASE_STORE_FILE')).orNull
+    if (releaseStore) {
+        signingConfigs {
+            release {
+                storeFile file(releaseStore)
+                storePassword providers.gradleProperty('ufgReleaseStorePassword').orElse(providers.environmentVariable('UFG_RELEASE_STORE_PASSWORD')).orNull
+                keyAlias providers.gradleProperty('ufgReleaseKeyAlias').orElse(providers.environmentVariable('UFG_RELEASE_KEY_ALIAS')).orNull
+                keyPassword providers.gradleProperty('ufgReleaseKeyPassword').orElse(providers.environmentVariable('UFG_RELEASE_KEY_PASSWORD')).orNull
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // R8 stays off until SDL/JNI keep rules are verified on a device.
+            minifyEnabled false
+            if (releaseStore) { signingConfig signingConfigs.release }
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = false } }
+    androidResources { noCompress += ['sqlite', 'anim', 'ase', 'wav', 'mp3', 'ogg'] }
+}
+def listAssets = tasks.register('generateUfgAssetList') {
+    inputs.files(fileTree('src/main/assets') { exclude 'asset_list.txt' })
+    outputs.file('src/main/assets/asset_list.txt')
+    doLast {
+        def base = file('src/main/assets').toPath()
+        def paths = fileTree('src/main/assets').files.findAll { it.name != 'asset_list.txt' }
+            .collect { base.relativize(it.toPath()).toString().replace('\\', '/') }.sort()
+        paths.add('asset_list.txt')
+        file('src/main/assets/asset_list.txt').setText(paths.join('\n') + '\n', 'UTF-8')
+    }
+}
+tasks.named('preBuild').configure { dependsOn(listAssets) }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

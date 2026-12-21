@@ -1,0 +1,31 @@
+{
+  "clip": "Armature_3|mixamo.com|Layer0",
+  "source_sha256": "bf940cdcca46fa89bd346a4aaae2f82729ac6b1fa0551f09d4ecf20d2bde4661",
+  "duration_ms": 2150,
+  "frames": 130,
+  "source_channels": 40,
+  "target_bones": 13,
+  "meshes_copied": 0,
+  "textures_copied": 0,
+  "source_floor": 0.09845979561955295,
+  "motion_root_range": [
+    0.08677547611296177,
+    0.2950866296887398,
+    0.6574349988043899
+  ],
+  "anatomy": {
+    "elbow_hinge_x": [
+      -2.05,
+      -0.04
+    ],
+    "elbow_yz": 0,
+    "shoulder_z_limit": 0.42,
+    "middle_pitch_limit": 0.26,
+    "middle_roll_limit": 0.18,
+    "shoulder_lift_max_m": 0.038,
+    "parent_translation_only": true,
+    "hand_target_error_max_m": 0.2517738447262181,
+    "hand_target_error_mean_m": 0.01651867353328613,
+    "runtime_solver": false
+  }
+}

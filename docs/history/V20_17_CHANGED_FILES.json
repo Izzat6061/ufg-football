@@ -1,0 +1,91 @@
+{
+  "version": "2026.20.17",
+  "versionCode": 40,
+  "apk": "UFG_Football_2026_v20_17_Repaired.apk",
+  "bytes": 362203580,
+  "sha256": "9883e3191d784ea71e0de6e8d80f4c004c67e6b29920804f4ddf7b668fa715ec",
+  "patch": {
+    "baselineSha256": "f172db3a6b4a12a2974291cf12681956d7c4a25bd625dd5500089c1645182a59",
+    "changes": {
+      "upstream/League-Soccer-master/src/onthepitch/match.cpp": {
+        "before": "24113405d4b81d14c67dcdc661e43ec497587080cc78e2188edc64d370991ada",
+        "after": "3e72ce9795241c97f1b9e9566a211e9c8c6cb128c50472afa032ab836dca2ea0",
+        "reason": "Continuous overhead-to-corner intro and no within-intro camera history cuts."
+      },
+      "upstream/League-Soccer-master/src/onthepitch/broadcastcamera.hpp": {
+        "before": "d4489b862114a11e792f8e241e18d1a7683ee1874a7af92c75e49bee2c3d0e31",
+        "after": "1188f1080e8495f575fa24624cd461dc6d2260f0201144bcdb666e2e6dbc1d86",
+        "reason": "1.5 percent lower height across current slider range; tracking/FOV rules retained."
+      },
+      "project/jni/mobile_ui.cpp": {
+        "before": "7d8b587eff55239455cafd7405e94f16e87b25d2de55c9eace5230e8d7101323",
+        "after": "653de5f07edd50c8b2ff589bddb3313a0e0b03741f25a1fd47fea33f7ab79309",
+        "reason": "Receipt only after persisted Buy; publish real active XI cards during intro."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGMobileView.java": {
+        "before": "7ddc49098bd1e30681b802de84e6886a9ca0fe2ddf9a93f61b343b9c4e6d61b7",
+        "after": "e69dda2f64f7dfb98987a106a2330a65245f45eab91134bd56924cb760b11d86",
+        "reason": "Market selection opens details; confirmed receipt launches original 3D reveal once."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGMobileModel.java": {
+        "before": "a17143c03274228d3dcb9c1190e6408006d22f648793481462e39e7896407c83",
+        "after": "7f537b1c275be7604a9998594adeeab6feee6dd49d4ff8f0b8437bff96bae0de",
+        "reason": "Receipt and two intro roster fields."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGModelParser.java": {
+        "before": "fb37296c6bea3ebfd1befd0cdc06adbd998ec2f35870628b943de9d86512be60",
+        "after": "498a9bdecf62350f349f0546c0f3bee77f61f4e9ca7f1e1ad0390a408f3603d1",
+        "reason": "Decode native receipt and both real XI/card metadata arrays."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java": {
+        "before": "7b210a2f762c7ca066268262e2876dd02c72518bcef5ce6fc9d4875c0b79508f",
+        "after": "6c681137d3bc595abf1bce6b414c254185a2c816205fce183d9c9d9f1824a973",
+        "reason": "Animated logos/names/VS banner and shared game-plan cards over translucent stadium slate."
+      },
+      "project/app/src/main/java/org/libsdl/app/UFGRevealRenderer.java": {
+        "before": "ffc8c8169095de2fda30f0598497fc65acea1f15bc63826f2a4cdd8264c64f63",
+        "after": "40dbf3b1947f028a2b9423a608a3e0723d161162f6bbe181c279a632bddee941",
+        "reason": "Respect authored out-of-range UV wrapping so both Ronaldo pupils render."
+      },
+      "project/app/build.gradle": {
+        "before": "8545e3959c53e1ceb15c4546bbcbaab3b1a714f3795e59209c4678e7b672fd09",
+        "after": "3e482adca07d3b2166cfcb99c1ce68011974f94c442a1789e909242a04907bff",
+        "reason": "Version2026.20.17/code40."
+      },
+      "project/app/src/main/assets/licenses/MODIFICATIONS.md": {
+        "before": "1e2336228b867a9a260e5ce8fce519997c482505dbd6d0f1aa080551478bee8f",
+        "after": "de7ceac6fa4134b31c36d0da0894c04bc7c83da26fa48da83603ac7b4e01f6a4",
+        "reason": "Current truthful packaged modification notes."
+      },
+      "project/app/src/main/assets/licenses/modified_files.json": {
+        "before": "cba6ddbdcb5da3b622738d4d27026c6c0e5a9acd4aab5ef3d1730e0cb718c514",
+        "after": "4c77e702ab3b3325791ef656e5ceaaee3a7cc4526aebd1da2a17f7ebb623a8ee",
+        "reason": "Current file SHA256 inventory."
+      }
+    },
+    "added": {
+      "upstream/League-Soccer-master/src/onthepitch/mobilematchintro.hpp": "4076d41011745aaddfdb3138ea1a6de99738f22c411a4c27cbe5b08fc258588b",
+      "project/app/src/main/java/org/libsdl/app/UFGPurchaseReceipt.java": "2f7a23946a625f67492a44e85f0da348ffe91a1a2ace323cb1011322afe650cb",
+      "project/app/src/main/java/org/libsdl/app/UFGRevealTexturePolicy.java": "219173f1d8787c6026f8b85425e18f4e25469c34da1c556184044c4a362a21e3",
+      "project/app/src/main/java/org/libsdl/app/UFGScaledSurface.java": "093af7466c63eb32773113448e34ca28d06729c768eb901b8d45ed34accfe0fa"
+    }
+  },
+  "evidence": {
+    "project/verification_apk_build17.log": "4e081738f4f8a94b5c68a63b1249daaa988de6f84b6c697202ec2fb762558e55",
+    "project/verification_apk17.log": "0c44814072d6a5de95f8fa336406ca9e853f9271f6edde8aa219308137cf933d",
+    "project/verification_scope17_final.log": "48fc134cd6a19015e98068e0039b2bc01e3e0bceb07a8923b81a670784f72892",
+    "project/verification_presentation17_java.log": "4a8ecccb3288bac54c0c19e5f80f1b08ae0f4da989300d376f56e0f5f89daeb1",
+    "project/verification_reveal17_java.log": "67019a63cac0129cb9da0e8e121113da60332fa2337f0919154f8237d1ab4de7",
+    "project/verification_eye17_offline.log": "08113a6719483604428058c6ca89263f69febef8f61774a2ffa98c671f88a12e",
+    "project/verification_intro17_native.log": "57c944409abf1ee6d6dda132549f019f0e08a4a90f87156c716cfea1c47457f8",
+    "project/verification_intro17_wiring.log": "1ce735302ff05cf2cefe117cacafd5ab4797955eee05995e0432c15e204dad9f",
+    "project/verification_camera17.log": "0d49889088f2758624c32cbdcd7e5efff451cc6e1d9a106ce20072a2dab3686a",
+    "project/verification_camera_pub17.log": "c0f9abd57774dfc6aad0f32f745d5e77f33ed81056f5a262b5b8203d3770c1b2",
+    "project/verification_canvas17.log": "259728438c12dee04d78c71e98985d2b9753a06ff02ff65cc483e5bf5e894c59",
+    "project/verification_mobile17.log": "5544916b5782315b6272967b7680e11e1a61f2d2300e4fcd1e30d296c4c562ae",
+    "project/verification_powerplay17.log": "3424fae37a72a20258864dbc8c4d70c3c9b80c3b3fef40114cfe3cbe2e25033b",
+    "project/verification_finish17.log": "486093a8e9a713214b805a662217b4e23735944252362ed1ca3d14b5f94ecb37",
+    "project/verification_native64_final_20_17.log": "21f1cf74f43d00f44721e65dc39d9286d390a4e746612aaf7c28f7eea721c646",
+    "project/verification_native32_20_17.log": "c8003aa5c05c50f37635832ffde6b30303e164228cb2a5dfcc653204ca7f1099"
+  }
+}
