@@ -1,0 +1,10 @@
+<object>
+	<geometry>
+		<filename>cone.ase</filename>
+		<name>training cone</name>
+		<properties>
+			<dynamic>false</dynamic>
+			<physicable>false</physicable>
+		</properties>
+	</geometry>
+</object>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#6C9DFA</color>
+    <color name="colorPrimaryDark">#071426</color>
+    <color name="colorAccent">#6C9DFA</color>
+    <color name="ufg_icon_background">#090C10</color>
+</resources>

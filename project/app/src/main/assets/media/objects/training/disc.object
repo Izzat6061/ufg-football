@@ -1,0 +1,10 @@
+<object>
+	<geometry>
+		<filename>disc.ase</filename>
+		<name>training disc</name>
+		<properties>
+			<dynamic>false</dynamic>
+			<physicable>false</physicable>
+		</properties>
+	</geometry>
+</object>

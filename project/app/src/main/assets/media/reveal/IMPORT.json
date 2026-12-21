@@ -1,0 +1,198 @@
+{
+  "purpose": "Offline render palettes: complete native goal clips for legacy models, symmetric two-step stage gait/sole alignment. Three supplied media players instead use the complete 52-joint UFGFUL1 banks with all finger channels. Native match physics is unchanged; Abdujabborov scalp clearance is documented separately.",
+  "sourceSHA256": {
+    "project/tools/UFGRevealMotionExport.cpp": "404ee8c127d37d27fa84e022e00f0b29b78c1de899ebbf035b7ef7034d475f5e",
+    "project/tools/export_reveal_motion.py": "ee81089fe8cbfec22d88f6d5f28a7d63a9681ce9b11068f8a80ef7cb95b8bfbb",
+    "upstream/League-Soccer-master/src/onthepitch/mobilegoalcelebration.hpp": "0ae2bf8d2b95b4878e3796ab7b283fab38021e2ba8f756f89e1b3e61ef397dd5",
+    "upstream/League-Soccer-master/src/onthepitch/donorvisualrig.hpp": "81bd4bf4c997df38604a05e7661b04e602d1d4243b85093e03feb26efc3f91a4",
+    "upstream/League-Soccer-master/src/onthepitch/importedgoaldata.hpp": "0a5e31b7fee795138d4ed45dd21ad9c935103522899019188b68588144f3a048",
+    "upstream/League-Soccer-master/src/onthepitch/farrukhgoaldata.hpp": "972395f206087358acd8979f2f52d2138f030963d64f7f94e11660d82b6b2aa3",
+    "upstream/League-Soccer-master/src/onthepitch/abdujabborovgoaldata.hpp": "c1d65bcdbe0e6856e522315d33353a77aedb12337c5eb17e2334f1298b6aedac",
+    "upstream/League-Soccer-master/src/onthepitch/israilovgoaldata.hpp": "09ddd242afde75dae2541ef0546b6c384f6167b50cb56d4d7dc8efac926d7ba2",
+    "project/app/src/main/assets/media/animations/movement/walk/000_accel.anim": "46837e5ea0e8a03d6bf2e0c99ab8f87454a8975900b69290985dc865584cab9e",
+    "project/app/src/main/assets/media/animations/movement/idle/000_idlelevel1.anim": "33404b87c11efee61adbb7d25790e770bbb292ccc3f756419ac8c74257353212",
+    "project/tools/update_reveal_provenance.py": "5b0f46f4b21e99e08a534a9108c86936e4e2ce16930fbc7be5c4fac2eba3bdca"
+  },
+  "motion": {
+    "fps": 60,
+    "walkSource": "balanced symmetric two-step cycle on native bind rig",
+    "models": [
+      {
+        "model": "abdujabborov",
+        "durationMs": 3767,
+        "frames": 228,
+        "meshSHA256": "4dbc7a6ebb2f8517bd7a3d63ed57cb90d98e3ffb896d8f4919a63cde35006936",
+        "motionSHA256": "84a85c8981f1e8c8597bc37d938c3750cdec8cf404c0cbcc1ae3dd5abc2d6d9d",
+        "practiceSHA256": "2051c9f61e48dccaff5869789b640f26e36ed75eba278b737e1419b4cb975f13"
+      },
+      {
+        "model": "bellingham",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "7b5a73e950aa49a44a6e455ac494383514c42872ca5671f2c30efda6ba6c720b",
+        "motionSHA256": "599d99873736764599a6baeb8a941c46905600b978e69c123fc3fcad7d4e284d",
+        "practiceSHA256": "3b9e07b67d4f5502a8a7b5a1d8967c5ae46cc556f1df79bd72f85c8c7b361f07"
+      },
+      {
+        "model": "carvajal",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "fead295e23e2fc9606dc430a091a628a555bf615ca6ce7de3d08a4785a4d213d",
+        "motionSHA256": "6d9fdb3690d21b42d7589fa4126218e60039b441914ff25c8857c3c1487bc071",
+        "practiceSHA256": "a30e82119096921185add010b8d67311946f2720c615dd652c57edcda0974e83"
+      },
+      {
+        "model": "courtois",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "f66aa8a54ed82b45a4a7ca06253650239f441685a5a8487aec087160ec9a8b37",
+        "motionSHA256": "79c2b4f4490a2aa651e20dce13fb3567bccb823eaa1aecf6ce848dd38107e96d",
+        "practiceSHA256": "676d01f46b2635cf5a058e657bb14b49031ad730198920f0681c9b4bab92813c"
+      },
+      {
+        "model": "farrukh",
+        "durationMs": 5700,
+        "frames": 343,
+        "meshSHA256": "9d6e0287dd82bc6212e613306f88cfaf52911e631adf1fa1a4fcb731abc7a3d8",
+        "motionSHA256": "e00ba0ab7e9cedab98db8fe0304e8727b870f4574f81c369e99096c46f6b8307",
+        "practiceSHA256": "6d19c8aa111a9d752699aa902cfd973769d64e20d8fd1825d6585f49c7fff127"
+      },
+      {
+        "model": "israilov",
+        "durationMs": 2167,
+        "frames": 132,
+        "meshSHA256": "c9b49c5bf954002b27ab3ec7c93363b12b6971083ea36294ccaa9831ea4f7789",
+        "motionSHA256": "4a9bbce94bf6102a5eb623791a9b1007d97304938465e6b41c12703b8bda13fd",
+        "practiceSHA256": "464aae64b228a20b511fa89677e7decdb439e0067542a4efa817356a8acc8675"
+      },
+      {
+        "model": "izzat",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "51c6b3aaf0eb644db66b51f35dff3bee3d8c81e3ada490398729aeb08b764c2e",
+        "motionSHA256": "91a4741558ae230d8ccc4a49ff613daefec2dff69d5b755e339d078c896d8c3e",
+        "practiceSHA256": "5b9e2c891fa4fd97d64001af831b0ef31e619707d5550c6b3a61590c7ee3a11e"
+      },
+      {
+        "model": "Izzatjon_Character",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "f31a610baac9e0315d357b921dcb31b454e82dd89e19c771c3989cceb664afb9",
+        "motionSHA256": "1b68154bb4d1561efb7efd1933258ec034b8c6a028cb8d586e186c063e995767",
+        "practiceSHA256": "eae5bd9858745ce5a706bebbba2102b3ef1b31b0df1df97c8ccf4dbbf61a6060"
+      },
+      {
+        "model": "mbappe",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "d726221b8ee205f92677548733c668edfd5795c14585cb4077d60eeb55fd6eae",
+        "motionSHA256": "3f48277f20c063590ed70fb0903da2787c8084ae68038faa4c606232b79e9357",
+        "practiceSHA256": "eee67ea1e9c786889d1ca12b84dfe5f992d4b48d1359ffdd92a6f8470be75c20"
+      },
+      {
+        "model": "messi",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "bdd69aa1e6f9fe9d90073ff1dd050d0b8e167731db464bf3ac6e148cdd57f88f",
+        "motionSHA256": "c6cb45b448493df81bd1ca8477b5c0e2192851a1a71446fc71f928b05105854d",
+        "practiceSHA256": "276c760c15692fae89870d6da985e6d19125798f7fd2f37117a782e78c1e0837"
+      },
+      {
+        "model": "model",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "0a2c27622465c1964b8269448497ad41a3d3a6d50db2172013d989d9f3a9e440",
+        "motionSHA256": "1b68154bb4d1561efb7efd1933258ec034b8c6a028cb8d586e186c063e995767",
+        "practiceSHA256": "eae5bd9858745ce5a706bebbba2102b3ef1b31b0df1df97c8ccf4dbbf61a6060"
+      },
+      {
+        "model": "ron",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "f465d3bcfba6111bb84af9e64dea6d3e0a9cefda997835db81a8dcbd223ff94b",
+        "motionSHA256": "d378dcc2773813f4ceae400f3f00a7148f0e1f46062850ef84d22b1360125c02",
+        "practiceSHA256": "1025f3108590d3b483de55ec651c6eee83f4d4d7705e2e35bd80bc3ac2a7040f"
+      },
+      {
+        "model": "ronaldo",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "7a0657f97ff814ff21ea126f3ddfe1abaed41379427dd0f57c9d05d69f18a05f",
+        "motionSHA256": "b96b2a898214213a0af8e94a45606cee0e87a97512803c487a33a0997748465c",
+        "practiceSHA256": "1479601433c72eb3f1815c94fca550a6ffdef0c5a19aac4b54a3e3ed7bbe58d4"
+      },
+      {
+        "model": "rudiger",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "3414071df94193aa941e9cdc1a13a2f325b0b88b978354f12c9d3c1eb03f8a59",
+        "motionSHA256": "adf1e94e04c0e0b622004f001040039e9b80b0b8e306668b0b8cea6691875ac7",
+        "practiceSHA256": "e9d476a76eee6c149bc778911047503b6646c87d5af537a5ee9d0a9de519838a"
+      },
+      {
+        "model": "sunnat",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "eb32edf4450fe85c902dda5838621307308190bdf6a234a31927979251d872af",
+        "motionSHA256": "41b426ba8481960a21b5bf3101aceb2100ce86c09ee40d707c9deec7870df88c",
+        "practiceSHA256": "e2ba28e61bd31b7e139079792da239e0c08460d03f4ba27342aaf7715b014539"
+      },
+      {
+        "model": "tchouameni",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "72d4f361515edcd601022e22e7fcce0b1693e7d406ef3c0f7af17efc4572cbc7",
+        "motionSHA256": "c75c1680aca71d1562565875a82bdda19dbe6d276e59aefd14e25e3ec66b40a5",
+        "practiceSHA256": "a6320dafe93c112e56b5d1f276d4794da88f017c601f7ecea1e2be67af75166b"
+      },
+      {
+        "model": "valverde",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "1fe6d003cd55562a00d8d82b0e7d78ce5f69f6e95741a61b789124f1bba43e2e",
+        "motionSHA256": "df8cebee681a14b7240a9beb3a5052f43ff96ce75f30372f8911e44b6239ad31",
+        "practiceSHA256": "1ba6b04d023176f66124853d6f67836394bd2ccf782d1e34308675036d53c9f2"
+      },
+      {
+        "model": "vini",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "2bd2fe13ba962d1aba130ad8de3306ecb4a0d14e1f85e2a3821de3afe592eae3",
+        "motionSHA256": "b9c0826c547f2bd9d60b8a55c4329e112a5067cac1be0b370a32b80d6a8503a3",
+        "practiceSHA256": "370c6bf3d7a6a4f0089d16ac54a08545c3d97eae56f112fc81ba266de15a9e40"
+      },
+      {
+        "model": "vratar",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "188738dc8eef0ec9b6098af7a5100c6eaafbbf5e54ea5342f87834d05e53b9a0",
+        "motionSHA256": "7f66221ecd2ecb29e8d9e5c8e7ea85e14f3cd0e2e3a2f8a8f391ecae0f09d529",
+        "practiceSHA256": "bd3ca799d2d3ee8e6f8bff1aae9b57a8cc06b306827a140239623adc79014069"
+      },
+      {
+        "model": "squad_marcus",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "8ebf8f7352a6e6bc0bbf8e4b2737c75f34b2d64ffae86e83fae1f8c3bc0d4ea5",
+        "motionSHA256": "a1e129c698e6b69c869d4468b0716b8d88af2ae938efbbca47da67646ecfd5d8",
+        "practiceSHA256": "626fd907bed8382ce99c25dd54a7bb720ca67fc7eccf24dbd28c25fe3098ea80"
+      },
+      {
+        "model": "squad_luka",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "b2169536b12c2311d3a01c9985aff3da179babac58dbb4a0b9b0ff5f5c63d4ef",
+        "motionSHA256": "b1bea4e3ebb7bcf92fff5102c574d5a628c333c7040c84dc236748accb38f6b4",
+        "practiceSHA256": "2f18fbe84f987af004be84e20ee8c93abff51cf09572c2e7c7b1f9bdb4e6664d"
+      },
+      {
+        "model": "squad_amir",
+        "durationMs": 9967,
+        "frames": 600,
+        "meshSHA256": "1cbddc35f111fd1bbfea2bdc55b5d74824c676cdb8ac695af995d4741e960c2b",
+        "motionSHA256": "a942c1eac9e957198f0c27f0fc943e7d42c5810f408c2649590751645b09feec",
+        "practiceSHA256": "8c9692e56539d00d91db10324683bf01d94e27b13e0d1266fb4031ba5cbcd29d"
+      }
+    ]
+  }
+}

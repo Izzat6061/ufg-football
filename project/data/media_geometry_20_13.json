@@ -1,0 +1,35 @@
+{
+  "reference": "Same supplied GLB conversion with preserveBodyShape true and clubUniform false, before offline kit UV transfer; model file/source SHA in manifest. Cloth UV excluded, other UV retained.",
+  "models": {
+    "farrukh": {
+      "face_skin_hair_shoes": {
+        "triangles": 23706,
+        "sha256": "2b318b5a0cecfd10ddc49de3aac520f5abef6097d4811295d6f81cdba2f84532"
+      },
+      "cloth": {
+        "triangles": 2662,
+        "sha256": "e4349dbe88119cd61f6fde4ac05a98f367918f8157a43321177cfd810a6e4484"
+      }
+    },
+    "abdujabborov": {
+      "face_skin_hair_shoes": {
+        "triangles": 17697,
+        "sha256": "a18cebbe01fd75c618bae727835a6f457aae4b6769a9fbc82ecffcdc0ae41985"
+      },
+      "cloth": {
+        "triangles": 2662,
+        "sha256": "f2aaee29f94499ca652f6dd06af37bad9fd81c0963921d0716665f748ba73264"
+      }
+    },
+    "israilov": {
+      "face_skin_hair_shoes": {
+        "triangles": 18864,
+        "sha256": "19380ef3300f9477091916c2e887c3d137b8ad7a3428fd9f40253b640db1ec71"
+      },
+      "cloth": {
+        "triangles": 2662,
+        "sha256": "2bca6dbbb21f2a16f8475f5d7014420b7ed0e5a2e35674c96a9aa035482460c6"
+      }
+    }
+  }
+}

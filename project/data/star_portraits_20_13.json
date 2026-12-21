@@ -1,0 +1,12 @@
+{
+  "EA_20801": {
+    "path": "media/avatars/ronaldo.png",
+    "sha256": "ece1a3a73c3b8d72c52c052d8790c43d5815e41658099659955fc5e2e2fb75e0",
+    "referenceArchive": "UFG_Fotball_2026_v20_11_Repaired_Source.zip"
+  },
+  "EA_158023": {
+    "path": "media/avatars/messi.png",
+    "sha256": "f82c3dad7969b9a701b35e62181878be1b5e9804d8dcc9cbea38aae2897003ad",
+    "referenceArchive": "UFG_Fotball_2026_v20_11_Repaired_Source.zip"
+  }
+}

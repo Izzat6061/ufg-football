@@ -1,0 +1,138 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+package org.libsdl.app;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Platform-free screen model used by the Android Canvas and desktop layout checks. */
+final class UFGMobileModel {
+  String kind = "boot", title = "UFG Football 2027", notice = "", homeName = "UFG", awayName = "CPU";
+  String homeTitle = "", awayTitle = "", homeLogo = "", awayLogo = "", playerName = "";
+  /** Length of the native pre-match presentation (Match::MobilePreMatchPresentationDuration_ms). */
+  static final int INTRO_MS = 24000;
+  int epoch, homeScore, awayScore, seconds, actualMs = INTRO_MS;
+  int clubID;
+  boolean menuMusic;
+  float musicVolume = .5f;
+  int substitutions;
+  int penHome, penAway;
+  int competitionScreen, competitionLeague, competitionUser,
+      season = 1, competitionStage, nextFixture, nextHome, nextAway, nextRound, addedMinutes,
+      periodEnd, matchPhase, homeColor = 0xff2f6fd6, awayColor = 0xffd63a3a;
+  String competitionType = "league", competitionName = "";
+  /** Division actually played this season (second tier after a relegation). */
+  int competitionDivision, divisionLevel = 1, divisionSwaps;
+  String partnerDivision = "";
+  boolean seasonComplete, forfeitConfirm, transition, resultSaved = true;
+  int transitionElapsed, competitionTab;
+  final List<int[]> standings = new ArrayList<>(); // team, played, W, D, L, GF, GA, points
+  final List<int[]> fixtures = new ArrayList<>(); // id, round, home, away, HG, AG, PH, PA, played
+  final List<String[]> seasons = new ArrayList<>();
+  String section = "";
+  int broadcastPhase, broadcastElapsed, celebrationWipeStart = 11017;
+  /** 2027.52 offside replay: 1 slow-motion run, 2 freeze frame; who, by how much. */
+  int offsideReplay;
+  String offsideName = "";
+  float offsideDist, offsideReveal;
+  String scorerName = "", scorerClub = "";
+  int scorerGoals, scorerNumber, scorerAccent = 0xff79d7fa;
+  boolean scorerOwnGoal, celebrationSkippable;
+  long snapshotTime;
+  boolean liveLineup;
+  boolean roomConnected, roomActive;
+  int roomRole;
+  String roomClub = "", roomPeer = "", roomStatus = "", roomAddress = "";
+  boolean marketActive;
+  String marketClub = "";
+  long transferBudget, wageBudget;
+  long purchaseEvent;
+  int purchasedPlayer;
+  final List<PlayerCard> introHome = new ArrayList<>(), introAway = new ArrayList<>();
+  final List<PlayerCard> market = new ArrayList<>();
+  final List<Team> marketClubs = new ArrayList<>();
+  boolean defending, offside, clearance;
+  int training;            // 2027.47: training card of the live drill (0 = real match)
+  boolean trainingDrill;   // drills draw no scoreboard (UFGTrainingOverlay draws their HUD)
+  String matchMessage = "";
+  boolean settings, showAbout;
+  final List<Team> teams = new ArrayList<>();
+  final List<Item> items = new ArrayList<>();
+  final List<String> notes = new ArrayList<>();
+  final List<String[]> stats = new ArrayList<>();
+  final List<String[]> roster = new ArrayList<>();
+  final List<PlayerCard> cards = new ArrayList<>();
+  final List<Item> tactics = new ArrayList<>();
+  /** 2027 career (footballer / coach); careerLive = mode of the running career match. */
+  final Career career = new Career();
+  int careerLive;
+  // 2027.7 trailer: black overlay (1 = black), title card (1 opening, 2 ending) and its alpha.
+  float trailerBlack = 1, trailerCardAlpha, trailerBlackRate, trailerCardRate;  // rates per ms
+  int trailerCard;
+  static final class Career {
+    int mode, club, season = 1, day = 1, daysToMatch, energy, morale, trust, sessions, maxSessions = 2;
+    String clubName = "", league = "", name = "", role = "CF", avg = "—";
+    int overall, age, goals, assists, apps, seasonGoals, seasonAssists, seasonApps, goalTarget,
+        appsTarget, contract, lastRating;
+    long salary, value;
+    int formation, mentality = 1, pressing = 1, tempo = 1, width = 1, focus, sharpness, fitness, wins,
+        draws, losses, placeTarget, place, clubs, nextHome, nextAway, nextRound;
+    boolean seasonComplete;
+    int talk = -1, sacked, trophies, injury, scoutPlace, scoutRating, clubRating;
+    long budget;
+    String eventTitle = "", eventText = "", scoutForm = "", scoutStar = "";
+    final List<String> eventChoices = new ArrayList<>();
+    int[] attr = new int[6], xp = new int[6];
+    final List<int[]> table = new ArrayList<>(); // team, played, W, D, L, GF, GA, points
+    final List<int[]> fixtures = new ArrayList<>(); // round, home, away, HG, AG, played
+    final List<String> news = new ArrayList<>();
+    final List<String[]> offers = new ArrayList<>(); // club, name, salary, years, expires
+    final List<String[]> squad = new ArrayList<>(); // name, role, rating, starter
+  }
+  static final class PlayerCard {
+    int id, slot, rating, age, clubID, leagueID;
+    String name = "", role = "", slotRole = "", avatar = "", sourceID = "", model = "", reason = "";
+    String clubCode = "", clubName = "", clubLogo = "", alternateRoles = "", ratingSource = "UFG";
+    float x = .5f, y = .5f, energy = 1;
+    boolean active, blocked, owned, canBuy;
+    float height;
+    int weight;
+    long price;
+    int[] stats = new int[9], detailStats = new int[6];
+  }
+  static final class Team {
+    int leagueID;
+    int colour1 = 0xff2f6fd6, colour2 = 0xffffffff;
+    int rating;  // squad average 0..99 (0 = unknown)
+    String code = "";
+    boolean playable = true;
+    int id;
+    String name, shortName, logo, league;
+    Team(int id, String name, String shortName, String logo, String league) {
+      this.id = id;
+      this.name = name;
+      this.shortName = shortName;
+      this.logo = logo;
+      this.league = league;
+    }
+  }
+  static final class Item {
+    String id = "", type = "button", label = "", text = "", selected = "";
+    float value;
+    boolean enabled = true;
+    final List<String[]> options = new ArrayList<>();
+  }
+  Team team(int id) {
+    for (Team team : teams)
+      if (team.id == id)
+        return team;
+    return teams.isEmpty() ? null : teams.get(0);
+  }
+  /** Club by its full name (match screens only know the names); null if unknown. */
+  Team teamByName(String name) {
+    if (name == null || name.isEmpty())
+      return null;
+    for (Team team : teams)
+      if (name.equals(team.name))
+        return team;
+    return null;
+  }
+}

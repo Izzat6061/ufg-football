@@ -1,0 +1,8 @@
+{
+  "model": "abdujabborov",
+  "scope": "480 hair vertices only; normals, UV, triangle indices, black texture, face, body, clothing, skeleton and source GLB unchanged",
+  "clearanceMetres": 0.0025,
+  "baselineSHA256": "f2c1d5b5324626c46b044a2bf2edde78f315b81a9bd561d271483aeb5763d5cf",
+  "resultSHA256": "4dbc7a6ebb2f8517bd7a3d63ed57cb90d98e3ffb896d8f4919a63cde35006936",
+  "path": "project/app/src/main/assets/media/objects/players/donor/abdujabborov.ufgp"
+}

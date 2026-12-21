@@ -1,0 +1,17 @@
+{
+  "farrukh": {
+    "file": "project/model_sources/media_20_13/Fara.glb",
+    "preserveBodyShape": true,
+    "clubUniform": true
+  },
+  "abdujabborov": {
+    "file": "project/model_sources/media_20_13/abdujaborov.glb",
+    "preserveBodyShape": true,
+    "clubUniform": true
+  },
+  "israilov": {
+    "file": "project/model_sources/media_20_13/Israilov.glb",
+    "preserveBodyShape": true,
+    "clubUniform": true
+  }
+}

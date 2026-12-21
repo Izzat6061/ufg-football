@@ -1,0 +1,18 @@
+<object>
+ <geometry>
+  <filename>pitch.ase</filename>
+  <name>pitch</name>
+  <properties>
+   <physicable>false</physicable>
+   <movable>false</movable>
+  </properties>
+ </geometry>
+ <geometry>
+  <filename>mobile_stadium.ase</filename>
+  <name>mobile stadium</name>
+  <properties>
+   <physicable>false</physicable>
+   <movable>false</movable>
+  </properties>
+ </geometry>
+</object>
