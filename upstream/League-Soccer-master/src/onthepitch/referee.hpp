@@ -1,0 +1,106 @@
+#ifndef _HPP_REFEREE
+#define _HPP_REFEREE
+
+#include "../gamedefines.hpp"
+#include "defines.hpp"
+#include "pendingcautions.hpp"
+#include "scene/objects/sound.hpp"
+#include "scene/scene3d/scene3d.hpp"
+
+using namespace blunted;
+
+class Match;
+
+struct RefereeBuffer {
+  bool active;
+  e_SetPiece desiredSetPiece;
+  signed int teamID;
+  unsigned long stopTime;
+  unsigned long prepareTime;
+  unsigned long startTime;
+  Vector3 restartPos;
+  Player* taker;
+  bool endPhase;
+};
+
+struct Foul {
+  Player* foulPlayer;
+  Player* foulVictim;
+  int foulType;  // 0: nothing, 1: foul, 2: yellow, 3: red
+  bool advantage;
+  unsigned long foulTime;
+  Vector3 foulPosition;
+  bool hasBeenProcessed;
+};
+
+class Referee {
+public:
+  Referee(Match* match);
+  virtual ~Referee();
+
+  void Process();
+
+  void PrepareSetPiece(e_SetPiece setPiece);
+
+  const RefereeBuffer& GetBuffer() { return buffer; };
+
+  void AlterSetPiecePrepareTime(unsigned long newTime_ms);
+
+  void BallTouched();
+  void TripNotice(Player* tripee, Player* tripper,
+                  int tackleType);  // 1 == standing tackle resulting in little trip, 2 == standing
+                                    // tackle resulting in fall, 3 == sliding tackle
+  bool CheckFoul();
+
+  Player* GetCurrentFoulPlayer() { return foul.foulPlayer; }
+  int GetCurrentFoulType() { return foul.foulType; }
+  // 2027.44: the assistant on this touchline (sign of his y) has his flag up for an offside.
+  bool OffsideFlagRaised(float touchlineY) const;
+
+protected:
+  Match* match;
+
+  std::shared_ptr<Scene3D> scene3D;
+
+  RefereeBuffer buffer;
+
+  int afterSetPieceRelaxTime_ms;  // throw-ins cause immediate new throw-ins, because ball is still
+                                  // outside the lines at the moment of throwing ;)
+
+  std::map<Player*, Vector3> offsidePlayers;  // player, position at time of touch
+
+  Foul foul;
+  PendingCautions<Player> pendingCautions;
+  bool periodWhistle = false;  // 2027.31: the current stoppage is a half/full-time whistle
+  int offsideFlagSide = 0;              // 2027.44: -1 / +1 touchline of the assistant flagging
+  unsigned long offsideFlagUntil_ms = 0;
+  float offsidePassLineX = 0.f;           // 2027.52: defenders' line at the last pass
+  unsigned long offsidePassTime_ms = 0;
+
+  void PreservePendingCaution();
+  void IssuePendingCautions();
+
+  // 2027.47 training drills (mobiletraining.hpp): no referee decisions; the drill director
+  // restarts the exercise itself. Returns true when it handled this tick.
+  bool ProcessTrainingDrill();
+  void TrainingBuildShot(unsigned long now);
+  void TrainingEnterPlacement();
+  void TrainingResetExercise();
+  void TrainingPublishRoster();
+  int trainingPhase = 0;                  // ufg::training::Phase
+  int trainingAfterFade = 0;              // phase to build when the screen is black
+  unsigned long trainingPhaseStart = 0;
+  unsigned long trainingShotTime = 0;
+  unsigned long trainingResetAt = 0;
+  bool trainingStarted = false;
+  bool trainingPlayStarted = false;
+  bool trainingKeeperTouched = false;
+  bool trainingWallTouched = false;
+  int trainingBuiltTaker = -1;            // taker id the current situation was built with
+  Vector3 trainingSpot;
+
+  boost::intrusive_ptr<Sound> whistle[4];  // 0: start pip, 1: stop, 2: half time, 3: full time
+  void Blow(int which, const Vector3& at);  // 2027.52
+};
+
+#endif

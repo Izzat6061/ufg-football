@@ -1,0 +1,283 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-12-18; see MODIFICATIONS.md and NOTICE-UFG.md.
+#include "gameplan.hpp"
+
+#include "../main.hpp"
+#include "mainmenu.hpp"
+#include "utils/localization.hpp"
+
+using namespace blunted;
+
+GamePlanPage::GamePlanPage(Gui2WindowManager* windowManager, const Gui2PageData& pageData)
+    : Gui2Page(windowManager, pageData) {
+  teamID = pageData.properties->GetInt("teamID", 0);
+
+  constexpr float xOffset = 32.5f;
+  teamData = GetGameTask()->GetMatch()->GetTeam(teamID)->GetTeamData();
+
+  Gui2Frame* frame = new Gui2Frame(windowManager, "gameplan_frame", xOffset, 10, 35, 82, true);
+  this->AddView(frame);
+  frame->Show();
+
+  Gui2Caption* header = new Gui2Caption(
+      windowManager, "gameplan_header", 0.5f, 1, 34, 3,
+      Localization::GetInstance().Translate("gameplan_header") + " " + int_to_str(teamID + 1));
+  header->SetColor(windowManager->GetStyle()->GetColor(e_DecorationType_Bright2));
+  grid = new Gui2Grid(windowManager, "gameplan_grid", 0.5f, 5, 34, 75);
+  gridNav = new Gui2Grid(windowManager, "gameplan_grid_navigation", 0.5f, 0, 34, 20);
+
+  map = new Gui2PlanMap(windowManager, "gameplan_planmap", 0, 0, 35, 28, teamData);
+  buttonLineup = new Gui2Button(windowManager, "gameplan_button_lineup", 0, 0, 34, 3,
+                                Localization::GetInstance().Translate("gameplan_lineup"));
+  buttonTactics = new Gui2Button(windowManager, "gameplan_button_tactics", 0, 0, 34, 3,
+                                 Localization::GetInstance().Translate("gameplan_tactics"));
+  Gui2Button* buttonFormation =
+      new Gui2Button(windowManager, "gameplan_button_formation", 0, 0, 34, 3,
+                     Localization::GetInstance().Translate("gameplan_formation"));
+
+  buttonLineup->sig_OnClick.connect([this](...) { GoLineupMenu(); });
+  buttonTactics->sig_OnClick.connect([this](...) { GoTacticsMenu(); });
+
+  if (IsReleaseVersion()) {
+    buttonLineup->SetActive(false);
+  }
+  // "Formation" has no handler (dead button); keep it visibly disabled in every
+  // build so it never reads as actionable.
+  buttonFormation->SetActive(false);
+
+  this->sig_OnClose.connect([this](...) { OnClose(); });
+
+  frame->AddView(header);
+  header->Show();
+
+  frame->AddView(grid);
+  gridNav->AddView(buttonLineup, 0, 0);
+  gridNav->AddView(buttonTactics, 1, 0);
+  gridNav->AddView(buttonFormation, 2, 0);
+  gridNav->UpdateLayout(0.5);
+  grid->AddView(map, 0, 0);
+  grid->AddView(gridNav, 1, 0);
+
+  grid->UpdateLayout(0.0);
+  grid->Show();
+
+  buttonTactics->SetFocus();
+
+  this->Show();
+
+  // UFG 2027.39: the names database is a developer tool of the original (it records lineups
+  // and tactics for the next database import) and is not shipped. With "debug" on, opening
+  // Tactics from the match pause aborted the game ("Could not open database"). The phone never
+  // uses it; elsewhere a missing file is a warning and the page works without it.
+  namedb = nullptr;
+#ifndef __ANDROID__
+  if (UpdateNonImportableDB()) {
+    namedb = std::make_unique<Database>();
+    if (!namedb->Load("databases/names.sqlite")) {
+      Log(e_Warning, "GamePlanPage", "GamePlanPage", "names database not available");
+      namedb = nullptr;
+    }
+  }
+#endif
+}
+
+GamePlanPage::~GamePlanPage() {}
+
+void GamePlanPage::OnClose() {
+  namedb.reset();
+}
+
+void GamePlanPage::Deactivate() {
+  grid->RemoveView(1, 0);
+}
+
+void GamePlanPage::Reactivate() {
+  grid->RemoveView(map);
+  delete map;
+  map = new Gui2PlanMap(windowManager, "gameplan_planmap", 0, 0, 35, 28, teamData);
+  grid->AddView(map, 0, 0);
+  
+  grid->AddView(gridNav, 1, 0);
+  grid->UpdateLayout(0.0);
+  gridNav->Show();
+  // Restore keyboard/gamepad focus after returning from a sub-menu, otherwise
+  // navigation can be left dangling.
+  buttonTactics->SetFocus();
+}
+
+Vector3 GamePlanPage::GetButtonColor(int id) {
+  Vector3 color = windowManager->GetStyle()->GetColor(e_DecorationType_Bright1);
+  if (id > 10) // Substitutes: Gold/Warm
+    color = windowManager->GetStyle()->GetColor(e_DecorationType_Bright2);
+  if (id > 21) // Reserves: Silver/Muted
+    color = windowManager->GetStyle()->GetColor(e_DecorationType_Dark2);
+  return color;
+}
+
+void GamePlanPage::GoLineupMenu() {
+  Deactivate();
+
+  lineupMenu = new GamePlanSubMenu(windowManager, buttonLineup, grid, "lineup_submenu");
+  lineupMenu->sig_OnClose.connect([this](...) { SaveLineup(); });
+  lineupMenu->sig_OnClose.connect([this](...) { Reactivate(); });
+
+  const auto& playerData = teamData->GetPlayerData();
+  for (unsigned int i = 0; i < playerData.size(); i++) {
+    std::string role = "[" + playerData.at(i)->GetRoleName() + "]";
+    std::string name = playerData.at(i)->GetLastName();
+    std::string cond = playerData.at(i)->GetConditionSymbol();
+    std::string label = role + " " + name + "  " + cond;
+    Vector3 color = GetButtonColor(i);
+    Gui2Button* button =
+        lineupMenu->AddButton("playerbutton_id" + int_to_str(playerData.at(i)->GetDatabaseID()),
+                              label, i, 0, color);
+    button->sig_OnClick.connect([this](Gui2Button* btn) { LineupMenuOnClick(btn); });
+    button->SetToggleable(true);
+    if (i == 0)
+      button->SetFocus();
+  }
+
+  lineupMenu->Show();
+}
+
+void GamePlanPage::LineupMenuOnClick(Gui2Button* button) {
+  Gui2Button* selected = lineupMenu->GetToggledButton(button);
+  if (selected) {
+    // switch players
+    selected->SetToggled(false);
+    button->SetToggled(false);
+
+    int rowSelected = lineupMenu->GetGrid()->GetRow(selected);
+    int rowButton = lineupMenu->GetGrid()->GetRow(button);
+    assert(rowSelected != -1 && rowButton != -1);
+    lineupMenu->GetGrid()->RemoveView(rowSelected, 0);
+    lineupMenu->GetGrid()->RemoveView(rowButton, 0);
+    lineupMenu->GetGrid()->AddView(button, rowSelected, 0);
+    button->Show();
+    button->SetColor(GetButtonColor(rowSelected));
+    lineupMenu->GetGrid()->AddView(selected, rowButton, 0);
+    selected->Show();
+    selected->SetColor(GetButtonColor(rowButton));
+    lineupMenu->GetGrid()->UpdateLayout(0.5);
+    selected->SetFocus();
+
+    int id1 = atoi(
+        selected->GetName().substr(selected->GetName().rfind("id") + 2, std::string::npos).c_str());
+    int id2 = atoi(
+        button->GetName().substr(button->GetName().rfind("id") + 2, std::string::npos).c_str());
+    teamData->SwitchPlayers(id1, id2);
+  }
+}
+
+void GamePlanPage::SaveLineup() {
+  if (UpdateNonImportableDB() && namedb) {
+    // saves to temp names db, which is used when importing the actual db.
+
+    const std::vector<Gui2Button*>& allButtons = lineupMenu->GetAllButtons();
+
+    for (unsigned int i = 0; i < allButtons.size(); i++) {
+      Gui2View* button = lineupMenu->GetGrid()->FindView(i, 0);
+      int id = atoi(
+          button->GetName().substr(button->GetName().rfind("id") + 2, std::string::npos).c_str());
+      PlayerData* playerData = teamData->GetPlayerDataByDatabaseID(id);
+      unsigned int formationorder = i;
+
+      // find player
+      auto result = namedb->Query("select id from playernames where fakefirstname = \"" +
+                                  playerData->GetFirstName() + "\" and fakelastname = \"" +
+                                  playerData->GetLastName() + "\" limit 1;");
+      int playerDatabaseID = -1;
+      if (result->data.size() > 0) {
+        playerDatabaseID = atoi(result->data.at(0).at(0).c_str());
+        result =
+            namedb->Query("update playernames set formationorder = " + int_to_str(formationorder) +
+                          " where id = " + int_to_str(playerDatabaseID) + ";");
+      } else {  // player does not yet exist in namedb
+        if (Verbose())
+          printf("WARNING: player does not exist in namedb: %s %s\n",
+                 playerData->GetFirstName().c_str(), playerData->GetLastName().c_str());
+      }
+    }
+  }
+
+  teamData->SaveLineup();
+}
+
+void GamePlanPage::GoTacticsMenu() {
+  Deactivate();
+
+  tacticsSliders.clear();  // could still be here from previous tactics subpage visit. should clear
+                           // this on leaving page but we have no mechanism to do so (<- todo, could
+                           // use onclose probably)
+
+  tacticsMenu = new GamePlanSubMenu(windowManager, buttonTactics, grid, "tactics_submenu");
+  tacticsMenu->sig_OnClose.connect([this](...) { SaveTactics(); });
+  tacticsMenu->sig_OnClose.connect([this](...) { Reactivate(); });
+
+  const Properties& userProps = teamData->GetTactics().userProperties;
+  const map_Properties* userPropMap = userProps.GetProperties();
+  const Properties& factoryProps = teamData->GetTactics().factoryProperties;
+  const map_Properties* factoryPropMap = factoryProps.GetProperties();
+
+  map_Properties::const_iterator iter = userPropMap->begin();
+  int i = 0;
+  while (iter != userPropMap->end()) {
+    const std::string& tacticName = (*iter).first;
+    if (Verbose())
+      printf("adding %s\n", tacticName.c_str());
+    TacticsSlider slider;
+    slider.id = i;
+    slider.tacticName = tacticName;
+    slider.widget = tacticsMenu->AddSlider(
+        "tacticsslider_" + slider.tacticName,
+        teamData->GetTactics().humanReadableNames.Get(slider.tacticName.c_str(), slider.tacticName),
+        i, 0);
+    slider.widget->AddHelperValue(Vector3(80, 80, 250), "factory default for this team",
+                                  factoryProps.GetReal(slider.tacticName.c_str()));
+    slider.widget->SetValue(userProps.GetReal(slider.tacticName.c_str()));
+    slider.widget->sig_OnChange.connect(
+        [this, id = slider.id](Gui2Slider* s) { TacticsMenuOnChange(s, id); });
+    if (i == 0)
+      slider.widget->SetFocus();
+    tacticsSliders.push_back(slider);
+    i++;
+    iter++;
+  }
+
+  tacticsMenu->Show();
+}
+
+void GamePlanPage::SaveTactics() {
+  if (UpdateNonImportableDB() && namedb) {
+    // saves to temp names db, which is used when importing the actual db.
+
+    std::string tactics_xml;
+
+    for (unsigned int i = 0; i < tacticsSliders.size(); i++) {
+      tactics_xml += "<" + tacticsSliders.at(i).tacticName + ">" +
+                     real_to_str(tacticsSliders.at(i).widget->GetValue()) + "</" +
+                     tacticsSliders.at(i).tacticName + ">\n";
+    }
+    printf("tactics:\n%s\n", tactics_xml.c_str());
+
+    // find club
+    auto result = namedb->Query("select id from clubnames where faketargetname = \"" +
+                                teamData->GetName() + "\" limit 1;");
+    int teamDatabaseID = -1;
+    if (result->data.size() > 0) {
+      teamDatabaseID = atoi(result->data.at(0).at(0).c_str());
+      result = namedb->Query("update clubnames set tactics_xml = \"" + tactics_xml +
+                             "\" where id = " + int_to_str(teamDatabaseID) + ";");
+    } else {  // team does not yet exist in namedb
+      if (Verbose())
+        printf("WARNING: team does not exist in namedb: %s\n", teamData->GetName().c_str());
+    }
+  }
+
+  teamData->SaveTactics();
+}
+
+void GamePlanPage::TacticsMenuOnChange(Gui2Slider* slider, int id) {
+  // printf("slider %i (%s) altered\n", id, slider->GetName().c_str());
+  Properties& userProps = teamData->GetTacticsWritable().userProperties;
+  userProps.Set(tacticsSliders.at(id).tacticName.c_str(), tacticsSliders.at(id).widget->GetValue());
+}

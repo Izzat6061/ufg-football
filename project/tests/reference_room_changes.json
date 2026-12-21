@@ -1,0 +1,148 @@
+{
+  "baselineSha256": "46e7d1d1edca42deb173369dda758d22f8c015cf484ed21f880bea1bccacef9e",
+  "changes": {
+    "upstream/League-Soccer-master/src/main.cpp": {
+      "before": "848d350e53e07241cac3fa94d60464000558685432b90bd55e7ddaba63eb74a0",
+      "after": "605bf8ee1c55ef49f09d800d1f6401902392bf874efda41659ae107ea2cab655",
+      "reason": "Separate peer touch controller; Swappy sole Android pacing instead of old 33ms cap."
+    },
+    "upstream/League-Soccer-master/src/gametask.cpp": {
+      "before": "d0e9f04f2df660e17f0dc928563b8fd83c6d39e6e3865094a4be790acc386792",
+      "after": "0585f3c69108885d92dd7bcc796e903f6e5a906f760a4cb1b412490c72238911",
+      "reason": "Room load acknowledgement and host/guest pose renderer hook."
+    },
+    "upstream/League-Soccer-master/src/hid/touchgamepad.cpp": {
+      "before": "b5a6040847bfea9935ca2a5144ea2b08019a70de8642c00f1dcb87433c08e01f",
+      "after": "f2b13d721968e5630bdcf98b757b2ba7e8d99702cb2e568108789609dc69521e",
+      "reason": "Remote instance does not replace local singleton or reset gameplay mode."
+    },
+    "upstream/League-Soccer-master/src/hid/touchgamepad.hpp": {
+      "before": "b3d9c9093b132ec531924674b4f791ac8e6b9815a8a9b5b38a3ce0ab9153bcae",
+      "after": "a230d5e75bd809bc9282641c631660c1204d7652a8a4a241ac32b43cc10bad21",
+      "reason": "Optional remote instance and accessor."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/match.cpp": {
+      "before": "67a6921946f263eb413162de30d0537130a6e17f98052127bd469e4a7fc7b6ae",
+      "after": "c4974cdb04023b144f8617790458e4fff11174cdee34cc9890750a94341f0ac6",
+      "reason": "Apply both exchanged rosters; guest skips simulation/buffers; host waits for peer."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/match.hpp": {
+      "before": "df54cdaf59470e276abbbf0dcda5d64eccc08033e74c29b0ba31a8900bb336ab",
+      "after": "432c1cc5b27798a90a8cf524e06690ca5190c613dab27354233c9075aab5fddb",
+      "reason": "Read-only camera node and replica radar HUD hook."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/player/playerbase.hpp": {
+      "before": "e39fe767c3e51a88ce967876d85f3f890d941c4b6718af2d8334a96363c8354c",
+      "after": "39558b7d7a431a3c969cfb750a0dde506cf22d687e61742fadfbcec371f8929c",
+      "reason": "Existing mesh Hide forwarding for replicated solo presentation."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/player/controller/humancontroller.cpp": {
+      "before": "bbaef073de98b5d5f8bc0e10c1b5e001e5990208017db0ab4da53c8a7f1f24d9",
+      "after": "e60148f288829307cfcfba1ad10b4455c5d5d8dda0a38cce4c290dd0de9337e3",
+      "reason": "Intentional forward joystick plus three fast sprint taps triggers original knock-on; one/two taps stay close."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/sprinttap.hpp": {
+      "before": "c26e857fa1922fca1b9800f00198b776badcf1ed960c0e0081e0c2288aafc69e",
+      "after": "8b91d42ca157824ba0a8cf64ed0a9adb93fd31718e6458091e98b16683ea6774",
+      "reason": "Optional triple-tap detector; original desktop double-tap default preserved."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp": {
+      "before": "5091deba958d9a2374b2dc1ef0cd9bc5139c8352fc4f8b9087821c91a925aa6e",
+      "after": "6477c5e18d1db3fdfa3cea220c15a77112f4fcdb21b800ad9dba236fb4ce2769",
+      "reason": "Shorter owned ground sprint planning horizon; AI/reception/walking unchanged."
+    },
+    "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp": {
+      "before": "bf717478592e05d1b8665a8b3825bab638c1335578b87dbe8e95dd747e8e7686",
+      "after": "dace6d67c3cce371d3562eb6f6091a415fa7c49476e2ba5ab4714a32aa6560d4",
+      "reason": "Existing affine CPU skin cache extended to officials; no new mesh/material reduction."
+    },
+    "upstream/League-Soccer-master/src/menu/career/careerpages.cpp": {
+      "before": "6eaa7462b9e78cec5fd8bf0517d47d06c9f244b4d179d7f3fa56f7cad429ae8a",
+      "after": "dca40a38a65b133f76f793b118de896596fea72e29b946ab2d3886c41e1620a0",
+      "reason": "Choose first/local touch, never reserved peer device, in offline career."
+    },
+    "upstream/League-Soccer-master/src/menu/league/league_prematch.cpp": {
+      "before": "8573d79bc339d28aed7448fc72a195d8f48dcd461aeb527c6f680e75eb1e12d2",
+      "after": "aa23b1a4d22caae6c3e3cc31c812b8e9630d2e823e24aab02ad9032526e6a1a5",
+      "reason": "Choose first/local touch, never reserved peer device, in offline league."
+    },
+    "upstream/League-Soccer-master/src/menu/ingame/radar.cpp": {
+      "before": "aa8404a1c7906fb290d88aa36be63d8d30d6b9bb409d17f00505195e7e505176",
+      "after": "f4a073e636604c5c35ada610f03d4ac58f07ff26a73bc4377721e3315b64256f",
+      "reason": "Guest radar reads displayed replica positions instead of frozen simulation."
+    },
+    "project/jni/mobile_ui.cpp": {
+      "before": "a82953e799690bd80426a1ba0b01a99b60a879570a19943b418a5c7ba993cd1d",
+      "after": "1d2906cf7a11799238fe09011c89d520de5a68ae37a71a4867f110d3c13c306b",
+      "reason": "Room lifecycle, club persistence/debt/bench/XI, roster exchange, host UI mirror and independent controls."
+    },
+    "project/jni/mobile_bridge.cpp": {
+      "before": "24f4c0677aef9116f58e0944993de7545a9910a98d97a136801645b7652856ba",
+      "after": "42bb097d13457678a671b83a0ef3ba073002ca386583d1e131b7d17292287eee",
+      "reason": "Guest input forwarding, remote input drain, guest context/power JNI."
+    },
+    "project/jni/mobile_skinning.cpp": {
+      "before": "d2caf717fab630cf2d244e899f27b8014ff7a8278107ebe1818fdc5454cc511a",
+      "after": "85fda13415631af67fa52df73bc3f6eb8a99815f9c873b36a388c98f2ed664d1",
+      "reason": "Keep GPU restricted to donor albedo meshes; official normal maps use equivalent CPU path."
+    },
+    "project/jni/CMakeLists.txt": {
+      "before": "2e4badb43c1fcac9e79a0872e7e40e0a61941475957d82ad9d88d8b185503368",
+      "after": "f84753d3a085dbf3195ce443f25cbe2eec53e3aacf0c703f3a1b6af41cf72fc5",
+      "reason": "Build new room runtime."
+    },
+    "project/app/src/main/java/org/libsdl/app/UFGActivity.java": {
+      "before": "fc8f708733130853092872e5ca00f62460461b15c1eda6784891ac7fad38b87f",
+      "after": "b34ee0a7aed0c19752b274e50a9e88f65091129ff480d765793c9df997c49fb9",
+      "reason": "Room controller/JNI lifecycle."
+    },
+    "project/app/src/main/java/org/libsdl/app/UFGMobileView.java": {
+      "before": "41f0d65982dbd61c4fe20565118b4a631575e42264c435e6b705a3d437f5fd04",
+      "after": "5e4ad5fd955ca829113d3accedcfa440c9016262cb486232f724a459d956654d",
+      "reason": "Room commands, guest UI mirror, personal club selection and one-time FPS preference migration."
+    },
+    "project/app/src/main/java/org/libsdl/app/UFGMobileScene.java": {
+      "before": "a2bec6fe253cd58bede410170c5d03d499b0fa41a350700b427a8ffbd9135f9e",
+      "after": "a2df95289f53bc8b36a9ab53d87dc90d8ef9d70b0056ef20cc94a05b04b47c24",
+      "reason": "Friendly room entry/lobby/status; personal transfer/debt labels."
+    },
+    "project/app/src/main/java/org/libsdl/app/UFGMobileModel.java": {
+      "before": "987bc2532d74d2e581f7aaf1b79dea53e5c349490d36fb6ab1842a8f9c4fe248",
+      "after": "cd4608d5523bacaee58f39a10e11362570383c9832fa698c2f81769809882141",
+      "reason": "Room model fields."
+    },
+    "project/app/src/main/java/org/libsdl/app/UFGModelParser.java": {
+      "before": "fec60db5ea007b1b94131fe6edf6f92905a0092fb9de1d12596df3fe163f00e2",
+      "after": "7267242e0a1aa37a60126980a73cdecc29db7f435bb17d246b0d63f4863e22ba",
+      "reason": "Room JSON fields."
+    },
+    "project/app/build.gradle": {
+      "before": "799ca180837d4fd32ae91520e9f990b180f2ddcb4a1dd235ebe0acb24f394ab0",
+      "after": "af726ef07c60f4fed342a12d7a392b920819286534e3a7a7e9257c7e3e96ae7f",
+      "reason": "Release 2026.20.7 / 30."
+    },
+    "project/app/src/main/AndroidManifest.xml": {
+      "before": "08cbf9da20a7b595c6bf6497fd815703c548c364452c0ac111585e12f3018f6f",
+      "after": "81f70c47c93d6b9e33c4d68519dbc59a070789a7475c451990d0ca5d73ac62ac",
+      "reason": "Local network INTERNET/ACCESS_NETWORK_STATE permissions."
+    },
+    "project/app/src/main/assets/licenses/modified_files.json": {
+      "before": "4499625cbf0f715c6eecc670f761e1bbb9ddd729abf606b57ca2973d9a64f9e4",
+      "after": "e29eb08043346ec4561c2e689a27a38f0efe31cec213f87e4e3b50d5b512b999",
+      "reason": "Generated truthful modification inventory."
+    },
+    "project/app/src/main/assets/licenses/MODIFICATIONS.md": {
+      "before": "fba856fac92d6719f65862b0c7a1eb99dde825066bcffc5b95ca22eb5905bd89",
+      "after": "e51f6828ebd5eb7531475eeae27c879d11153c58b8dd9e7d9fa2381e4ed0cf13",
+      "reason": "Packaged current modification notice; original dependency licenses unchanged."
+    }
+  },
+  "added": {
+    "project/jni/mobile_club.hpp": "a92c3a531f63f25bf8536882a4f380b7c95e136ef14390f5db80bf98a210f8b0",
+    "project/jni/mobile_room_protocol.hpp": "49da62060def032b299798c1fc89757c487f3fd10ba4bb450ea97251b62305cf",
+    "project/jni/mobile_room.hpp": "8c1677cd71469a663859f97abfcc209b88b223df155792e34b0f02471e0ec9c4",
+    "project/jni/mobile_room.cpp": "d9242f18b779d4ba545ca007c4363a1beb3c6b0e43985342e3e800a6df539dd0",
+    "project/app/src/main/java/org/libsdl/app/UFGLanTransport.java": "4f412c5ca15e645bffc35b7fc44d8fe6eff11e68cfdbbe01befedf91e9b65d01",
+    "project/app/src/main/java/org/libsdl/app/UFGRoomController.java": "c248a31c0933fd13f51c015ffa8d21d1745e1806a3e50202aeb065a91d371fb2"
+  }
+}

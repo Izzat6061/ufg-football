@@ -1,0 +1,221 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+package org.libsdl.app;
+public final class UFGGestureStateTest {
+  static void check(boolean ok, String message) {
+    if (!ok)
+      throw new AssertionError(message);
+  }
+  static UFGGestureState swipe(int action, float dx, float dy) {
+    UFGGestureState s = new UFGGestureState();
+    s.down(1, action, 500, 500, 1000);
+    s.move(1, 500 + dx, 500 + dy, 100);
+    return s;
+  }
+  public static void main(String[] args) {
+    UFGGestureState s;
+    for (int action : new int[] {UFGGestureState.PASS, UFGGestureState.THROUGH}) {
+      s = new UFGGestureState();
+      s.down(1, UFGGestureState.STICK, 100, 100, 900);
+      s.move(1, 140, 100, 100);
+      float direction = s.x;
+      check(direction > 0, "stick moves before button touch");
+      s.down(2, action, 900, 500, 1000);
+      check(s.mask() == 0 && s.x == direction, "tap/flick does not prematurely fire ground pass");
+      s.move(2, 900, 480, 100);
+      check(s.mode(action) == 0, "normal thumb drift does not turn tap into loft");
+      s.up(2, 1150);
+      check(s.mask() == (action == 0 ? 1 : 4) && s.stickActive() && s.x == direction,
+          "tap fires once on lift with independent joystick");
+      check(Math.abs(s.actionCharge - (action == 0 ? .18f : .15f)) < .001f,
+          "useful immediate tap intent, no gauge delay");
+      s.advance(1249);
+      check(s.mask() == 0, "tap never repeats");
+      s.up(2, 1300);
+      check(s.mask() == 0, "duplicate release cannot repeat pass");
+      s.move(1, 100, 140, 100);
+      check(s.y > 0, "joystick remains live after button release");
+    }
+    float previousThrough = -1;
+    for (int hold : new int[] {40, 120, 180, 250, 400, 650, 1200}) {
+      s = new UFGGestureState();
+      s.down(1, UFGGestureState.STICK, 100, 100, 900);
+      s.move(1, 170, 100, 100);
+      s.down(2, UFGGestureState.THROUGH, 900, 500, 1000);
+      check(s.mask() == 0, "held through pass waits for release, not a delayed double action");
+      float gauge = s.power(UFGGestureState.THROUGH, 1000 + hold);
+      s.up(2, 1000 + hold);
+      check(s.mask() == 4 && s.stickActive() && s.x > .99f,
+          "held through is a ground through pass with live joystick");
+      check(Math.abs(gauge - s.actionCharge) < .001f,
+          "visible through gauge exactly matches released intent");
+      check(s.actionCharge >= previousThrough && s.actionCharge >= .15f && s.actionCharge <= 1,
+          "through hold intent is monotonic and bounded");
+      if (hold <= 180)
+        check(s.actionCharge == .15f, "short tap does not accidentally choose distant runner");
+      if (hold >= 650)
+        check(s.actionCharge == 1, "full hold reaches long through intent");
+      previousThrough = s.actionCharge;
+      s.advance(1049 + hold);
+      check(s.mask() == 0, "hold produces one pulse only");
+    }
+    for (int action : new int[] {UFGGestureState.PASS, UFGGestureState.THROUGH})
+      for (int dy : new int[] {-80, 80})
+        for (int ms : new int[] {50, 80, 120}) {
+          s = swipe(action, 0, dy);
+          check(s.mask() == 0, "flick has not already sent a ground pass");
+          float gauge = s.power(action, 1000 + ms);
+          s.up(1, 1000 + ms);
+          int expected = 8 | UFGGestureState.LOFT_FLAG;
+          if (action == UFGGestureState.THROUGH)
+            expected |= UFGGestureState.THROUGH_FLAG;
+          check(s.mask() == expected,
+              "V19 both vertical directions request loft; neither is clearance");
+          check(s.actionCharge == .86f && s.actionCharge == gauge,
+              "50-120ms vertical flick power independent of hold matches visible gauge");
+          s.advance(1000 + ms + 49);
+          check(s.mask() == 0, "gesture and all routing flags expire together");
+        }
+    s = new UFGGestureState();
+    s.down(1, UFGGestureState.CLEAR, 0, 0, 1000);
+    s.up(1, 1300);
+    check(s.mask() == 2056, "only explicit clearance requests clearance");
+    s = new UFGGestureState();
+    s.down(1, UFGGestureState.PASS, 0, 0, 1000);
+    s.up(1, 1750);
+    check(s.mask() == 1 && s.actionCharge == 1,
+        "held pass chooses farther range without becoming a shot or clearance");
+    s = swipe(UFGGestureState.PASS, 80, 0);
+    s.up(1, 1200);
+    check(s.mask() == (8 | UFGGestureState.LOFT_FLAG), "right flick sends loft");
+    s = swipe(UFGGestureState.PASS, -80, 0);
+    s.up(1, 1200);
+    check(s.mask() == 1 && s.actionCharge > .6f, "left flick sends stronger ground pass");
+    s = swipe(UFGGestureState.DASH_PRESS, 80, 0);
+    check(s.mask() == 128, "press side swipe becomes match-up, not blind sprint");
+    s.up(1, 1200);
+    check(s.mask() == 0, "match-up releases");
+    s = swipe(UFGGestureState.SHOT, 0, 0);
+    check(s.mask() == 0, "shot waits for release charge");
+    s.up(1, 1120);
+    check(s.mask() == 2 && Math.abs(s.actionCharge - 120f / UFGGestureState.SHOT_FULL_MS) < .001f, "shot charge sent once");
+    s.advance(1169);
+    check(s.mask() == 0, "shot pulse ends");
+    for (int dx : new int[] {-80, 80}) {
+      s = swipe(UFGGestureState.SHOT, dx, 0);
+      check(s.mode(1) == 3 && s.mask() == 0, "charged shot buffered");
+      // 2027.39: a sideways pull sets the long-shot gauge by distance, not by hold time.
+      float pulled = UFGGestureState.shotDragCharge(dx, 100);
+      check(Math.abs(s.power(1, 1230) - pulled) < .001f && Math.abs(s.power(1, 1790) - pulled) < .001f
+              && s.shotDragging(), "gauge follows the pull, not the hold");
+      float sign = Math.signum(dx);
+      s.move(1, 500 + sign * 220, 500, 100);
+      check(s.power(1, 1300) == 1, "a 2.2-radius pull fills the gauge");
+      s.move(1, 500 + sign * 120, 500, 100);
+      check(Math.abs(s.power(1, 1300) - UFGGestureState.shotDragCharge(120, 100)) < .001f
+              && s.power(1, 1300) < .5f, "pulling back lowers the gauge");
+      s.move(1, 500 + sign * 30, 500, 100);
+      check(s.power(1, 1300) == .08f, "a pull back to the button keeps a minimum placed shot");
+      s.move(1, 500 + sign * 240, 500, 100);
+      s.up(1, 1800);
+      check(s.mask() == 2 && s.actionCharge == 1, "charged shot bounded");
+      s.advance(1849);
+      check(s.mask() == 0, "charged pulse ends");
+    }
+    s = swipe(UFGGestureState.SHOT, 0, -80);
+    s.up(1, 1200);
+    check(s.mask() == 34, "chip shot modifier");
+    s.advance(1249);
+    check(s.mask() == 32, "chip modifier survives release");
+    s.advance(1409);
+    check(s.mask() == 0, "chip expires");
+    s = swipe(UFGGestureState.SHOT, 0, 80);
+    s.up(1, 1250);
+    check(s.mask() == 130, "curl shot modifier");
+    s.advance(1299);
+    check(s.mask() == 128, "curl survives release");
+    s = swipe(UFGGestureState.DASH_PRESS, 0, -80);
+    check(s.mask() == 784, "team pressure gesture");
+    s.up(1, 1300);
+    check(s.mask() == 0, "defensive release clears flags");
+    s = new UFGGestureState();
+    s.down(1, UFGGestureState.STICK, 100, 100);
+    s.move(1, 240, 100, 100);
+    check(Math.abs(s.originX - 130) < .001f && s.x > .99f,
+        "floating base follows beyond 1.10 ring radii");
+    s.move(1, 400, 100, 100);
+    check(Math.abs(s.originX - 290) < .001f && s.x > .99f,
+        "extreme travel follows without losing full input");
+    s.move(1, 400, 200, 100);
+    check(s.originY > 100 && s.y > 0, "extreme diagonal follow");
+    s.down(2, UFGGestureState.SPRINT, 900, 500);
+    s.down(3, UFGGestureState.SHOT, 900, 300, 1000);
+    s.up(3, 1500);
+    check(s.mask() == 18 && s.x > 0, "shot, movement and sprint independent");
+    s.cancelActions();
+    check(s.stickActive() && s.x > 0 && s.mask() == 0, "context preserves joystick");
+    s.up(1, 2000);
+    check(s.x == 0 && s.y == 0, "stick release neutral");
+    s.clear();
+    s.down(1, UFGGestureState.STICK, 100, 100);
+    s.move(1, 101, 101, 100);
+    check(s.x == 0 && s.y == 0, "dead zone blocks jitter");
+    s.move(1, Float.NaN, 100, 100);
+    check(s.x == 0, "invalid input rejected");
+    check(!s.down(2, 99, 0, 0), "unknown action rejected");
+    check(!s.down(3, UFGGestureState.STICK, 0, 0), "second finger cannot steal joystick");
+    s.move(1, 105, 100, 100);
+    check(s.x == 0, "exact five percent dead zone");
+    s.move(1, 106, 100, 100);
+    check(s.x > .05f && s.x < .08f, "no second dead zone");
+    s.move(1, 120, 100, 100);
+    check(s.x > .45f && s.x < .47f, "analog middle travel");
+    s.move(1, 140, 100, 100);
+    check(s.x > .99f, "full intent at40percent ring");
+    s.move(1, 170, 100, 100);
+    check(s.x > .99f, "full intent at comfortable thumb travel");
+    s.down(2, UFGGestureState.SPRINT, 900, 500);
+    s.changeContext(true);
+    check(s.mask() == 528 && s.pressed(UFGGestureState.DASH_PRESS) && s.x > .9f,
+        "turnover preserves movement and pressing");
+    s.changeContext(false);
+    check(s.mask() == 16 && s.pressed(UFGGestureState.SPRINT),
+        "regaining possession preserves sprint");
+    s.up(2, 2000);
+    check(s.mask() == 0, "remapped finger releases");
+    s.clear();
+    for (int i = 0; i < 32; i++)
+      check(s.down(i, UFGGestureState.SPRINT, 0, 0), "bounded pointer slot");
+    check(!s.down(33, UFGGestureState.SHOT, 0, 0), "capacity bounded");
+    s.clear();
+    check(s.mask() == 0, "lifecycle clears state");
+    // Direction changes must appear in the same input event, including a 180 degree turn.
+    for (int angle = 0; angle < 360; angle += 15) {
+      s = new UFGGestureState();
+      s.down(1, UFGGestureState.STICK, 500, 500);
+      double a = Math.toRadians(angle);
+      s.move(1, 500 + (float) Math.cos(a) * 40, 500 + (float) Math.sin(a) * 40, 100);
+      check(Math.abs(s.x - Math.cos(a)) < .002 && Math.abs(s.y - Math.sin(a)) < .002,
+          "direct 360 degree input");
+      s.move(1, 500 - (float) Math.cos(a) * 40, 500 - (float) Math.sin(a) * 40, 100);
+      check(Math.abs(s.x + Math.cos(a)) < .002 && Math.abs(s.y + Math.sin(a)) < .002,
+          "opposite input has no smoothing delay");
+    }
+    UFGControlLayout layout = new UFGControlLayout();
+    layout.size(1280, 576);
+    check(UFGControlLayout.action(1, false, true) == UFGGestureState.SHOT
+            && UFGControlLayout.action(1, false, false) == UFGGestureState.SHOT,
+        "shoot stays available on both halves; pass flick owns clearance/cross");
+    check(layout.hit(layout.x[0] - layout.radius[0] * 1.25f, layout.y[0]) == 0,
+        "forgiving padded pass target");
+    int[] defense = {UFGGestureState.SWITCH, UFGGestureState.SHOT, UFGGestureState.MATCHUP,
+        UFGGestureState.DASH_PRESS};
+    for (int i = 0; i < 4; i++)
+      check(UFGControlLayout.action(i, true) == defense[i], "defense layout");
+    check(layout.y[1] < layout.y[2] && layout.y[2] < layout.y[0]
+            && Math.abs(layout.y[0] - layout.y[3]) < layout.unit * .04f && layout.x[1] > layout.x[2]
+            && layout.x[3] > layout.x[0],
+        "observed mobile diamond: shot upper right, through upper left, pass/dash lower row");
+    System.out.println(
+        "PASS: Classic tap/flick pass and loft, no early/double pass, simultaneous joystick, side-swipe matchup, charged shots, stable base and lifecycle");
+  }
+}

@@ -1,0 +1,39 @@
+# CMU Graphics Lab Motion Capture Database
+
+Клипы из `tools/mocap/cmu_selection.csv` взяты из базы CMU Graphics Lab Motion Capture
+Database (mocap.cs.cmu.edu), в BVH-конвертации Bruce Hahne (cgspeed.com, выпуск 2010). Копия
+лежит на GitHub: `una-dinosauria/cmu-mocap`, коммит `09a07f54f3bbb58797325f009282d0b2048a2871`.
+Скачать заново: `tools/mocap/fetch_cmu.sh`. Файлы проверяются по SHA-256.
+
+## Условия использования (из `READMEFIRST.txt` этой конвертации)
+
+> CMU places no restrictions on the use of the original dataset, and I (Bruce) place no
+> additional restrictions on the use of this particular BVH conversion.
+>
+> Use this data! This data is free for use in research and commercial projects worldwide.
+> If you publish results obtained using this data, we would appreciate it if you would send
+> the citation to your published paper to jkh+mocap@cs.cmu.edu, and also would add this text
+> to your acknowledgments section: "The data used in this project was obtained from
+> mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+
+## Текст для титров и экрана «Об игре»
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+
+## Что в наборе
+
+94 клипа, 521 секунда движения:
+
+| Категория | Клипы | Что там |
+|---|---|---|
+| `run` (37) | 127_03–127_29, 35_17–35_23, 16_xx, 02_03 | бег, переход шага в бег, резкая остановка, бег по дуге, повороты на 90° на бегу, «стоп — бег», рывок в сторону |
+| `kick` (10) | **10_01–10_06, 11_01** — удар по футбольному мячу; 74_03–74_06 — удары ногой из единоборств | замах, удар, проводка |
+| `side_back` (11) | 83_xx, 69_39–41, 76_11, 09_12 | приставные шаги, ходьба спиной, разворот на месте |
+| `jump` (16) | 118_01–05, 91_39–41, 124_05, 124_11, 127_21–28 | прыжки: основа для удара головой и выпрыгивания вратаря |
+| `fall` (6) | 90_16, 90_18, 85_15, 22_12, 23_12, 91_59 | падение лицом, подсечка, спотыкание |
+| `get_up` (12) | 139_16–18, 140_01–04, 140_08–09, 111_06–08 | подъём с газона: с живота, со спины, с боку |
+| `catch` (2) | 33_01, 34_01 | бросок и ловля (мяч для американского футбола): основа для рук вратаря |
+
+Чего в CMU нет: вратарских нырков, ударов головой, финтов, празднований, борьбы плечом.
+Их нужно брать из Mixamo или снимать самим (см. `README.md`).

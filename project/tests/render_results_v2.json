@@ -1,0 +1,46 @@
+[
+  {
+    "pass": true,
+    "name": "GLES 3 validation context"
+  },
+  {
+    "pass": true,
+    "name": "simple.vert compiled: "
+  },
+  {
+    "pass": true,
+    "name": "mobile.frag compiled: "
+  },
+  {
+    "pass": true,
+    "name": "mobile forward shader links: "
+  },
+  {
+    "pass": true,
+    "name": "textures, attributes and depth setup have no GL errors"
+  },
+  {
+    "pass": true,
+    "name": "Browser legacy transpose probe: 0 (native GLES compatibility uses explicit false)"
+  },
+  {
+    "pass": true,
+    "name": "zero transform reproduces invisible 3D geometry while Canvas/HUD stays independent"
+  },
+  {
+    "pass": true,
+    "name": "fixed pipeline draws visible green geometry: 35,161,69,255"
+  },
+  {
+    "pass": true,
+    "name": "fixed matrix and one-pass geometry have no GLES errors"
+  },
+  {
+    "pass": true,
+    "name": "row-major translation is converted to column-major correctly"
+  },
+  {
+    "pass": true,
+    "name": "mobile rendering needs no floating-point framebuffer extension"
+  }
+]

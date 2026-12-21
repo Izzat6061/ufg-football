@@ -1,0 +1,16 @@
+GPU Adreno (TM) 618 / OpenGL ES 3.2 V@0502.0 (GIT@c5f0e23, I9972db7aac, 1619638607) (Date:04/28/21)
+texture 8051 create=0 RGBA_upload=1282 mipmap=0 draw=0 pixel=0,0,0,255
+texture 8c41 create=0 RGBA_upload=1282 mipmap=1282 draw=0 pixel=0,0,0,255
+texture 8058 create=0 RGBA_upload=0 mipmap=0 draw=0 pixel=40,170,70,255
+texture 8c43 create=0 RGBA_upload=0 mipmap=0 draw=0 pixel=6,103,16,255
+FIXED format=8051 upload_error=0 pixel=40,170,70,255
+LEGACY MIPMAP format=8051 error=0
+FIXED format=8c41 upload_error=0 pixel=6,103,16,255
+LEGACY MIPMAP format=8c41 error=1282
+FIXED format=8058 upload_error=0 pixel=40,170,70,255
+LEGACY MIPMAP format=8058 error=0
+FIXED format=8c43 upload_error=0 pixel=6,103,16,255
+LEGACY MIPMAP format=8c43 error=0
+MIPMAP FIX requested=8051 allocated=8058 error=0 pixel=40,170,70,255
+MIPMAP FIX requested=8c41 allocated=8c43 error=0 pixel=6,103,16,255
+unbound inactive shadow draw=0

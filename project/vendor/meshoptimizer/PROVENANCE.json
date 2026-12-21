@@ -1,0 +1,12 @@
+{
+  "project": "https://github.com/zeux/meshoptimizer",
+  "tag": "v0.25",
+  "license": "MIT",
+  "sha256": {
+    "meshoptimizer.h": "c896a6d31dae787202172098e560eeef7780519e5ca085cf1a03e3f07ef0bb8a",
+    "allocator.cpp": "0bff407ee165d338026badacce8bd37320372cc687631a2a8054afa7147f1e26",
+    "vcacheoptimizer.cpp": "618429ef4db8ab9b16fde4e73dcf425d89452acbf103085478bc8b1761fa6689",
+    "simplifier.cpp": "a92aca2fa4a0e8e1aca91dbdd23b1c92a1ec2ff748a0827ce47cc8fb940477e8",
+    "LICENSE.md": "e4a26033e3551fb2722888949fbb41e77aee628e8e8f04dcffeee301aa7e5634"
+  }
+}

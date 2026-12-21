@@ -1,0 +1,8 @@
+{
+  "baseVersion": "2026.20.3 / 26",
+  "baseSourceArchive": "UFG_Fotball_2026_v20_3_Repaired_Source.zip",
+  "baseSourceArchiveSHA256": "df539fc7ee799db6bf2590149948cba72cdd03c38ca1a3d335cb3601eab95225",
+  "baselineSHA256": "ed7c73c51c5bb9a9196b2b1e8580d3c7338c6f36f21bd2283407372191467638",
+  "originalVectorBaselineSHA256": "b5bbd3caf83b0661411899f95b7bcbee6e9b9b00318e0ebbe05eb1b1c4e0d4c2",
+  "note": "Captured before V20.4 edits; all 1474 entries verified against immutable V20.3 source ZIP during packaging."
+}

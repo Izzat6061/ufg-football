@@ -1,0 +1,25 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+const fs=require('fs'),path=require('path'),cp=require('child_process');
+const root=path.resolve(__dirname,'../..'),src=path.join(root,'upstream/League-Soccer-master/src');
+const read=p=>fs.readFileSync(path.join(root,p),'utf8'),check=(ok,why)=>{if(!ok)throw Error(why);};
+const match=read('upstream/League-Soccer-master/src/onthepitch/match.cpp'),ref=read('upstream/League-Soccer-master/src/onthepitch/referee.cpp');
+check(!match.includes('AddFoul('),'Physical trip must not count as a referee foul');
+check((ref.match(/RecordRefereeFoul\(/g)||[]).length===3,'Whistled, played-advantage and pending-caution bookkeeping');
+check(match.includes('goalScoredTimer<800')&&match.includes('ball->Predict(ms)'),'Native post-goal pose capture and actual ball prediction');
+const replay=read('upstream/League-Soccer-master/src/menu/ingame/replaymenu.cpp');
+check(replay.includes('playbackClock.Advance(SDL_GetTicks()')&&replay.includes('if(!autoRun)actualTime_ms +='),'Replay autoplay must not depend on menu cadence');
+check(replay.includes('if(!replayAvailable){SkipBroadcast();return;}')&&replay.includes('if(mobileBroadcast)return;'),'No empty-ring hang or hidden broadcast label upload');
+const ui=read('project/jni/mobile_ui.cpp');check(ui.includes('broadcastGoalStamp!=match->GetGoalReplayTime_ms()'),'The same goal cannot restart its wipe after replay');
+const pacing=read('project/jni/mobile_pacing.cpp');
+check(pacing.includes('ActivitySwapLock lifecycle;')&&read('project/jni/mobile_sdl_lifecycle.c').includes('Android_ActivityMutex_Lock();'),'Swappy must preserve SDL Android surface/lifecycle exclusion');
+check(pacing.includes('SwappyGL_setAutoSwapInterval(false)')&&pacing.includes('SwappyGL_setAutoPipelineMode(false)'),'Respect requested presentation rate; no automatic quality/FPS downgrade');
+check(pacing.indexOf('SDL_GL_SwapWindow(window)')>pacing.indexOf('SwappyGL_swap(')&&pacing.includes('return;'),'Swappy and SDL fallback are mutually exclusive');
+const renderer=read('upstream/League-Soccer-master/src/systems/graphics/rendering/opengl_renderer3d.cpp');
+check(renderer.includes('ufg::PresentMobileFrame(window')&&!renderer.includes('if(flush)flush();')&&!renderer.includes('nextPresentCounter += period;'),'No old flush/sleep double pacing');
+const game=read('upstream/League-Soccer-master/src/gametask.cpp');check(game.includes('UsesMobileGpuSkin()){players.at(i)->UpdateFullbodyModel();continue;}'),'GPU palettes bypass CPU mesh job/upload waves');
+const from=match.indexOf('  ballPos.coords[0]=clamp(ballPos.coords[0],-pitchHalfW,pitchHalfW);'),end=match.indexOf('#endif',from);
+check(from>0&&end>from,'Production camera bounds missing');
+const code='#include <algorithm>\n#include <cassert>\n#include <cstdio>\nstruct V{float coords[3];};\nfloat clamp(float v,float a,float b){return std::clamp(v,a,b);}\nvoid bound(V& ballPos){const float pitchHalfW=52.5f,pitchHalfH=34.f;\n'+match.slice(from,end)+'}\nint main(){for(float x:{-10000.f,-52.5f,0.f,52.5f,10000.f})for(float y:{-10000.f,-34.f,0.f,34.f,10000.f})for(float z:{-100.f,0.f,10.f,1000.f}){V v{{x,y,z}};bound(v);assert(v.coords[0]>=-52.5f&&v.coords[0]<=52.5f&&v.coords[1]>=-34.f&&v.coords[1]<=34.f&&v.coords[2]>=0.f&&v.coords[2]<=.35f);}puts("PASS 100 production camera-bound cases: outliers cannot enter broadcast history");}\n';
+const out=path.join(root,'project/verification/host'),file=path.join(out,'v17_camera_bounds.cpp'),exe=path.join(out,'v17_camera_bounds.exe');
+fs.mkdirSync(out,{recursive:true});fs.writeFileSync(file,code);cp.execFileSync(process.argv[2],['c++','-std=c++17','-O2',file,'-o',exe],{stdio:'inherit'});cp.execFileSync(exe,[],{stdio:'inherit'});
+console.log('PASS V17 native integration: real events, replay clock/camera/window, single goal wipe, exclusive Android pacing, original-resolution GPU palette path');

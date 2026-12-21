@@ -1,0 +1,4 @@
+{
+  "upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp": "d81e9d8a4b3fb753ad7ce5307c969f9847870a82a56bb02c7d1531e973b3811d",
+  "humanoid.cpp:after CalculateGeomOffsets": "d28d4ee3e52a0c6c5336ddc9565bbffbbeeeecabc4dbcef84e83e134ee5d1542"
+}

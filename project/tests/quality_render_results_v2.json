@@ -1,0 +1,210 @@
+[
+  {
+    "pass": true,
+    "text": "WebGL2 / GLES 3 shader validation context"
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F simple.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F simple.frag: "
+  },
+  {
+    "pass": true,
+    "text": "simple link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F ambient.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F ambient.frag: "
+  },
+  {
+    "pass": true,
+    "text": "ambient link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F lighting.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F lighting.frag: "
+  },
+  {
+    "pass": true,
+    "text": "lighting link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F postprocess.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F postprocess.frag: "
+  },
+  {
+    "pass": true,
+    "text": "postprocess link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F overlay.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F overlay.frag: "
+  },
+  {
+    "pass": true,
+    "text": "overlay link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F zphase.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F zphase.frag: "
+  },
+  {
+    "pass": true,
+    "text": "zphase link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 simple.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 simple.frag: "
+  },
+  {
+    "pass": true,
+    "text": "simple link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 ambient.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 ambient.frag: "
+  },
+  {
+    "pass": true,
+    "text": "ambient link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 lighting.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 lighting.frag: "
+  },
+  {
+    "pass": true,
+    "text": "lighting link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 postprocess.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 postprocess.frag: "
+  },
+  {
+    "pass": true,
+    "text": "postprocess link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 overlay.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 overlay.frag: "
+  },
+  {
+    "pass": true,
+    "text": "overlay link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 zphase.vert: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 zphase.frag: "
+  },
+  {
+    "pass": true,
+    "text": "zphase link: "
+  },
+  {
+    "pass": true,
+    "text": "RGBA16F framebuffer and depth complete"
+  },
+  {
+    "pass": true,
+    "text": "No GLES errors allocating and clearing targets"
+  },
+  {
+    "pass": true,
+    "text": "RGBA8 framebuffer and depth complete"
+  },
+  {
+    "pass": true,
+    "text": "No GLES errors allocating and clearing targets"
+  },
+  {
+    "pass": true,
+    "text": "simple quality draw program linked"
+  },
+  {
+    "pass": true,
+    "text": "ambient quality draw program linked"
+  },
+  {
+    "pass": true,
+    "text": "lighting quality draw program linked"
+  },
+  {
+    "pass": true,
+    "text": "postprocess quality draw program linked"
+  },
+  {
+    "pass": true,
+    "text": "quality pass framebuffer complete"
+  },
+  {
+    "pass": true,
+    "text": "quality pass framebuffer complete"
+  },
+  {
+    "pass": true,
+    "text": "full quality geometry writes MRT and depth"
+  },
+  {
+    "pass": true,
+    "text": "production SSAO/ambient pass draws"
+  },
+  {
+    "pass": true,
+    "text": "production lighting blends into HDR target"
+  },
+  {
+    "pass": true,
+    "text": "production postprocess draws without GL errors"
+  },
+  {
+    "pass": true,
+    "text": "full quality pipeline returns visible green geometry: 31,255,109,0"
+  }
+]

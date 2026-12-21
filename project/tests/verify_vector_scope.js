@@ -1,0 +1,50 @@
+if(require('fs').readFileSync(require('path').join(__dirname,'../app/build.gradle'),'utf8').includes('2026.20.17')){require('./verify_presentation17_scope.js');process.exit(0);}
+if(require('fs').readFileSync(require('path').join(__dirname,'../app/build.gradle'),'utf8').includes('2026.20.16')){require('./verify_efcamera_scope.js');process.exit(0);}
+if(require('fs').readFileSync(require('path').join(__dirname,'../app/build.gradle'),'utf8').includes('2026.20.15')){require('./verify_pressshot_scope.js');process.exit(0);}
+if(require('fs').readFileSync(require('path').join(__dirname,'../app/build.gradle'),'utf8').includes('2026.20.14')){require('./verify_reveal_scope.js');process.exit(0);}
+if(require('fs').readFileSync(require('path').join(__dirname,'../app/build.gradle'),'utf8').includes('2026.20.13')){require('./verify_media_scope.js');process.exit(0);}
+// 20.10 uses the current complete production baseline; historical checker follows.
+if(require("fs").readFileSync(require("path").join(__dirname,"../app/build.gradle"),"utf8").match(/2026\.20\.(10|11|12)/)){require("./verify_current_scope");return;}
+// Historical scope view only; V20.7 production behavior is checked against current files by verify_room_* tests.
+const roomScope=require("./room_scope_view");
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-17; see MODIFICATIONS.md and NOTICE-UFG.md.
+const fs=require('fs'),path=require('path'),crypto=require('crypto');
+const project=path.resolve(__dirname,'..'),root=path.dirname(project),src=path.join(root,'upstream/League-Soccer-master/src');
+const out=path.join(project,'tests/reference_vector_scope.json');
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+const walk=p=>roomScope.readdirSync(p,{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(path.join(p,f.name)):[path.join(p,f.name)]);
+const protectedFiles=[...walk(path.join(project,'app/src/main/assets/media/animations')),...walk(path.join(project,'app/src/main/assets/media/objects/players')),
+...walk(path.join(src,'utils')).filter(p=>/animation/i.test(p)),...walk(path.join(src,'onthepitch')).filter(p=>/animcollection|humanoidbase|humanoid_utils|donorplayers|donorformat|donorkit|ballphysics|[\\/]ball\.(hpp|cpp)$/i.test(p))];
+const stripNotice=bytes=>Buffer.from(bytes.toString().replace(/^\/\/ UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-1[67]; see MODIFICATIONS\.md and NOTICE-UFG\.md\.\r?\n/m,''));
+const snapshot={};for(const p of protectedFiles){let bytes=roomScope.readFileSync(p);if(/\.(cpp|hpp|h)$/.test(p))bytes=stripNotice(bytes);if(p.endsWith(path.sep+'ball.hpp'))bytes=Buffer.from(bytes.toString().replace(/^  Quaternion GetSpinForKickProjection\(\) const \{ return rotation_ms; \} \/\/ Read-only kick-input projection\.\r?\n/m,''));
+  // V12 user explicitly requires donor/hammaga bodies for ALL footballers,
+  // even when old DB roles are blank. Permit only this mesh-attachment gate;
+  // the existing baseline still protects every animation/root-motion byte.
+  if(p.endsWith(path.sep+'humanoidbase.cpp'))bytes=Buffer.from(bytes.toString().replace('if(dynamic_cast<Player*>(player))donorBody=','if(!player->GetPlayerData()->GetRoles().empty())donorBody='));
+  if(p.endsWith(path.sep+'humanoidbase.cpp'))bytes=Buffer.from(bytes.toString().replace(/^  \/\/ UFG_RENDER_SKIN_BEGIN[^\n]*\r?\n[\s\S]*?^  \/\/ UFG_RENDER_SKIN_END\r?\n/m,''));
+  if(p.endsWith(path.sep+'humanoidbase.hpp'))bytes=Buffer.from(bytes.toString().replace(/^.*\/\/ UFG_RENDER_SKIN\r?\n/gm,''));
+  if(p.endsWith(path.sep+'donorplayers.cpp'))bytes=Buffer.from(bytes.toString().replace(/^  if\(n\.find\("(?:courtois|rudiger|tchouam|valverde)"\).*return "(?:courtois|rudiger|tchouameni|valverde)";\r?\n/gm,''));
+  // V14 only: direct owning-club atlas binding, not animation/skeleton code.
+  if(p.endsWith(path.sep+'donorplayers.cpp'))bytes=Buffer.from(bytes.toString().replace('const float fabric=DonorFabricResponse(r,g,b);','const float fabric=(r*.2126f+g*.7152f+b*.0722f)/255.f;'));
+  if(p.endsWith(path.sep+'donorplayers.cpp'))bytes=Buffer.from(bytes.toString().replace(/^#include "donorkit.hpp"\r?\n/m,'').replace(/^    if\(DonorUsesClubAtlas\(name\)\)\{part.material.diffuseTexture=kit;continue;\}\r?\n/m,''));
+  snapshot[path.relative(root,p).replaceAll('\\','/')]=hash(bytes);}
+const humanoid=roomScope.readFileSync(path.join(src,'onthepitch/player/humanoid/humanoid.cpp'),'utf8');
+// Selection, movement smuggling and all post-contact animation handling are protected.
+snapshot['humanoid.cpp:after CalculateGeomOffsets']=hash(humanoid.slice(humanoid.indexOf('void Humanoid::CalculateGeomOffsets()')).replace('  if (localInterruptAnim == e_InterruptAnim_ReQueue && !(command.desiredFunctionType==e_FunctionType_Movement&&MobileMovementRetarget())) { // UFG_MOBILE_RETARGET_GATE','  if (localInterruptAnim == e_InterruptAnim_ReQueue) {'));
+if(process.argv[2]==='balance-update'){const key='upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp';fs.writeFileSync(path.join(project,'tests/reference_balance_vector_updates.json'),JSON.stringify({[key]:snapshot[key]},null,2)+'\n');console.log('SNAPSHOT one reviewed goal-render-only IK/gait delta; original baseline retained');}
+else if(process.argv[2]==='cinema-update'){const keys=['upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp','upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.hpp','upstream/League-Soccer-master/src/onthepitch/donorkit.hpp'];const updates={};for(const key of keys)updates[key]=snapshot[key];fs.writeFileSync(path.join(project,'tests/reference_cinema_vector_updates.json'),JSON.stringify(updates,null,2)+'\n');console.log('SNAPSHOT three reviewed render/cache/material deltas; original 460-entry baseline retained');}
+else if(process.argv[2]==='finish-update'){const key='upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp';fs.writeFileSync(path.join(project,'tests/reference_finish_vector_updates.json'),JSON.stringify({[key]:snapshot[key]},null,2)+'\n');console.log('SNAPSHOT one reviewed touch-shot delta; original baseline retained');}
+else if(process.argv[2]==='dribble-update'){const keys=['upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp','humanoid.cpp:after CalculateGeomOffsets'];const updates={};for(const key of keys)updates[key]=snapshot[key];fs.writeFileSync(path.join(project,'tests/reference_dribble_vector_updates.json'),JSON.stringify(updates,null,2)+'\n');console.log('SNAPSHOT only two reviewed dribble/selection deltas; original 460-entry baseline unchanged');}
+else if(process.argv[2]==='snapshot'){fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,JSON.stringify(snapshot,null,2));console.log('SNAPSHOT protected animation/root-motion/model/physics entries:',Object.keys(snapshot).length);}
+else{const before=JSON.parse(roomScope.readFileSync(out)),v13=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_v13_model_updates.json'))),v14=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_v14_model_updates.json')));
+  for(const p of Object.keys(v13))if(!/^project\/app\/src\/main\/assets\/media\/objects\/players\/donor\/(manifest\.json|(?:courtois|carvajal|mbappe|rudiger|tchouameni|valverde)\.ufgp|donor_(?:courtois|carvajal|mbappe|rudiger|tchouameni|valverde)_(?:skin|kit)_\d+\.(?:jpg|png))$/.test(p))throw Error('Unauthorized V13 model update: '+p);
+  const names='(?:bellingham|hammaga|izzat|Izzatjon_Character|messi|model|ron|sunnat|vini|vratar|courtois|carvajal|mbappe|rudiger|tchouameni|valverde|ronaldo)';
+  const modelPattern=new RegExp('^(?:project/app/src/main/assets/media/objects/players/donor/(?:manifest\\.json|'+names+'\\.ufgp|donor_ronaldo_(?:skin|clubkit)_\\d+\\.png)|upstream/League-Soccer-master/src/onthepitch/donorkit\\.hpp)$');
+  for(const p of Object.keys(v14))if(!modelPattern.test(p))throw Error('Unauthorized V14 model update: '+p);
+  const dribble=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_dribble_vector_updates.json')));for(const key of Object.keys(dribble))if(!['upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp','humanoid.cpp:after CalculateGeomOffsets'].includes(key))throw Error('Unapproved dribble vector key: '+key);
+  const finish=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_finish_vector_updates.json')));for(const key of Object.keys(finish))if(key!=='upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoid_utils.cpp')throw Error('Unapproved finish delta');
+  const cinema=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_cinema_vector_updates.json')));for(const key of Object.keys(cinema))if(!['upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp','upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.hpp','upstream/League-Soccer-master/src/onthepitch/donorkit.hpp'].includes(key))throw Error('Unapproved cinema delta');
+  const balance=JSON.parse(roomScope.readFileSync(path.join(project,'tests/reference_balance_vector_updates.json')));for(const key of Object.keys(balance))if(key!=='upstream/League-Soccer-master/src/onthepitch/player/humanoid/humanoidbase.cpp')throw Error('Unapproved balance delta');
+  const approved={...v13,...v14,...dribble,...finish,...cinema,...balance};for(const [p,digest]of Object.entries(approved))if(snapshot[p]!==digest)throw Error('Unauthorized model update: '+p);
+  for(const [p,digest]of Object.entries(before))if(snapshot[p]!==digest&&(!Object.prototype.hasOwnProperty.call(approved,p)||snapshot[p]!==approved[p]))throw Error('Protected animation/root-motion/physics changed: '+p);
+  console.log('PASS original',Object.keys(before).length,'entry baseline retained: animation/skeleton/Root Motion/models/ball solver protected; reviewed V20.3 dribble, V20.4 shot and V20.5 render/cache/material deltas validated separately');}

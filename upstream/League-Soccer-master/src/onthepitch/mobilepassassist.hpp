@@ -1,0 +1,64 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+#pragma once
+#include "mobilecontrol.hpp"
+#include "mobilethroughpass.hpp"
+#include "player/player.hpp"
+#include "team.hpp"
+
+namespace ufg {
+// Intent assistance only. Ball speed, interceptions and player attributes are
+// still resolved by the original simulation; a blocked pass is not guaranteed.
+inline float MobileLaneRisk(const Vector3& origin, const Vector3& target,
+                            const std::vector<Player*>& opponents) {
+  const Vector3 lane = (target - origin).Get2D();
+  const float distance = lane.GetLength();
+  if (distance < 1.0f)
+    return 0.0f;
+  const Vector3 direction = lane / distance;
+  float risk = 0;
+  for (Player* opponent : opponents) {
+    const Vector3 relative = (opponent->GetPosition() - origin).Get2D();
+    const float t = relative.GetDotProduct(direction) / distance;
+    const Vector3 future =
+        relative + opponent->GetMovement().Get2D() * std::clamp(t * distance / 18.0f, 0.0f, 0.65f);
+    const float along = future.GetDotProduct(direction) / distance;
+    const float lateral = (future - direction * (along * distance)).GetLength();
+    risk += MobileLaneThreat(along, lateral, distance);
+  }
+  return std::min(risk, 3.0f);
+}
+
+// 2027.31: time-based interception risk of a ground pass (see MobileInterceptThreat), summed
+// over the opponents, at most 3.
+inline float MobileInterceptRisk(const Vector3& origin, const Vector3& target,
+                                 const std::vector<Player*>& opponents) {
+  const Vector3 lane = (target - origin).Get2D();
+  const float speed = MobileGroundPassSpeed(lane.GetLength());
+  float risk = 0;
+  for (Player* opponent : opponents) {
+    const Vector3 rel = (opponent->GetPosition() - origin).Get2D();
+    const Vector3 vel = opponent->GetMovement().Get2D();
+    risk += MobileInterceptThreat(lane.coords[0], lane.coords[1], rel.coords[0], rel.coords[1],
+                                  vel.coords[0], vel.coords[1], speed);
+  }
+  return std::min(risk, 3.0f);
+}
+
+inline MobilePassRunner MobileRunner(Player* player) {
+  return {player->GetPosition().Get2D(), player->GetMovement().Get2D(), player->GetID(),
+          player->GetFormationEntry().role == e_PlayerRole_GK};
+}
+inline std::vector<MobilePassRunner> MobileRunners(const std::vector<Player*>& players) {
+  std::vector<MobilePassRunner> result;
+  result.reserve(players.size());
+  for (Player* player : players)
+    result.push_back(MobileRunner(player));
+  return result;
+}
+inline Vector3 MobileThroughTarget(const Vector3& origin, Player* receiver, int side,
+                                   const std::vector<Player*>& opponents, float charge = .15f) {
+  return PlanMobileThroughPass(origin, MobileRunner(receiver), side, charge,
+                               MobileRunners(opponents))
+      .target;
+}
+}

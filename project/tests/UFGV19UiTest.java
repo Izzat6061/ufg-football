@@ -1,0 +1,70 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+package org.libsdl.app;
+import java.io.File;
+import java.awt.image.BufferedImage;
+import java.awt.Graphics2D;
+public final class UFGV19UiTest {
+  public static void main(String[] args) throws Exception {
+    File assets = new File(args[0]), out = new File(args[1]);
+    out.mkdirs();
+    UFGMobileModel m = UFGMobilePreview.model();
+    m.kind = "playing";
+    for (int time : new int[] {2000, 6000, 12000, 18000}) {
+      m.actualMs = time;
+      UFGMobileScene scene = new UFGMobileScene();
+      StringBuilder text = new StringBuilder();
+      BufferedImage b = new BufferedImage(1600, 900, BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g = b.createGraphics();
+      UFGMobilePreview.Surface s = new UFGMobilePreview.Surface(g, assets) {
+        @Override
+        public void text(String value, float x, float y, float size, int color, boolean bold) {
+          text.append(value).append('\n');
+          super.text(value, x, y, size, color, bold);
+        }
+      };
+      scene.render(s, m, 1600, 900);
+      g.dispose();
+      javax.imageio.ImageIO.write(b, "png", new File(out, "intro_" + time + ".png"));
+      UFGMobilePreview.check(text.toString().contains("ПРОПУСТИТЬ"), "Russian skip visible");
+      if (time == 6000)
+        UFGMobilePreview.check(
+            text.toString().contains("VS") && !text.toString().contains("БОЛЕЛЬЩИКИ"),
+            "team banner replaces fan sector shots");
+      if (time == 12000)
+        UFGMobilePreview.check(
+            text.toString().contains("СТАРТОВЫЙ СОСТАВ"), "starting XI slate over corner camera");
+      UFGMobilePreview.check(
+          !text.toString().contains("O'TKAZISH") && !text.toString().contains("UCHRASHUV"),
+          "no Uzbek presentation labels");
+      UFGMobilePreview.check(scene.hits.stream().anyMatch(h -> h.id.equals("presentation_skip")),
+          "skip remains actionable");
+    }
+    for (int hold : new int[] {50, 100, 120, 400, 1000})
+      for (int action : new int[] {UFGGestureState.PASS, UFGGestureState.THROUGH})
+        for (int dy : new int[] {-80, 80}) {
+          UFGGestureState state = new UFGGestureState();
+          state.down(1, UFGGestureState.STICK, 100, 100, 900);
+          state.move(1, 170, 100, 100);
+          state.down(2, action, 900, 500, 1000);
+          state.move(2, 900, 500 + dy, 100);
+          state.up(2, 1000 + hold);
+          UFGMobilePreview.check(
+              (state.mask() & (8 | UFGGestureState.LOFT_FLAG)) == (8 | UFGGestureState.LOFT_FLAG)
+                  && state.actionCharge == .86f,
+              "up/down fixed loft intent independent of hold duration");
+          UFGMobilePreview.check(
+              state.stickActive() && state.x > .99f, "swiping never steals joystick");
+        }
+    for (int angle = 0; angle < 360; angle += 30) {
+      UFGGestureState state = new UFGGestureState();
+      state.down(1, UFGGestureState.STICK, 100, 100, 0);
+      double a = Math.toRadians(angle);
+      state.move(1, 100 + (float) Math.cos(a) * 40, 100 + (float) Math.sin(a) * 40, 100);
+      UFGMobilePreview.check(
+          Math.abs(state.x - Math.cos(a)) < .002 && Math.abs(state.y - Math.sin(a)) < .002,
+          "unfiltered direction in the current event");
+    }
+    System.out.println(
+        "PASS V19 Canvas intro/skip, vertical loft with simultaneous joystick, immediate 360 degree input");
+  }
+}

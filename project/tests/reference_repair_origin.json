@@ -1,0 +1,10 @@
+{
+  "archive": "UFG_Fotball_2026_v20_Source_Compact.zip",
+  "sha256": "c160c6b44346927511edb841e1a8c3fcb2cdd616e5b52d1c95a29f59334775a2",
+  "archiveRoot": "UFG_Fotball_2026_v20_Menu_Match/",
+  "baseline": "reference_repair_baseline.json",
+  "baselineCapturedBeforeGameplayEdits": true,
+  "protectedOriginalFiles": 1469,
+  "allowedChangedFiles": 11,
+  "newFilesAreNotHistoricalReferences": true
+}

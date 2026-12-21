@@ -1,0 +1,71 @@
+// UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+#ifndef _HPP_TEAMDATA
+#define _HPP_TEAMDATA
+
+#include <memory>
+
+#include "../gamedefines.hpp"
+#include "base/properties.hpp"
+#include "defines.hpp"
+#include "playerdata.hpp"
+
+struct TeamTactics {
+  TeamTactics() {}
+
+  Properties factoryProperties;
+  Properties userProperties;
+
+  Properties humanReadableNames;
+  Properties descriptions;
+};
+
+class TeamData {
+public:
+  TeamData(int teamDatabaseID);
+  virtual ~TeamData();
+
+  std::string GetName() const { return name; }
+  std::string GetShortName() const { return shortName; }
+  std::string GetLogoUrl() const { return logo_url; }
+  std::string GetKitUrl() const { return kit_url; }
+  Vector3 GetColor1() const { return color1; }
+  Vector3 GetColor2() const { return color2; }
+
+  int GetDatabaseID() const { return databaseID; }
+
+  const TeamTactics& GetTactics() const { return tactics; }
+  TeamTactics& GetTacticsWritable() { return tactics; }
+
+  FormationEntry GetFormationEntry(int num);
+  void SetFormationEntry(int num, FormationEntry entry);
+
+  void SwitchPlayers(int databaseID1, int databaseID2);
+  bool ReplaceCareerRoster(const std::vector<int>& databaseIDs);
+
+  // vector index# is entry in formation[index#]
+  const std::vector<std::unique_ptr<PlayerData>>& GetPlayerData() { return playerData; }
+  int GetPlayerNum() { return static_cast<int>(playerData.size()); }
+  PlayerData* GetPlayerData(int num) { return playerData.at(num).get(); }
+  PlayerData* GetPlayerDataByDatabaseID(int id);
+
+  void SaveLineup();
+  void SaveTactics();
+  void Save();
+
+protected:
+  int databaseID;
+
+  std::string name;
+  std::string shortName;
+  std::string logo_url;
+  std::string kit_url;
+  Vector3 color1, color2;
+
+  TeamTactics tactics;
+
+  FormationEntry formation[playerNum];
+
+  std::vector<std::unique_ptr<PlayerData>> playerData;
+};
+
+#endif
