@@ -634,6 +634,15 @@ void Ball::Put() {
   ball->SetRotation(fetchedbuf_orientationBuffer, false);
 }
 
+void Ball::PutAt(const Vector3& place) {
+  ball->SetPosition(place - Vector3(0, 0, .11f * (1.f - kBallVisualScale)), false);
+#ifdef __ANDROID__
+  ufg::ballShownX.store(place.coords[0]);
+  ufg::ballShownY.store(place.coords[1]);
+  ufg::ballShownZ.store(std::max(-1.f, place.coords[2]));
+#endif
+}
+
 void Ball::ResetSituation(const Vector3& focusPos) {
   momentum = Vector3(0);
   rotation_ms = QUATERNION_IDENTITY;

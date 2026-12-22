@@ -61,6 +61,8 @@ final class UFGMobileModel {
   int broadcastPhase, broadcastElapsed, celebrationWipeStart = 11017;
   /** 2027.52 offside replay: 1 slow-motion run, 2 freeze frame; who, by how much. */
   int offsideReplay;
+  int sentOffMs = -1;  // 2027.57 a sent-off player walks off: ms of the scene, -1 when there is none
+  String sentOffName = "";
   String offsideName = "";
   float offsideDist, offsideReveal;
   String scorerName = "", scorerClub = "";
@@ -94,12 +96,12 @@ final class UFGMobileModel {
   /** 2027 career (footballer / coach); careerLive = mode of the running career match. */
   final Career career = new Career();
   int careerLive;
-  // 2027.7 trailer: black overlay (1 = black), title card (1 opening, 2 ending) and its alpha.
-  // 2027.56: 3 the match, 4 a line on black, 10.. a star (trailerName); the music cue and its age.
-  float trailerBlack = 1, trailerCardAlpha, trailerBlackRate, trailerCardRate;  // rates per ms
-  int trailerCard, trailerMusic;
-  long trailerMusicMs;
-  String trailerName = "";
+  // 2027.57 the trailer: ms of the film, whether it moves, whether it is being recorded, its cuts
+  // (UFGTrailerFilm.TITLE ..) and the surnames of the five players.
+  int trailerMs;
+  boolean trailerRuns, trailerRecording;
+  int[] trailerPlan;
+  String[] trailerNames;
   static final class Career {
     int mode, club, season = 1, day = 1, daysToMatch, energy, morale, trust, sessions, maxSessions = 2;
     String clubName = "", league = "", name = "", role = "CF", avg = "—";

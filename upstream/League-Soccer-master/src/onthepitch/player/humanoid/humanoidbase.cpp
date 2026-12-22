@@ -1010,7 +1010,6 @@ void HumanoidBase::Put() {
   ApplyHeadLook();
   ApplyFootIK();
   ApplyStrikeIK();
-  ApplyTrailerDive();
   ApplyKeeperHandIK();
 
   UpdateFullbodyNodes();
@@ -1435,10 +1434,7 @@ void HumanoidBase::ApplyBodyLife() {
 void HumanoidBase::ApplyHeadLook() {
   // 2026.21.5: off by default - with the ball at the feet the neck pitched fully down.
   static const bool enabled = GetConfiguration()->GetBool("look_at_ball", false);
-  // The trailer: the stars look at the man they are about to find.
-  Vector3 trailerTarget;
-  const bool directed = match->IsTrailer() && match->TrailerEyes(player, trailerTarget);
-  if (!enabled && !match->IsTrailer())
+  if (!enabled)
     return;
   if (!lookNeck) {
     auto found = nodeMap.find("neck");
@@ -1459,9 +1455,9 @@ void HumanoidBase::ApplyHeadLook() {
 
   const Quaternion neckWorld = lookNeck->GetDerivedRotation();
   const Vector3 head = lookNeck->GetDerivedPosition() + Vector3(0, 0, 0.12f);
-  Vector3 toBall = (directed ? trailerTarget : match->GetBall()->Predict(0)) - head;
+  Vector3 toBall = match->GetBall()->Predict(0) - head;
   Quaternion target(QUATERNION_IDENTITY);
-  if (allowed && (enabled || directed) && toBall.GetLength() > 0.5f) {
+  if (allowed && toBall.GetLength() > 0.5f) {
     // Models face -y in local space.
     const Vector3 forward = neckWorld * Vector3(0, -1, 0);
     Quaternion swing = ufg::footik::RotationBetween(forward, toBall.GetNormalized());
@@ -1822,21 +1818,6 @@ HandReachReport handReachReport;
 // ~25 cm), so the ball turned back before reaching the glove or hit the keeper's belly. Around
 // the touch, the arm(s) the clip saves with are bent (two-bone IK, shoulder and elbow) by the
 // remaining offset between the real ball and the clip's ball. Render-only, like ApplyStrikeIK.
-// 2027.56 the film: the authored dive is carried further - the body turns flatter in the air, higher
-// and nearer to the corner. Drawing only; the ball and the save logic know nothing of it.
-void HumanoidBase::ApplyTrailerDive() {
-  float side = 0;
-  const float k = match->IsTrailer() ? match->TrailerDive(player, side) : 0.f;
-  if (k <= .001f)
-    return;
-  const Vector3 root = humanoidNode->GetDerivedPosition();
-  Quaternion lean;
-  lean.SetAngleAxis(-side * ufg::trailer::DiveLean * k, Vector3(1, 0, 0));
-  humanoidNode->SetRotation((lean * humanoidNode->GetDerivedRotation()).GetNormalized(), false);
-  humanoidNode->SetPosition(root + Vector3(0, side * ufg::trailer::DiveAcross, ufg::trailer::DiveLift) * k, false);
-  humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
-}
-
 void HumanoidBase::ApplyKeeperHandIK() {
   static const bool enabled = GetConfiguration()->GetBool("keeper_hand_ik", true);
   Animation* anim = fetchedbuf_animApplyBuffer.anim;
@@ -1970,12 +1951,10 @@ void HumanoidBase::ApplyKeeperHandIK() {
 }
 
 // UFG_BREAK_RENDER_METHOD_BEGIN
-void HumanoidBase::PutMobileBreakPresentation(int mode,unsigned long wallTime_ms,int slot){
+void HumanoidBase::PutMobileBreakPresentation(int mode,unsigned long wallTime_ms){
 #ifdef __ANDROID__
   if(mode!=breakRenderMode){
-    // The trailer walk-out is drawn after the live Put: the next Put restores the pose itself.
-    if(breakRenderMode==3)breakRenderSaved.clear();
-    else if(breakRenderMode){
+    if(breakRenderMode){
       for(const auto& saved:breakRenderSaved){saved.node->SetPosition(saved.position,false);saved.node->SetRotation(saved.rotation,false);}
       breakRenderSaved.clear();humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);UpdateFullbodyNodes();
     }
@@ -1994,98 +1973,15 @@ void HumanoidBase::PutMobileBreakPresentation(int mode,unsigned long wallTime_ms
     }
   }
   if(!mode||!breakIdle||!breakWalk)return;
-  if(mode==3){
-    // 2027.27: the walk-out plays a real motion-captured walk (CMU 09_12, one gait cycle cut by
-    // tools/mocap/cmu_walkout.py, in place, at its own cadence; the trailer moves the columns at
-    // the clip's own 1.0 m/s, so the boots do not slide). The 2027.8 code-made gait below - a jog
-    // blended half-way to the standing pose - stays only as a fallback without the asset.
-    static Animation* walkCycle=nullptr;static bool walkTried=false;
-    if(!walkTried){
-      walkTried=true;
-      const char* path="media/trailer/ufg_cmu_walk_cycle.anim";
-      if(ufg::AssetExists(path)){walkCycle=new Animation();walkCycle->Load(path);}
-    }
-    if(!trailerStand){
-      for(auto* a:anims->GetAnimations())
-        if(a->GetName().find("idlelevel1")!=std::string::npos){trailerStand=a;break;}
-      if(!trailerStand)trailerStand=breakIdle;
-    }
-    if(walkCycle&&walkCycle->GetFrameCount()>8){
-      const float seconds=(float(wallTime_ms)-float(ufg::trailer::WalkStart))*.001f;
-      const auto w=ufg::trailer::WalkoutPose(slot/16,slot%16,seconds,unsigned(player->GetID())*2654435761u);
-      if(seconds<0.f){
-        // Before the walk (stadium shot) they wait in their columns, standing.
-        trailerStand->Apply(nodeMap,0,0,false,1.f,w.position,w.angle,emptyOffsets,nullptr,10,true,false);
-        humanoidNode->SetPosition(w.position,false);
-      }else{
-        // Everyone in step would look drilled: each player starts at his own phase.
-        const unsigned cycle=unsigned(walkCycle->GetFrameCount()-1)*10;
-        const unsigned t=unsigned(seconds*1000.f)+unsigned(player->GetID()%9)*97u;
-        const unsigned phase=t%cycle;
-        walkCycle->Apply(nodeMap,int(phase/10),int(phase%10),false,1.f,w.position,w.angle,emptyOffsets,nullptr,10,true,false);
-      }
-      humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);UpdateFullbodyNodes();
-      return;
-    }
-    // 2027.8 walk-out gait. The animation set has no real walk (velocities are quantised to
-    // 0 / 3.5 / 5 / 8 m/s; the nearest clip to 1.45 m/s is a crouched deceleration). A straight
-    // jog cycle is blended half-way towards the upright idle pose: half the leg and arm swing,
-    // an upright back, and a cadence that matches the 1.40 m/s walk.
-    if(!trailerJog){
-      float best=1e9f;
-      for(auto* a:anims->GetAnimations()){
-        if(a->GetAnimType()!="movement"||!a->GetVariable("incoming_special_state").empty()||!a->GetVariable("outgoing_special_state").empty()||a->GetEffectiveFrameCount()<8)continue;
-        const float turn=std::fabs(a->GetOutgoingAngle())*8.f+std::fabs(a->GetIncomingBodyAngle())*2.f+std::fabs(a->GetOutgoingBodyAngle())*2.f;
-        const float score=std::fabs(a->GetIncomingVelocity()-3.5f)+std::fabs(a->GetOutgoingVelocity()-3.5f)+turn;
-        if(score<best){best=score;trailerJog=a;}
-      }
-    }
-    if(!trailerStand){
-      // The relaxed standing pose ("idlelevel1"), not the crouched ready stance.
-      for(auto* a:anims->GetAnimations())
-        if(a->GetName().find("idlelevel1")!=std::string::npos){trailerStand=a;break;}
-      if(!trailerStand)trailerStand=breakIdle;
-    }
-    const float seconds3=(float(wallTime_ms)-float(ufg::trailer::WalkStart))*.001f;
-    const auto w=ufg::trailer::WalkoutPose(slot/16,slot%16,seconds3,unsigned(player->GetID())*2654435761u);
-    Animation* jog=trailerJog?trailerJog:breakWalk;
-    // Before the walk starts (stadium shot) they wait in their columns: idle only.
-    const float blend3=seconds3<0.f?0.f:.40f;
-    trailerStand->Apply(nodeMap,0,0,false,1.f,w.position,w.angle,emptyOffsets,nullptr,10,true,false);
-    struct Held{Node* node;Quaternion rotation;Vector3 position;};
-    std::vector<Held> idlePose;idlePose.reserve(nodeMap.size());
-    for(const auto& entry:nodeMap)idlePose.push_back({entry.second.get(),entry.second->GetRotation(),entry.second->GetPosition()});
-    const unsigned cycle=unsigned(jog->GetEffectiveFrameCount())*10;
-    // The jog covers its own stride per cycle; at half amplitude the stride halves, so the
-    // cycle runs at walk speed / (half the jog stride) - about a real walking cadence.
-    const float jogSpeed=std::max(.5f,(jog->GetIncomingVelocity()+jog->GetOutgoingVelocity())*.5f);
-    const float cycleSeconds=cycle*.001f*jogSpeed*std::max(blend3,.40f)/ufg::trailer::WalkSpeed;
-    const float t3=std::fmod(std::max(0.f,seconds3)+float(player->GetID()%7)*.11f,cycleSeconds);
-    const unsigned phase=std::min(cycle-1,unsigned(t3/cycleSeconds*float(cycle)));
-    jog->Apply(nodeMap,int(phase/10),int(phase%10),false,1.f,w.position,w.angle,emptyOffsets,nullptr,10,true,false);
-    for(const auto& held:idlePose){
-      if(held.node==humanoidNode.get())continue;
-      auto target=held.node->GetRotation();auto from=held.rotation;from.MakeSameNeighborhood(target);
-      held.node->SetRotation(from.GetSlerped(blend3,target).GetNormalized(),false);
-      held.node->SetPosition(held.position*(1-blend3)+held.node->GetPosition()*blend3,false);
-    }
-    humanoidNode->SetPosition(w.position,false);
-    humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);UpdateFullbodyNodes();
-    return;
-  }
-  const float seconds=mode==3?(float(wallTime_ms)-float(ufg::trailer::WalkStart))*.001f:float(wallTime_ms-breakRenderStarted_ms)*.001f;
-  ufg::BreakPose pose;
-  if(mode==3){
-    const auto w=ufg::trailer::WalkoutPose(slot/16,slot%16,seconds,unsigned(player->GetID())*2654435761u);
-    pose.position=w.position;pose.angle=w.angle;pose.walk=w.walk;
-  }else pose=ufg::BreakPresentationPose(mode,player->GetID(),breakRenderOrigin,seconds);
+  const float seconds=float(wallTime_ms-breakRenderStarted_ms)*.001f;
+  const ufg::BreakPose pose=ufg::BreakPresentationPose(mode,player->GetID(),breakRenderOrigin,seconds);
   Animation* clip=pose.walk?breakWalk:breakIdle;
   const unsigned long cycle=unsigned(clip->GetEffectiveFrameCount())*10;
   const unsigned long phase=(wallTime_ms-breakRenderStarted_ms+unsigned(player->GetID())*137u)%cycle;
   // Render sampling only. Never replace currentAnim, its frame or root motion,
   // and never call player Process/ResetPosition/contacts during a break.
   clip->Apply(nodeMap,int(phase/10),int(phase%10),false,1.f,pose.position,pose.angle,emptyOffsets,nullptr,10,true,false);
-  const float blend=mode==3?1.f:std::min(1.f,seconds/.35f);
+  const float blend=std::min(1.f,seconds/.35f);
   if(blend<1)for(const auto& saved:breakRenderSaved){
     auto rotation=saved.rotation;auto target=saved.node->GetRotation();rotation.MakeSameNeighborhood(target);
     saved.node->SetRotation(rotation.GetSlerped(blend,target),false);
@@ -2095,29 +1991,30 @@ void HumanoidBase::PutMobileBreakPresentation(int mode,unsigned long wallTime_ms
 #endif
 }
 // UFG_BREAK_RENDER_METHOD_END
-// UFG_GOAL_RENDER_BEGIN: sampled after native replay capture, never currentAnim.
-void HumanoidBase::PutMobileGoalPresentation(const ufg::GoalScene& scene,int actor,unsigned long time_ms){
+void HumanoidBase::PutFilmPose(const ufg::film::Pose& pose, const Vector3& origin, float yaw) {
 #ifdef __ANDROID__
-  if(actor<0){Hide();return;}
-  const auto pose=ufg::SampleGoalPose(scene,actor,time_ms);if(!pose.active)return;
-  humanoidNode->SetPosition(pose.position,false);humanoidNode->SetRotation(Quaternion(),false);
-  Quaternion heading;heading.SetAngleAxis(pose.angle,Vector3(0,0,1));
-  for(int i=0;i<ufg::GoalBoneCount;i++){
-    auto n=nodeMap.find(ufg::GoalBoneName(i));if(n==nodeMap.end())continue;
-    auto target=pose.orientations[i];if(i==ufg::GoalBody)target=heading*target;
-    auto from=n->second->GetRotation();from.MakeSameNeighborhood(target);
-    n->second->SetRotation(from.GetSlerped(pose.blend,target).GetNormalized(),false);
-    Vector3 position=pose.jointOffsets[i];
-    if(i==ufg::GoalBody)position=Vector3(0,0,pose.pelvis);
-    const auto original=n->second->GetPosition();
-    n->second->SetPosition(original*(1-pose.blend)+position*pose.blend,false);
+  Quaternion turn;
+  turn.SetAngleAxis(yaw, Vector3(0, 0, 1));
+  const Vector3 root = turn * pose.root;
+  humanoidNode->SetPosition(Vector3(origin.coords[0] + root.coords[0], origin.coords[1] + root.coords[1], 0.f), false);
+  humanoidNode->SetRotation(Quaternion(), false);
+  for (int i = 0; i < ufg::film::BoneCount; i++) {
+    auto node = nodeMap.find(ufg::film::BoneName(i));
+    if (node == nodeMap.end())
+      continue;
+    const bool body = i == 0;
+    node->second->SetRotation((body ? turn * pose.q[i] : pose.q[i]).GetNormalized(), false);
+    node->second->SetPosition(body ? Vector3(0, 0, ufg::film::PelvisHeight + origin.coords[2] + pose.root.coords[2])
+                                   : ufg::film::JointOffset(i), false);
   }
-  // Visual pose only: native currentAnim, contacts, player/ball positions,
-  // scoring and replay recording remain owned by the original simulation.
-  humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);UpdateFullbodyNodes();
+  humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+  UpdateFullbodyNodes();
+#else
+  (void)pose;
+  (void)origin;
+  (void)yaw;
 #endif
 }
-// UFG_GOAL_RENDER_END
 void HumanoidBase::CalculateGeomOffsets() {
   /* todo
   SetOffset("middle", 0.0, QUATERNION_IDENTITY);

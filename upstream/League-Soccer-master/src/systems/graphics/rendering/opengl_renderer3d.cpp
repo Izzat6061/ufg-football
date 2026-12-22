@@ -4,12 +4,15 @@
 #include "mobile_mesh_lod.hpp"
 #include <tuple>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "../../../../../../project/vendor/meshoptimizer/allocator.cpp"
 #include "../../../../../../project/vendor/meshoptimizer/vcacheoptimizer.cpp"
 #include "../../../../../../project/vendor/meshoptimizer/simplifier.cpp"
 #ifdef __ANDROID__
 #include "mobile_pacing.hpp"
+#include "mobile_film.hpp"
 #endif
 #include "systems/graphics/mobile_render_policy.hpp"
 // Copyright 2019 Google LLC & Bastiaan Konings
@@ -196,11 +199,49 @@ OpenGLRenderer3D::~OpenGLRenderer3D(){
 #endif
 };
 
+#if defined(__ANDROID__) && !defined(__aarch64__) && !defined(__arm__)
+// PC preview only: the film of the trailer, every frame of it, into a program (UFG_FILM_PIPE, for
+// instance ffmpeg reading raw rgb24); UFG_FILM_FRAMES=<first>:<last>:<step>. What the recorder of
+// the phone does with a MediaCodec.
+static void DumpFilm(SDL_Window* window) {
+  static const char* const command = std::getenv("UFG_FILM_PIPE");
+  if (!command || !ufg::filmRecording.load())
+    return;
+  static int first = 0, last = 1 << 30, step = 1;
+  static FILE* const pipe = [&] {
+    if (const char* frames = std::getenv("UFG_FILM_FRAMES"))
+      std::sscanf(frames, "%d:%d:%d", &first, &last, &step);
+    ufg::filmWritten.store(first);
+    return popen(command, "w");
+  }();
+  if (!pipe || ufg::filmFrame.load() != ufg::filmWritten.load())
+    return;
+  int w = 0, h = 0;
+  SDL_GL_GetDrawableSize(window, &w, &h);
+  static std::vector<unsigned char> pixels;
+  pixels.resize(size_t(w) * h * 4);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+  for (int y = h - 1; y >= 0; y--)
+    std::fwrite(pixels.data() + size_t(y) * w * 4, 4, size_t(w), pipe);
+  ufg::filmWritten.fetch_add(step);
+  if (ufg::filmWritten.load() > last) {
+    pclose(pipe);
+    std::_Exit(0);
+  }
+}
+#endif
+
 void OpenGLRenderer3D::SwapBuffers() {
   ufg::metrics::Scope metric(ufg::metrics::Swap);
 #ifdef __ANDROID__
   ufg::DrawControlCanvas(context_width,context_height);
   _cache_activeTextureUnit=-1; // Direct GLES overlay ends on texture unit zero.
+#if defined(__aarch64__) || defined(__arm__)
+  ufg::RecordFilmFrame(window);  // the trailer goes into a video
+#else
+  DumpFilm(window);
+#endif
 #endif
   CaptureFrame();
 #ifdef __ANDROID__
@@ -223,7 +264,7 @@ void OpenGLRenderer3D::SwapBuffers() {
     if(ufg::mobileFrozenFrames.load()>=3){SDL_Delay(33);return;}
     ufg::mobileFrozenFrames.fetch_add(1);
   }else ufg::mobileFrozenFrames.store(0);
-  ufg::PresentMobileFrame(window,ufg::mobilePlaying.load()?ufg::targetFps.load():30);
+  ufg::PresentMobileFrame(window,ufg::mobilePlaying.load()||ufg::mobileLiveScene.load()?ufg::targetFps.load():30);
 #else
   SDL_GL_SwapWindow(window);
 #endif
@@ -2069,9 +2110,13 @@ void OpenGLRenderer3D::RenderVertexBuffer(
 #ifdef __ANDROID__
             // One shared clock animates every rear supporter in the vertex/fragment
             // shader. The world-position hash offsets rows so they never clap in lockstep.
+            // 2027.57: people and boards live in real time; the net and the posts of the goal are
+            // moved by the ball, on the clock of the match.
+            const bool stands = vbIndex->material.crowdVAT || vbIndex->material.crowdAtlas ||
+                                vbIndex->material.adBoardAtlas || vbIndex->material.adBoard;
             SetUniformFloat2(currentShader->first, "crowdparams",
                              vbIndex->material.crowdVAT ? 2.0f : (vbIndex->material.crowdAtlas ? 1.0f : 0.0f),
-                             ufg::crowdTimeSeconds.load());
+                             stands ? ufg::standsSeconds.load() : ufg::crowdTimeSeconds.load());
             SetUniformFloat(currentShader->first, "crowdenergy", ufg::crowdExcitement.load());
             SetUniformFloat(currentShader->first, "pitchsurface", vbIndex->material.pitchSurface ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "goalnet", vbIndex->material.goalNet ? 1.0f : 0.0f);

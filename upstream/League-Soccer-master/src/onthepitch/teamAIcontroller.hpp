@@ -49,6 +49,7 @@ public:
   void ApplyZonePressure();
   void ApplyKeeperRush();
   void RequestPass(Player* target);
+  void ForgetPlayer(Player* gone);  // 2027.57: he has left the pitch
   Player* ConsumePassRequest(Player* passer);
   void CalculateSituation();
 

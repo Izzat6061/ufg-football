@@ -1,66 +1,85 @@
-// UFG_MODIFIED_NOTICE: Checks of the 2027.56 trailer for UFG Football Android, 2026-12-22.
+// UFG_MODIFIED_NOTICE: Checks of the 2027.57 trailer for UFG Football Android, 2026-12-22.
 #include <gtest/gtest.h>
 
+#include "film_check.hpp"
 #include "onthepitch/mobiletrailer.hpp"
 
 using namespace ufg::trailer;
+namespace film = ufg::film;
 
-TEST(Trailer, TheOpeningRunsInOrder) {
-  const unsigned long parts[] = {0, TitleEnd, StadiumEnd, HomeFansEnd, AwayFansEnd, BannerEnd,
-                                 WalkFrontEnd, WalkEnd, PreparePlaces, PresentationDuration, LineEnd};
+namespace {
+const film::Reel& Recording() {
+  static film::Reel reel;
+  if (!reel.Loaded())
+    reel.Parse(filmcheck::Read("trailer.ufm"));
+  return reel;
+}
+Vector3 At(const char* name, float scene) {
+  film::Pose p;
+  const auto* track = Recording().motion.Find(name);
+  return track && film::Motion::Sample(*track, scene, p) ? p.root : Vector3(999, 999, 0);
+}
+const char* const Stars[StarCount] = {"farrukh", "abdu", "neymar", "messi", "ronaldo"};
+constexpr float Strike = 12.0f, Goal = 55.f;
+}  // namespace
+
+TEST(Trailer, TheFilmRunsInOrder) {
+  Plan plan;
+  ASSERT_TRUE(plan.Read(Recording()));
+  const unsigned long parts[] = {0,          TitleEnd,    StadiumEnd,  HomeFansEnd, AwayFansEnd, BannerEnd, WalkFrontEnd,
+                                 WalkSideEnd, WalkEnd,    AttackStart, plan.strike, plan.net,    plan.fans, plan.joy,
+                                 plan.last,  plan.end};
   for (size_t i = 1; i < std::size(parts); ++i)
     EXPECT_GT(parts[i], parts[i - 1]) << i;
-  EXPECT_EQ(WalkEnd - WalkFrontEnd, StarCount * StarShot);
-  EXPECT_LT(LineEnd, 40000ul);  // nobody waits longer than that for the football
+  EXPECT_EQ(WalkEnd - WalkSideEnd, StarCount * StarShot);
+  EXPECT_EQ(plan.end, plan.last + EndCard);
+  EXPECT_LT(plan.end, 80000ul);
+  // A recording may run many times slower than the film: the match waits behind it all the same.
+  EXPECT_GT(PreparePlaces, plan.end * 20);
 }
 
-TEST(Trailer, TheTeamsTakeTheirPlacesInTheDark) {
-  for (unsigned long t = WalkEnd; t <= LineEnd; t += 10)
-    ASSERT_FLOAT_EQ(PresentationBlack(t), 1.f) << t;
-  EXPECT_FLOAT_EQ(PresentationBlack(0), 1.f);
-  float previous = 1.f;
-  for (unsigned long t = TitleEnd; t < TitleEnd + 900; t += 10) {
-    const float now = PresentationBlack(t);
-    EXPECT_LE(now, previous);
-    EXPECT_LT(previous - now, .05f);  // a fade, never a jump
-    previous = now;
+TEST(Trailer, TheClockIsEvenAndTrue) {
+  FilmClock clock;
+  long long now = 5000000;
+  double last = clock.Tick(now, false);
+  EXPECT_DOUBLE_EQ(last, 0.);
+  unsigned noise = 7;
+  double worst = 0;
+  for (int i = 1; i < 3600; i++) {
+    noise = noise * 1103515245u + 12345u;
+    now = 5000000 + (long long)(i * 16666.7) + (noise >> 16) % 6000;  // a trembling clock at 60 Hz
+    const double shown = clock.Tick(now, false);
+    ASSERT_GE(shown, last);
+    if (i > 60)
+      worst = std::max(worst, std::fabs(shown - last - 16.6667));
+    ASSERT_NEAR(shown, i * 16.6667, 90.) << i;
+    last = shown;
   }
-  EXPECT_FLOAT_EQ(PresentationBlack((StadiumEnd + WalkEnd) / 2), 0.f);
+  EXPECT_LT(worst, 2.);  // of the 6 ms the clock trembles by
+  EXPECT_DOUBLE_EQ(clock.Tick(now + 900000, true), last);  // a pause holds the picture
+  EXPECT_LT(clock.Tick(now + 916667, false) - last, 40.);
+  EXPECT_GT(clock.Tick(now + 1116667, false) - last, 150.);  // a long hitch is made up at once
 }
 
-TEST(Trailer, EveryWritingFadesAndComesInItsTime) {
-  int seen[16] = {};
-  float last = 0.f;
-  int lastCard = 0;
-  for (unsigned long t = 0; t < LineEnd; t += 10) {
-    float alpha = -1.f;
-    const int card = CardAt(t, alpha);
-    ASSERT_GE(alpha, 0.f);
-    ASSERT_LE(alpha, 1.f);
-    ASSERT_LT(card, 15);
-    if (card == lastCard)
-      ASSERT_LT(std::fabs(alpha - last), .13f) << t;
-    else
-      ASSERT_LT(alpha, .1f) << t;  // a new one starts from nothing
-    seen[card]++;
-    last = alpha;
-    lastCard = card;
-    if (card >= 10) {
-      EXPECT_EQ((t - WalkFrontEnd) / StarShot, (unsigned long)(card - 10));
-      EXPECT_FLOAT_EQ(t < WalkEnd - (unsigned long)SleepMs ? PresentationBlack(t) : 0.f, 0.f);
-    }
+TEST(Trailer, TheStandsNeverFreeze) {
+  Plan plan;
+  ASSERT_TRUE(plan.Read(Recording()));
+  for (float ms = 0; ms < float(plan.end) - 40.f; ms += 100.f / 6.f) {
+    const float pace = (plan.CrowdSeconds(ms + 16.667f) - plan.CrowdSeconds(ms)) / .016667f;
+    ASSERT_GT(pace, .55f) << ms;
+    ASSERT_LT(pace, 1.1f) << ms;
+    ASSERT_GE(Noise(plan, ms), .5f);
+    ASSERT_LE(Noise(plan, ms), 1.f);
   }
-  for (int card : {1, 3, 4, 10, 11, 12, 13, 14})
-    EXPECT_GT(seen[card], 100) << card;
+  EXPECT_FLOAT_EQ(Noise(plan, float(plan.net) + 400.f), 1.f);
+  EXPECT_GE(plan.nets.size(), 1u);
 }
 
 TEST(Trailer, TheCastIsUniqueAndHasItsPlaces) {
   for (int i = 0; i < StarCount; ++i) {
     EXPECT_EQ(StarOf(StarIds[i]), i);
-    for (int j = 0; j < i; ++j) {
-      EXPECT_NE(WalkOrder(i), WalkOrder(j));
+    for (int j = 0; j < i; ++j)
       EXPECT_GE(std::abs(WalkOrder(i) - WalkOrder(j)), 2);  // nobody behind a face in close-up
-    }
   }
   EXPECT_EQ(StarOf(NeymarFallback), int(Neymar));
   EXPECT_EQ(StarOf(12345678), -1);
@@ -68,62 +87,125 @@ TEST(Trailer, TheCastIsUniqueAndHasItsPlaces) {
   EXPECT_EQ(WalkOrder(StarCount), -1);
 }
 
-TEST(Trailer, TheBallGoesFromManToMan) {
-  EXPECT_EQ(Legs[0].from, Farrukh);
-  EXPECT_EQ(Legs[LegCount - 1].to, Ronaldo);
-  for (int i = 0; i < LegCount; ++i) {
-    if (i)
-      EXPECT_EQ(Legs[i].from, Legs[i - 1].to);
-    EXPECT_LT(std::fabs(Legs[i].meet.x), 50.f);
-    EXPECT_LT(std::fabs(Legs[i].meet.y), 32.f);
-    const Place from = i ? Legs[i - 1].meet : Starts[Farrukh];
-    const float way = std::hypot(Legs[i].meet.x - from.x, Legs[i].meet.y - from.y);
-    EXPECT_GT(way, 6.f) << i;
-    EXPECT_LT(way / Legs[i].speed, 2.f) << i;
+TEST(Trailer, TwoColumnsWalkOutLikeMen) {
+  for (int i = 0; i < WalkCount; i++) {
+    const std::string name = "walk" + std::to_string(i);
+    const auto* walk = Recording().motion.Find(name);
+    ASSERT_NE(walk, nullptr);
+    filmcheck::Limits limits;
+    limits.longest = .12f;  // a walk never leaves the ground
+    limits.runs = false;
+    filmcheck::Alive(*walk, name, limits);
+    // long enough for the latest start in it
+    EXPECT_GT(walk->End(), 96 * .02f + (WalkEnd - WalkStart) * .001f);
   }
-  // "From distance": the shot is taken well outside the box.
-  EXPECT_LT(Legs[LegCount - 1].meet.x, 55.f - 22.f);
+  for (int team = 0; team < 2; team++)
+    for (int order = 0; order < 11; order++)
+      for (unsigned id = 1; id < 40; id++) {
+        const auto p = WalkoutPlace(team, order, id * 2654435761u);
+        EXPECT_LT(std::fabs(std::fabs(p.position.coords[0]) - 1.18f), .13f);
+        EXPECT_NEAR(p.position.coords[1], WalkLead - order * WalkGap, .17f);
+        EXPECT_GE(p.walk, 0);
+        EXPECT_LT(p.walk, WalkCount);
+      }
 }
 
-TEST(Trailer, TheShotGoesIntoTheTopCorner) {
-  for (float side : {-1.f, 1.f})
-    for (float shooter : {-4.f, 4.f}) {
-      const Vector3 corner = TopCorner(side, shooter);
-      EXPECT_LT(std::fabs(corner.coords[1]), 3.66f - .11f);
-      EXPECT_GT(std::fabs(corner.coords[1]), 3.0f);
-      EXPECT_LT(corner.coords[2], 2.44f - .11f);
-      EXPECT_GT(corner.coords[2], 1.9f);
-      EXPECT_LT(corner.coords[1] * shooter, 0.f);  // across the goal
-      EXPECT_GT(corner.coords[0] * side, 55.f);
+TEST(Trailer, TheFootballersMoveLikeMen) {
+  for (const char* name : {"farrukh", "abdu", "neymar", "messi", "ronaldo", "es0", "es1", "es2", "es3", "es4", "es5",
+                           "es6", "es7", "es8", "es9", "uz0", "uz1", "uz2", "joy_ronaldo", "joy_messi", "joy_neymar",
+                           "joy_abdu", "joy_farrukh"}) {
+    const auto* track = Recording().motion.Find(name);
+    ASSERT_NE(track, nullptr) << name;
+    filmcheck::Limits limits;
+    if (std::string(name) == "joy_ronaldo")
+      limits.longest = .8f;
+    filmcheck::Alive(*track, name, limits);
+  }
+  filmcheck::Limits keeper;
+  keeper.lies = true;
+  ASSERT_NE(Recording().motion.Find("keeper"), nullptr);
+  filmcheck::Alive(*Recording().motion.Find("keeper"), "keeper", keeper);
+}
+
+TEST(Trailer, TheBallGoesFromManToManAndIntoTheTopCorner) {
+  // Someone has it at his feet until it is played, and nobody else then.
+  int owner = -1, passes = 0;
+  std::vector<int> order;
+  for (float t = 0.f; t < Strike + .02f; t += .02f) {
+    const Vector3 ball = At("ball", t);
+    ASSERT_GT(ball.coords[2], .08f) << t;  // never in the turf
+    for (int i = 0; i < StarCount; i++)
+      if ((At(Stars[i], t) - ball).Get2D().GetLength() < .75f && i != owner) {
+        owner = i;
+        order.push_back(i);
+        passes++;
+      }
+  }
+  EXPECT_EQ(order, (std::vector<int>{Farrukh, Abdujabborov, Neymar, Messi, Ronaldo}));
+  // From distance, and it goes in under the bar, inside the post.
+  float best = 9.f, when = 0.f;
+  Vector3 cross;
+  for (float t = Strike - .3f; t < 14.f; t += .005f) {
+    const Vector3 ball = At("ball", t);
+    if (ball.coords[0] >= Goal && best > 8.f) {
+      best = 0.f;
+      when = t;
+      cross = ball;
     }
+  }
+  ASSERT_GT(when, 0.f);
+  EXPECT_NEAR(when, NetLine, .06f);
+  EXPECT_LT(std::fabs(cross.coords[1]), 3.66f - .11f);
+  EXPECT_GT(std::fabs(cross.coords[1]), 2.7f);
+  EXPECT_LT(cross.coords[2], 2.44f - .11f);
+  EXPECT_GT(cross.coords[2], 1.7f);
+  // The keeper throws himself to that side, near it and not through it.
+  film::Pose pose;
+  const auto* keeper = Recording().motion.Find("keeper");
+  float reach = 9.f;
+  for (float t = when - .35f; t < when + .1f; t += .01f) {
+    ASSERT_TRUE(film::Motion::Sample(*keeper, t, pose));
+    const auto body = filmcheck::Stand(pose);
+    for (const auto& hand : body.hand)
+      reach = std::min(reach, (hand - At("ball", t)).GetLength());
+  }
+  EXPECT_LT(reach, 1.6f);
+  EXPECT_GT(reach, .12f);
 }
 
-TEST(Trailer, TheDiveRisesHoldsAndLands) {
-  EXPECT_FLOAT_EQ(DiveStretch(0.f), 0.f);
-  EXPECT_FLOAT_EQ(DiveStretch(900.f), 0.f);
-  EXPECT_GT(DiveStretch(330.f), .95f);  // the ball passes him at about .3 s
-  float previous = 0.f;
-  for (float t = 0; t < 1000.f; t += 5.f) {
-    const float now = DiveStretch(t);
-    EXPECT_LT(std::fabs(now - previous), .05f) << t;
-    previous = now;
-  }
+TEST(Trailer, TheRecordedShotsFlowOneIntoAnother) {
+  const auto& reel = Recording();
+  Plan plan;
+  ASSERT_TRUE(plan.Read(reel));
+  // The fans and the emblem lie in the gaps of the reel.
+  filmcheck::Shots(reel, 0.f, (plan.last - AttackStart) * .001f - .02f, 2.2f, .62f);
 }
 
 TEST(Trailer, TheCamerasStayInTheStadium) {
   for (unsigned long t = TitleEnd; t <= StadiumEnd; t += 50) {
-    const Shot s = StadiumShot(t);
+    const Shot s = StadiumShot(float(t));
     EXPECT_LT(std::fabs(s.eye.coords[0]), 60.f);
     EXPECT_LT(std::fabs(s.eye.coords[1]), 60.f);
     EXPECT_GT(s.eye.coords[2], 1.f);
     EXPECT_LT(s.eye.coords[2], 34.f);
   }
-  for (int star = 0; star < StarCount; ++star)
-    for (float t = 0; t <= 1.7f; t += .1f) {
-      const Vector3 at(-1.05f, -10.f, 0);
-      const Shot s = StarWalkShot(star, at, 1.8f, t);
-      EXPECT_GT((s.eye - at).Get2D().GetLength(), 2.f) << star;  // never inside anybody
-      EXPECT_LT(s.eye.coords[2], 1.9f);
-      EXPECT_GT(s.eye.coords[2], .8f);
+  Shot before[2] = {WalkFrontShot(0), WalkSideShot(0)};
+  for (float t = 1.f / 60.f; t < 2.55f; t += 1.f / 60.f) {
+    const Shot now[2] = {WalkFrontShot(t), WalkSideShot(t)};
+    for (int i = 0; i < 2; i++) {
+      EXPECT_LT((now[i].eye - before[i].eye).GetLength(), .2f);
+      EXPECT_GT(now[i].eye.coords[2], .25f);
+      before[i] = now[i];
+    }
+    // From the front nobody is nearer to the lens than the captains.
+    EXPECT_GT(now[0].eye.coords[1] - (WalkLead + WalkDistance(t)), 6.f);
+  }
+  for (int star = 0; star < StarCount; star++)
+    for (float t = 0; t < StarShot * .001f; t += .1f) {
+      const Vector3 at(-1.18f, -10.f, 0);
+      const Shot s = StarWalkShot(star, at, 1.85f, t);
+      EXPECT_GT((s.eye - at).Get2D().GetLength(), 2.4f);
+      EXPECT_LT(s.focus.coords[2] - s.eye.coords[2], .8f);
+      EXPECT_NEAR(s.focus.coords[2], 1.6f, .1f);
     }
 }

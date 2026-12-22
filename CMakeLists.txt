@@ -57,7 +57,7 @@ list(APPEND UFG_ENGINE_LIBS gf_game_link)
 foreach(t
     UFGMixerEquivalenceTest UFGMobileAudioMixerTest UFGMobileIntentTest
     UFGReplayWindowTest UFGRoomRuntimeTest UFGTouchKnockOnTest
-    UFGGoalGeometryFrames UFGImportedGoalTest UFGMobileAdaptationTest
+    UFGMobileAdaptationTest
     UFGMobileStatesTest UFGMobileVectorsTest UFGNativeInputTest
     UFGRoomInputTest UFGSkinRotationTest UFGThroughPassTest UFGRoomNetTest)
   ufg_host_test(${t})
@@ -115,4 +115,4 @@ endif()
 
 # Known failing after v20.16/v20.17 presentation changes; kept out of the
 # default run until their expectations are reviewed (see docs/ENGINEERING.md):
-#   UFGCinemaTest UFGMediaGoalTest UFGCompletionTest
+#   UFGCompletionTest

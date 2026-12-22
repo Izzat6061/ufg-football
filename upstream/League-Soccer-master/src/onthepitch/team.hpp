@@ -85,6 +85,8 @@ public:
 
   void SelectPlayer(Player* player);
   void DeselectPlayer(Player* player);
+  // 2027.57: he has left the pitch: nothing in the team points to him any more.
+  void ForgetPlayer(Player* gone);
   // 2027.47 training: the touch player always gets the chosen set-piece taker, whatever the
   // player-switch setting (otherwise the CPU took the free kick "by itself").
   void ForceHumanSelect(Player* player) {

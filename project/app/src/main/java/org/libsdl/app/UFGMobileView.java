@@ -41,7 +41,9 @@ final class UFGMobileView extends View {
   private long startingAt;
   private float scale = 1, downX, downY, previousY;
   private final Paint trailerPaint = new Paint();
-  private final UFGFilmMode film = new UFGFilmMode();  // 2027.56 the trailer is drawn sharper
+  private final UFGFilmMode film = new UFGFilmMode();  // 2027.56 how the trailer is drawn
+  private final UFGTrailerFilm titles = new UFGTrailerFilm();  // 2027.57 what is drawn over it
+  private final UFGTrailerFilm.Clock filmClock = new UFGTrailerFilm.Clock();
   private int downPointer = -1;
   private UFGMobileScene.Hit downHit;
   private boolean lineupDragging;
@@ -127,7 +129,10 @@ final class UFGMobileView extends View {
         return;
       if (!startingMatch)
         activity.menuMusicState(model.menuMusic, model.musicVolume);
-      activity.trailerMusicState(model.trailerMusic, model.trailerMusicMs, model.musicVolume);
+      final boolean trailer = "trailer".equals(model.kind);
+      final long since = SystemClock.uptimeMillis() - model.snapshotTime;
+      activity.trailerMusicState(trailer && !model.trailerRecording, model.trailerRuns,
+          model.trailerMs + (model.trailerRuns ? Math.min(400, since) : 0), model.musicVolume);
       try {
         String json = UFGActivity.nativeUiState();
         if (activity.room != null)
@@ -238,7 +243,7 @@ final class UFGMobileView extends View {
     // 2027.19: also as soon as the native match takes input (the intro can end before 24 s).
     controls.setPlaying("playing".equals(model.kind)
         && (!model.introRunning() || model.introOver() && UFGActivity.nativeGameplay())
-        && !model.transition && model.careerLive != 2);  // the coach watches: no player controls
+        && !model.transition && model.sentOffMs < 0 && model.careerLive != 2);  // the coach watches: no player controls
     controls.refreshContext();
     if (redraw)
       postInvalidateOnAnimation();
@@ -259,7 +264,7 @@ final class UFGMobileView extends View {
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
     if ("team".equals(id) && value.isEmpty())
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
-    if ("trailer".equals(id) && film.start(SystemClock.uptimeMillis()))
+    if ("trailer".equals(id) && film.start(SystemClock.uptimeMillis(), "record".equals(value)))
       applyGraphics();
     // Quick Match selection must never overwrite the user's primary club.
     UFGActivity.nativeUiCommand(model.epoch, id, value);
@@ -398,8 +403,8 @@ final class UFGMobileView extends View {
     post(poll);
   }
   private void applyGraphics() {
-    UFGActivity.nativeGraphics(scene.fps, film.engine(scene.quality));
-    activity.updateSurfaceQuality(film.surface(scene.quality), scene.fps);
+    UFGActivity.nativeGraphics(film.fps(scene.fps), film.engine(scene.quality));
+    activity.updateSurfaceQuality(film.surface(scene.quality), film.fps(scene.fps));
   }
   private void saveGraphics() {
     activity.getSharedPreferences("ufg_mobile", 0)
@@ -430,20 +435,21 @@ final class UFGMobileView extends View {
     if (scale <= 0)
       return;
     scene.timeMs = SystemClock.uptimeMillis();
-    // 2027.27: the trailer's fades and scope bars cover the whole view. They were drawn inside
-    // the padding (camera cutout / system bars, onApplyWindowInsets), so on phones with a
-    // cutout the match showed at the edges while the centre stayed black.
-    if ("trailer".equals(model.kind)) {
-      final float viewW = getWidth(), viewH = getHeight();
-      final float black = scene.trailerBlack(model);
-      if (black > 0.002f) {
-        trailerPaint.setColor(((int) (black * 255) << 24) | 0x00010204);
-        canvas.drawRect(0, 0, viewW, viewH, trailerPaint);
-      }
-      final float bar = Math.max(0, (viewH - viewW / 2.39f) / 2);
-      trailerPaint.setColor(0xff010204);
-      canvas.drawRect(0, 0, viewW, bar, trailerPaint);
-      canvas.drawRect(0, viewH - bar, viewW, viewH, trailerPaint);
+    // 2027.57: titles, curtains and scope bars of the trailer cover the whole view, beside a camera
+    // cutout as well; the video gets them from the same function (UFGFilmRecorder).
+    final boolean trailer = "trailer".equals(model.kind);
+    float filmMs = -1;
+    if (trailer) {
+      filmMs = filmClock.tick(scene.timeMs, model.trailerMs, model.snapshotTime, model.trailerRuns && !model.trailerRecording);
+      titles.set(model.trailerPlan, model.trailerNames);
+      final float unit = getHeight() / UFGMobileScene.BASE_HEIGHT;
+      canvas.save();
+      canvas.scale(unit, unit);
+      surface.c = canvas;
+      titles.draw(surface, getWidth() / unit, UFGMobileScene.BASE_HEIGHT, filmMs);
+      canvas.restore();
+    } else {
+      filmClock.reset();
     }
     // 2027.31: menu screens paint an opaque backdrop, but only inside the padding, so the live
     // match (or the frozen stadium behind the menu) showed in the cutout strip at the edge.
@@ -476,12 +482,13 @@ final class UFGMobileView extends View {
       trailerPaint.setColor((int) (introBlack * 255) << 24);
       canvas.drawRect(0, 0, getWidth(), getHeight(), trailerPaint);
     }
-    if (active && (scene.revealPlayer != null || scene.kit.moving() && !UFGUiRefresh.live(model)))
+    if (active && (scene.revealPlayer != null || trailer && titles.moving(filmMs)
+            || scene.kit.moving() && !UFGUiRefresh.live(model)))
       postInvalidateOnAnimation();
     else if (active
         && (model.transition || "broadcast".equals(model.kind) || "boot".equals(model.kind)
-            || "loading".equals(model.kind) || "trailer".equals(model.kind)
-            || ("playing".equals(model.kind) && model.introRunning())
+            || "loading".equals(model.kind) || trailer
+            || ("playing".equals(model.kind) && (model.introRunning() || model.sentOffMs >= 0))
             || scene.prematch == 2 || scene.kit.alive))
       postInvalidateDelayed(33);
   }
@@ -493,7 +500,7 @@ final class UFGMobileView extends View {
       "Свайп по «Пасу» вверх или вниз — навес",
       "Угловой и штрафной: джойстик двигает прицел, «Пас» — навес"};
   private void updateTip() {
-    final boolean live = "playing".equals(model.kind) && !model.introRunning();
+    final boolean live = "playing".equals(model.kind) && !model.introRunning() && model.sentOffMs < 0;
     if (!live) {
       scene.tip = "";
       if (!"playing".equals(model.kind) && !"pause".equals(model.kind) && !"broadcast".equals(model.kind)
@@ -559,8 +566,16 @@ final class UFGMobileView extends View {
       command("pause", "");
       return;
     }
-    if ("trailer".equals(model.kind))
-      return;  // the film plays to the end; it returns to the menu by itself
+    if (scene.trailerAsk) {
+      scene.trailerAsk = false;
+      postInvalidateOnAnimation();
+      return;
+    }
+    if ("trailer".equals(model.kind)) {  // the film returns to the menu by itself, or now
+      UFGFilmRecorder.cancel(model.trailerRecording ? "Запись остановлена, видео не сохранено." : null);
+      command("trailer_skip", "");
+      return;
+    }
     scroller.abortAnimation();
     scene.scroll = 0;
     if (scene.marketFilterStage > 0) {
@@ -592,7 +607,7 @@ final class UFGMobileView extends View {
       return true;
     if (model.transition)
       return true;
-    if (("playing".equals(model.kind) && !model.introRunning()
+    if (("playing".equals(model.kind) && !model.introRunning() && model.sentOffMs < 0
             && model.careerLive != 2)
         || !active)
       return false;
@@ -915,6 +930,20 @@ final class UFGMobileView extends View {
       case "local.help":
         scene.help = true;
         break;
+      case "trailer":  // 2027.57: record a video or just watch
+        scene.trailerAsk = true;
+        break;
+      case "local.trailer":
+        scene.trailerAsk = false;
+        if ("record".equals(hit.value))
+          recordTrailer(true);
+        else if ("watch".equals(hit.value))
+          command("trailer", "");
+        break;
+      case "local.trailerStop":
+        UFGFilmRecorder.cancel("Запись остановлена, видео не сохранено.");
+        command("trailer_skip", "");
+        break;
       case "local.graphics":
         scene.graphics = true;
         scene.scroll = 0;
@@ -1058,6 +1087,50 @@ final class UFGMobileView extends View {
         return;
     }
     postInvalidateOnAnimation();
+  }
+  /** 2027.57: the trailer as a video. Old Androids ask for the storage permission first. */
+  void recordTrailer(boolean mayAsk) {
+    if (android.os.Build.VERSION.SDK_INT < 29
+        && activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      if (mayAsk)
+        activity.requestPermissions(
+            new String[] {android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, UFGActivity.STORAGE_REQUEST);
+      else
+        showMessage("Без доступа к памяти видео не сохранить. Трейлер можно посмотреть без записи.");
+      return;
+    }
+    final String problem = UFGFilmRecorder.begin(activity, titles, this::trailerSaved);
+    if (problem != null) {
+      showMessage(problem);
+      return;
+    }
+    command("trailer", "record");
+  }
+  private void trailerSaved(final android.net.Uri video, String error) {
+    if (!isAttachedToWindow() || activity.isFinishing())
+      return;
+    if (error != null) {
+      showMessage(error);
+      return;
+    }
+    if (video == null)
+      return;
+    AlertDialog.Builder saved = new AlertDialog.Builder(activity)
+        .setTitle("Трейлер сохранён")
+        .setMessage("Видео лежит в галерее, альбом «UFG Football 27».")
+        .setPositiveButton("Готово", null);
+    if ("content".equals(video.getScheme()))
+      saved.setNeutralButton("Смотреть", (d, b) -> {
+        try {
+          activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
+              .setDataAndType(video, "video/mp4")
+              .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (android.content.ActivityNotFoundException e) {
+          showMessage("На телефоне нет программы для просмотра видео.");
+        }
+      });
+    saved.show();
   }
   private void askPlayerName(final String club) {
     final EditText input = new EditText(activity);

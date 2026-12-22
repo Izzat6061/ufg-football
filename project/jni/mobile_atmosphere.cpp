@@ -622,7 +622,7 @@ void Colour(GLuint program, const char* name, unsigned packed) {
 }  // namespace
 
 void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4& view,
-                     bool evening, float timeSeconds) {
+                     bool evening, float timeSeconds, float matchSeconds) {
   if (clothFailed || !stadiumCloth.load()) return;
   if (!flagProgram && !InitializeCloth()) {
     clothFailed = true;
@@ -677,11 +677,11 @@ void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4&
                           reinterpret_cast<void*>((first * 8 + i * 4) * sizeof(float)));
   glDrawArraysInstanced(GL_TRIANGLES, 0, flagVertices, flagCount - first);
 
-  if (importance > 0 && timeSeconds >= tifoStart.load()) {
+  if (importance > 0 && matchSeconds >= tifoStart.load()) {
     glUseProgram(tifoProgram);
     tifoUniforms.Set(p, v, timeSeconds, evening);
     glUniform1f(glGetUniformLocation(tifoProgram, "raise"),
-                TifoRaise(timeSeconds - tifoStart.load()));
+                TifoRaise(matchSeconds - tifoStart.load()));
     glBindVertexArray(tifoVao);
     for (int side = -1; side <= 1; side += 2) {
       if (side > 0 && !TifoAtBothEnds(importance)) continue;

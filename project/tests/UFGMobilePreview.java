@@ -92,6 +92,11 @@ public final class UFGMobilePreview {
       g.setColor(new Color(color, true));
       g.drawString(text, x, y);
     }
+    public void displayShade(String text, float x, float y, float size, int from, int to) {
+      g.setFont(face("UFGDisplay-Italic.ttf", Font.BOLD, size));
+      g.setPaint(new GradientPaint(0, y - size * .74f, new Color(from, true), 0, y, new Color(to, true)));
+      g.drawString(text, x, y);
+    }
     public float displayWidth(String text, float size) {
       g.setFont(face("UFGDisplay-Italic.ttf", Font.BOLD, size));
       return (float) g.getFontMetrics().getStringBounds(text, g).getWidth();

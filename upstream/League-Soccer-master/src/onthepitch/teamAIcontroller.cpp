@@ -1491,6 +1491,19 @@ void TeamAIController::UpdateTactics() {
   }
 }
 
+void TeamAIController::ForgetPlayer(Player* gone) {
+  if (taker == gone)
+    taker = nullptr;
+  if (attackingRunPlayer == gone)
+    attackingRunPlayer = nullptr;
+  if (teamPressurePlayer == gone)
+    teamPressurePlayer = nullptr;
+  if (forwardSupportPlayer == gone)
+    forwardSupportPlayer = nullptr;
+  if (passRequestTarget == gone)
+    ClearPassRequest();
+}
+
 SetPieceParams TeamAIController::GetSetPieceParams(e_SetPiece setPiece) {
   return SetPieceConfig::Load(team->GetTeamData()->GetDatabaseID(), setPiece);
 }

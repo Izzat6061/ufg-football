@@ -28,6 +28,7 @@ add_executable(gameplayfootball_math_tests
   onthepitch/matchday_feel_test.cpp
   onthepitch/shot_and_levels_test.cpp
   onthepitch/trailer_test.cpp
+  onthepitch/sent_off_test.cpp
   onthepitch/pitch_sampling_test.cpp
   onthepitch/foot_ik_test.cpp
 )
@@ -40,6 +41,11 @@ target_link_libraries(gameplayfootball_math_tests PRIVATE
   gf_ballphysicslib
   gf_mathlib
   GTest::gtest_main
+)
+
+# 2027.57: the recorded scenes (media/film/*.ufm) are checked as they are shipped.
+target_compile_definitions(gameplayfootball_math_tests PRIVATE
+  UFG_FILM_DIR="${PROJECT_SOURCE_DIR}/../../project/app/src/main/assets/media/film"
 )
 
 gtest_discover_tests(gameplayfootball_math_tests
@@ -158,7 +164,8 @@ gtest_discover_tests(gameplayfootball_career_tests
 
 # base/utils.cpp and utils/localization.cpp read files through SDL_RWops so the
 # same code can open packaged Android assets; link SDL wherever they are used.
-foreach(gf_sdl_rw_test gameplayfootball_league_integration_tests gameplayfootball_career_tests)
+foreach(gf_sdl_rw_test gameplayfootball_math_tests gameplayfootball_league_integration_tests
+        gameplayfootball_career_tests)
   if(GF_SDL2_TARGET)
     target_link_libraries(${gf_sdl_rw_test} PRIVATE ${GF_SDL2_TARGET})
   elseif(SDL2_LIBRARIES)

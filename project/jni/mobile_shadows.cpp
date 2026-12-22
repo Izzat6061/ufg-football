@@ -470,15 +470,10 @@ static bool DrawOffsideFreeze(const blunted::Matrix4& projection, const blunted:
 }
 
 // 2027.56 the cannon: while he winds up, a thin golden line runs from the ball to the point he aims
-// at, with a small mark in the goal; once the ball is struck it pulls a short white-hot streak.
+// at, with a small mark in the goal. 2027.57: nothing follows the struck ball, it flies by itself.
 // Two crossed ribbons each, so the line has a width from every camera.
 static void DrawCannon(const blunted::Matrix4& projection, const blunted::Matrix4& view) {
-  struct Seen {
-    float x, y, z, t;
-  };
-  static std::array<Seen, 48> path{};
-  static size_t head = 0, count = 0;
-  const float now = crowdTimeSeconds.load(), struck = cannonStruck.load();
+  const float now = crowdTimeSeconds.load();
   const float bx = ballShownX.load(), by = ballShownY.load(), bz = ballShownZ.load();
   static std::vector<float> v;
   v.assign(4 * 6 * 160, 0.f);
@@ -537,33 +532,6 @@ static void DrawCannon(const blunted::Matrix4& projection, const blunted::Matrix
     DrawAlphaTriangles(v, n, 1.f, .80f, .30f, projection, view);
     n = 0;
   }
-  const float age = now - struck;
-  if (age < 0.f || age > 1.6f) {
-    count = 0;
-    return;
-  }
-  const Seen& last = path[(head + path.size() - 1) % path.size()];
-  if (!count || now - last.t > .008f) {
-    path[head] = {bx, by, bz, now};
-    head = (head + 1) % path.size();
-    count = std::min(count + 1, path.size());
-  }
-  constexpr float kLives = .26f;  // seconds of flight the streak is long
-  const float fade = 1.f - std::clamp((age - 1.1f) / .5f, 0.f, 1.f);
-  for (size_t i = 0; i + 1 < count; ++i) {
-    const Seen& a = path[(head + path.size() - 1 - i) % path.size()];
-    const Seen& b = path[(head + path.size() - 2 - i) % path.size()];
-    const float ka = 1.f - (now - a.t) / kLives, kb = 1.f - (now - b.t) / kLives;
-    const float step = std::hypot(a.x - b.x, a.y - b.y), dt = a.t - b.t;
-    if (kb <= 0.f || dt <= 0.f || step > 9.f)
-      break;
-    const float speed = std::clamp((step / dt - 11.f) / 12.f, 0.f, 1.f);
-    const float p[4] = {a.x, a.y, a.z, .46f * ka * ka * fade * speed};
-    const float q[4] = {b.x, b.y, b.z, .46f * kb * kb * fade * speed};
-    beam(p, .10f * ka, q, .10f * kb);
-  }
-  if (n)
-    DrawAlphaTriangles(v, n, 1.f, .95f, .84f, projection, view);
 }
 
 void DrawMobilePassLine(const blunted::Matrix4& projection, const blunted::Matrix4& view) {

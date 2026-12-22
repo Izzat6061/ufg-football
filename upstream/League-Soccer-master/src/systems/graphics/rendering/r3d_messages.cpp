@@ -105,21 +105,22 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   else
 #endif
   renderer->ClearBuffer(Vector3(0.19, 0.38, 0.68), true, true);
+  ufg::TickStands();
   renderer->RenderVertexBuffer(buffer.visibleGeometry, e_RenderMode_Full);
   if (!buffer.visibleGeometry.empty()) ufg::worldFrames.fetch_add(1);
   renderer->UseShader("");
   renderer->SetTextureUnit(0);
   ufg::DrawMobileCloth(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
-                       ufg::crowdTimeSeconds.load());
+                       ufg::standsSeconds.load(), ufg::crowdTimeSeconds.load());
   ufg::DrawMobileSky(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
-                     ufg::crowdTimeSeconds.load());
+                     ufg::standsSeconds.load());
   ufg::DrawMobilePlayerShadows(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   ufg::DrawMobilePressureMarks(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   renderer->RenderMobilePlanarShadows();  // 2027.34: after the contact blobs, before guides
   ufg::DrawMobileFloodlights(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
-                             ufg::crowdTimeSeconds.load());
+                             ufg::standsSeconds.load());
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
-  ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::crowdTimeSeconds.load());
+  ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::standsSeconds.load());
   ufg::DrawMobileDip(ufg::SoftCutDip());
   renderer->SetViewport(0, 0, width, height);
   buffer.visibleGeometry.clear(); buffer.visibleLights.clear(); buffer.skyboxes.clear();

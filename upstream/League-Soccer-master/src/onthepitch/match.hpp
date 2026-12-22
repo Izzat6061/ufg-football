@@ -1,3 +1,4 @@
+#include "sentoff.hpp"
 #include "mobiletraining.hpp"
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #ifndef _HPP_MATCH
@@ -170,17 +171,14 @@ public:
   };
   CareerLine GetCareerLine() const;
   int GetCareerCoachTeam() const { return careerCoachTeam; }
-  // 2027: a shot the keeper is beaten by (one roll per shot): he still dives, but misses.
-  void SetKeeperBeatenShot(unsigned long shotTouch_ms) { keeperBeatenShot = shotTouch_ms; }
-  bool IsKeeperBeatenShot(unsigned long shotTouch_ms) const { return keeperBeatenShot == shotTouch_ms; }
   bool LastGoalWasOwnGoal() const { return mobileLastOwnGoal; }
   int GetLastScorerGoalCount() const {
     auto i=lastGoalScorer?mobileScorerGoals.find(lastGoalScorer->GetID()):mobileScorerGoals.end();
     return i==mobileScorerGoals.end()?0:i->second;
   }
   int GetGoalCelebrationStyle() const;
-  unsigned long GetGoalPresentationWipe_ms() const {return ufg::GoalStyleWipe(GetGoalCelebrationStyle());}
-  unsigned long GetGoalPresentationEnd_ms() const {return ufg::GoalStyleEnd(GetGoalCelebrationStyle());}
+  unsigned long GetGoalPresentationWipe_ms() const {return goalReels.Wipe(GetGoalCelebrationStyle());}
+  unsigned long GetGoalPresentationEnd_ms() const {return goalReels.End(GetGoalCelebrationStyle());}
   bool CanSkipMobileGoalPresentation() const {return goalScored&&!pause&&goalScoredTimer>=600&&goalScoredTimer<GetGoalPresentationEnd_ms();}
   void SkipMobileGoalPresentation(){if(CanSkipMobileGoalPresentation())mobileGoalSkipRequested=true;}
   unsigned long GetGoalReplayTime_ms() const { return actualTime_ms >= goalScoredTimer ? actualTime_ms-goalScoredTimer : 10; }
@@ -227,6 +225,8 @@ public:
   signed int GetBestPossessionTeamID();
   Player* GetDesignatedPossessionPlayer() { return designatedPossessionPlayer; }
   Player* GetBallRetainer() { return ballRetainer; }
+  // 2027.57: he has left the pitch (sent off or substituted): nobody holds on to him any more.
+  void ForgetPlayer(Player* gone);
   void SetBallRetainer(Player* retainer) { ballRetainer = retainer; }
 
   float GetAveragePossessionSide(int time_ms) const {
@@ -265,24 +265,19 @@ public:
   }
   // UFG_TRAILER_BEGIN: in-game cinematic trailer (Settings -> "Трейлер").
   bool IsTrailer() const { return trailer.active; }
-  // Scripted commands for a player during the trailer attack; false = normal AI.
-  bool TrailerCommand(Player* player, std::vector<PlayerCommand>& commandQueue);
-  // The scripted shot always beats the keeper (he still dives).
-  bool TrailerForcesGoal() const { return trailer.active && trailer.stage >= 2; }
-  float TrailerBlack() const { return trailer.black; }
-  int TrailerCard() const { return trailer.card; }  // mobiletrailer.hpp, CardAt
-  float TrailerDive(const PlayerBase* player, float& side) const;  // 0..1 of the film's dive
-  bool TrailerEyes(const PlayerBase* player, Vector3& target) const;  // whom a star looks at now
-  std::string TrailerName() const;                  // of the star on the screen
-  int TrailerMusic() const { return trailer.music; }  // 0 none, 1 opening, 2 the move, 3 the goal
-  float TrailerCardAlpha() const { return trailer.cardAlpha; }
-  float TrailerBlackRate() const { return trailer.blackRate; }  // per game ms
-  float TrailerCardRate() const { return trailer.cardRate; }
+  // 2027.57: the walk of a sent-off player off the pitch.
+  bool CanShowSentOff();
+  bool SentOffSkipped() const;
+  void SkipSentOff();
+  Player* GetSentOffPlayer();
+  int GetSentOffTime_ms() const { return sentOff.active ? int(actualTime_ms - sentOff.start_ms) : -1; }
+  float TrailerMs() const { return trailerMs.load(); }  // the time of the film
+  // Its parts, ms: end of the title, of the walk, one star, end of the stars, the attack, the
+  // strike, the net, the last emblem, the end.
+  std::vector<unsigned long> TrailerPlan() const;
+  std::string TrailerName(int star) const;
   bool TrailerFinished() const { return trailer.finished; }
-  void SkipTrailer() {
-    trailer.finished = true;
-    EnvironmentManager::GetInstance().SetGameTimeScale(1.f);
-  }
+  void SkipTrailer() { trailer.finished = true; }
   // UFG_TRAILER_END
   void SkipMobilePreMatchPresentation();
 
@@ -416,41 +411,28 @@ protected:
   int matchImportance = 0;  // ufg::MatchImportance (mobiletifo.hpp)
   // UFG_TRAILER_STATE_BEGIN
   struct TrailerState {
-    bool active = false, finished = false;
-    int stage = 0;  // 0 opening, 1 kick-off behind the black, 2 attack, 3 goal, 4 end card
-    int leg = 0;    // of the attack (ufg::trailer::Legs); LegCount: the shot is in the air
-    int phase = 0;  // of a leg: 0 with the ball, 1 the kick, 2 the ball on its way
-    unsigned long attackStart = 0, phaseStart = 0, kickAt = 0, arriveAt = 0, shotTouch = 0, diveAt = 0;
-    unsigned long goalAt = 0, endStart = 0, lastTick = 0, cutDone = 0;
-    Player* star[ufg::trailer::StarCount] = {};
-    Player* keeper = nullptr;
-    std::vector<Player*> column[2];  // the walk-out, the first man first
-    float attack = 1.f;              // +1: the home side attacks towards +x
-    Vector3 corner;
-    std::map<int, Vector3> base;  // where the others belong
-    float black = 1.f, cardAlpha = 0.f, blackRate = 0.f, cardRate = 0.f;
-    int card = 0, music = 0;
-    ufg::GoalScene scene;  // the celebrations of the film
-    unsigned long sceneStart = 0, sceneFrom = 0, sceneTime = 0;
-    bool camValid = false;
-    Vector3 camEye, camFocus, camWay;
-    float camFov = 40.f;
+    bool active = false, ready = false, finished = false;
+    ufg::film::Reel reel;
+    ufg::trailer::Plan plan;
+    ufg::trailer::FilmClock clock;
+    int frame = 0;  // while it is recorded
     int lastShot = -1;
-    std::set<int> hidden;  // left out of the shot: in front of the lens
+    Player* star[ufg::trailer::StarCount] = {};
+    std::vector<Player*> column[2];  // the walk-out, the first man first
+    struct Part {
+      Player* player;
+      const ufg::film::Track* track;
+    };
+    std::vector<Part> cast;  // of the recorded scene
+    const ufg::film::Track* walk[ufg::trailer::WalkCount] = {};
+    const ufg::film::Track* ball = nullptr;
+    Vector3 hit;  // where it meets the cords
   };
   TrailerState trailer;
-  bool trailerWalkRendered = false;
+  std::atomic<float> trailerMs{0.f};
+  bool StartTrailer();
   void CastTrailer();
-  void ProcessTrailer();
-  void StartTrailerAttack();
-  void PlayTrailerAttack();
-  void BuildTrailerScene(int hero, int style);
-  void SendTrailerBall(const Vector3& target, float seconds);
-  void AimTrailerShot(float speed);
-  void KeepTrailerBall(Player* p, float reach = 1.15f);
-  Vector3 TrailerPlace(Player* p, const Vector3& base, bool opponent);
-  bool TrailerCamera();  // true: the trailer owns the camera this tick
-  void PutTrailerWalkout(unsigned long putTime_ms);
+  void PutTrailer();
   // UFG_TRAILER_STATE_END
   int crowdDetailBaseColumns = 0;
 
@@ -494,11 +476,13 @@ protected:
   unsigned long fetchedbuf_matchTime_ms;
   unsigned long fetchedbuf_actualTime_ms;
   unsigned long goalScoredTimer;
+  ufg::GoalReels goalReels;
   ufg::GoalScene mobileGoalScene,buf_mobileGoalScene,fetchedbuf_mobileGoalScene;
+  void PutGoalLens(unsigned long putTime_ms);
+  void PutGoalScene(unsigned long putTime_ms);
   unsigned long buf_mobileGoalTime=0,fetchedbuf_mobileGoalTime=0;
   std::map<int,int> mobileScorerGoals;
   std::map<int,int> mobileAssists;
-  unsigned long keeperBeatenShot = ~0ul;
   // UFG 2027 career: locked footballer, close chase camera and the coach's touchline calls.
   Player* careerFocus = nullptr;
   int careerFocusTeam = -1, careerCoachTeam = -1;
@@ -534,6 +518,14 @@ protected:
   std::unique_ptr<ValueHistory<float>> possessionSideHistory;
 
   bool autoUpdateIngameCamera{};
+
+  // 2027.57: a sent-off player is seen leaving (sentoff.hpp).
+  ufg::sentoff::Scene sentOff;
+  ufg::film::Motion sentOffMotion;
+  std::atomic<bool> sentOffSkip{false};
+  void UpdateSentOff();
+  bool SentOffCamera();
+  void PutSentOff(unsigned long putTime_ms);
 
   // UFG_DYNAMIC_WIDE_BEGIN: camera-only state; no simulation/animation state.
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)

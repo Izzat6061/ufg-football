@@ -915,7 +915,6 @@ void Humanoid::Process() {
         const bool cannon =
             currentAnim->originatingCommand.modifier & e_PlayerCommandModifier_PowerShot;
         if (cannon) {
-          ufg::cannonStruck.store(match->GetActualTime_ms() * .001f);
           ufg::cannonAimStamp.store(-10.f);
 #ifdef __ANDROID__
           ufg::cameraimpact::Trigger(match->GetActualTime_ms(), .85f, 240);
@@ -1043,10 +1042,7 @@ void Humanoid::Process() {
           CastPlayer()->SetTackleWinTime_ms(match->GetActualTime_ms());
       }
 
-      else if (currentAnim->functionType == e_FunctionType_Deflect &&
-               !(match->GetTeam(1 - team->GetID())->GetLastTouchPlayer() &&
-                 match->IsKeeperBeatenShot(
-                     match->GetTeam(1 - team->GetID())->GetLastTouchPlayer()->GetLastTouchTime_ms()))) {
+      else if (currentAnim->functionType == e_FunctionType_Deflect) {
         bool canRetain = true;  // can we grab hold of the ball?
         if (currentAnim->anim->GetVariable("outgoing_retain_state").compare("") == 0)
           canRetain = false;  // not the right anim, hopeless!
@@ -2789,8 +2785,7 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
         rotationSmuggle_tmp, hasteFactor, localInterruptAnim, preferPassAndShot);
     // 2027.26: no save clip reaches a shot into the corner (the hard-shot reach is reduced on
     // purpose) - the keeper used to stand still. He now dives at it anyway: the dive is picked
-    // with a wide reach and the shot is marked as beaten, so the touch is skipped and the ball
-    // goes in past his hands (see the Deflect touch in this file and Match::IsKeeperBeatenShot).
+    // with a wide reach.
     Player* shooter = match->GetTeam(1 - team->GetID())->GetLastTouchPlayer();
     const Vector3 ballNow = match->GetBall()->Predict(0), ballVel = match->GetBall()->GetMovement();
     // 2027.55: also when some clip was found: the first one "in reach" often left the hands half

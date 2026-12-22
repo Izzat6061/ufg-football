@@ -2,6 +2,7 @@
 #ifndef _HPP_HUMANOIDBASE
 #define _HPP_HUMANOIDBASE
 
+#include "../../filmmotion.hpp"
 #include "../../../gamedefines.hpp"
 #include "../../../utils.hpp"
 #include "../../AIsupport/mentalimage.hpp"
@@ -10,7 +11,6 @@
 #include "scene/scene3d/node.hpp"
 #include "systems/graphics/skinrotation.hpp"
 #include "systems/graphics/mobile_skinning.hpp" // UFG_RENDER_SKIN
-#include "../../mobilegoalcelebration.hpp"
 #include "footik.hpp"
 #include <array>
 
@@ -270,8 +270,9 @@ public:
   void Put();
   // Separate, reversible render pose; never Process() while a match is paused.
   // mode 3 (2027.7 trailer walk-out): wallTime_ms is the match time, slot = team*16+order.
-  void PutMobileBreakPresentation(int mode,unsigned long wallTime_ms,int slot=-1);
-  void PutMobileGoalPresentation(const ufg::GoalScene& scene,int actor,unsigned long time_ms);
+  void PutMobileBreakPresentation(int mode,unsigned long wallTime_ms);
+  // 2027.57: the drawn body takes a recorded pose; `origin` and `yaw` lay the track on the pitch.
+  void PutFilmPose(const ufg::film::Pose& pose, const Vector3& origin, float yaw);
 
   virtual void CalculateGeomOffsets();
   void SetOffset(const std::string& nodeName, float bias, const Quaternion& orientation,
@@ -328,8 +329,6 @@ protected:
   Vector3 breakRenderOrigin;
   Animation* breakWalk=nullptr;
   Animation* breakIdle=nullptr;
-  Animation* trailerJog=nullptr;
-  Animation* trailerStand=nullptr;  // 2027.8 walk-out: a jog cycle blended half-way to idle
   struct BreakRenderNode {boost::intrusive_ptr<Node> node;Vector3 position;Quaternion rotation;};
   std::vector<BreakRenderNode> breakRenderSaved;
   // UFG_BREAK_RENDER_FIELDS_END
@@ -492,7 +491,6 @@ protected:
   // 2027.30 keeper hand IK (render-only): around the touch of a save clip the saving hand(s)
   // reach the real ball instead of the point the clip expected it at.
   void ApplyKeeperHandIK();
-  void ApplyTrailerDive();
   boost::intrusive_ptr<Node> handIkNodes[2][2];  // [left/right][shoulder, elbow]
   const Animation* handIkAnim = nullptr;
   int handIkTouch = -1;

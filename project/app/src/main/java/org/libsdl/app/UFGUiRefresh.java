@@ -2,7 +2,7 @@
 package org.libsdl.app;
 final class UFGUiRefresh {
   static boolean live(UFGMobileModel model) {
-    return "playing".equals(model.kind) && !model.introRunning() && !model.transition;
+    return "playing".equals(model.kind) && !model.introRunning() && !model.transition && model.sentOffMs < 0;
   }
   static boolean redraw(UFGMobileModel previous, UFGMobileModel next) {
     if (!live(previous) || !live(next) || previous.epoch != next.epoch)

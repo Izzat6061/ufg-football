@@ -115,10 +115,27 @@ public final class UFGActivity extends SDLActivity {
       menuMusic.update(menu, volume, startupFinished());
     }
   }
-  void trailerMusicState(int cue, long cueMs, float volume) {
+  void trailerMusicState(boolean shown, boolean runs, float filmMs, float volume) {
     if (trailerMusic != null)
-      trailerMusic.update(cue, cueMs, volume);
+      trailerMusic.update(shown, runs, filmMs, volume, android.os.SystemClock.uptimeMillis());
   }
+  static final int STORAGE_REQUEST = 2757;
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+    if (request == STORAGE_REQUEST) {
+      if (mobile != null)
+        mobile.recordTrailer(false);
+      return;
+    }
+    super.onRequestPermissionsResult(request, permissions, results);
+  }
+  /** 2027.57: called by the game's render thread for every frame of a recorded film. */
+  static boolean filmFrame(int index, int width, int height) {
+    if (index == 0)
+      UFGFilmRecorder.collect();
+    return UFGFilmRecorder.frame(index, width, height);
+  }
+  static native void nativeFilmRecorder();  // project/jni/mobile_film.cpp keeps this class
   void menuMusicLoading() {
     if (menuMusic != null)
       menuMusic.loading();
@@ -202,6 +219,11 @@ public final class UFGActivity extends SDLActivity {
     UFGScreen.immersive(this);  // 2027.23: under the notch / punch hole on every phone
     menuMusic = new UFGMenuMusic(this);
     trailerMusic = new UFGTrailerMusic(this);
+    try {
+      nativeFilmRecorder();
+    } catch (UnsatisfiedLinkError ignored) {
+      // without it the trailer can be watched, not recorded
+    }
     room = new UFGRoomController(this);
     controls = new UFGControls(this);
     mobile = new UFGMobileView(this, controls);
@@ -390,6 +412,7 @@ public final class UFGActivity extends SDLActivity {
       menuMusic.foreground(false);
     if (trailerMusic != null)
       trailerMusic.foreground(false);
+    UFGFilmRecorder.cancel("Игра была свёрнута: запись остановлена, видео не сохранено.");
     if (startup != null)
       startup.suspend();
     if (mobile != null)

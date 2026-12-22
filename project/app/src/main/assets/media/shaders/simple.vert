@@ -119,6 +119,12 @@ vec3 fanShirt(uint h,int sector,float x){
   c=max(mix(vec3(l),c,.86),vec3(.010));
   return c*(.90+float((h>>25)&7u)*.028);
 }
+// 2027.57 the second colour of what a fan wears: scarf, sleeves, stripes (mobile.frag, fanDress).
+vec3 fanAccent(uint h,int sector,float x){
+  vec3 primary=x<0.0?crowdhomeprimary:crowdawayprimary,secondary=x<0.0?crowdhomesecondary:crowdawaysecondary;
+  vec3 c=sector!=0&&(h>>7)%100u>=86u?primary:secondary;
+  return max(c,vec3(.012));
+}
 void main(void) {
   mat4 worldMatrix=modelMatrix;
   if(crowdparams.x>1.5&&crowdinstancecount>0){
@@ -276,8 +282,8 @@ void main(void) {
           // Deep initial punch + outward traveling wave ring + damped elastic whip-back.
           float mainWave=exp(-age*1.85)*(0.66*cos(age*14.5-dist*2.8)+0.34);
           float tremor=exp(-age*3.2)*0.18*sin(age*26.0-dist*5.2)*ringEnv;
-          float rest=clamp(abs(netimpact.x)-55.3,0.0,1.6)*0.42*exp(-d2/0.55);
-          float push=(netimpactparams.x*(1.05*mainWave*pocket+0.32*mainWave*ringEnv+tremor)+rest)*anchor;
+          float rest=clamp(abs(netimpact.x)-55.3,0.0,1.6)*0.26*netimpactparams.x*exp(-d2/0.55)*(1.0-smoothstep(1.2,4.6,age));
+          float push=(netimpactparams.x*(0.62*mainWave*pocket+0.24*mainWave*ringEnv+tremor)+rest)*anchor;
           worldPosition.x+=sign(worldPosition.x)*push;
           // Side netting whips outward laterally; roof net lifts/billows vertically.
           worldPosition.y+=sideMask*sign(worldPosition.y)*push*0.58;
@@ -314,6 +320,14 @@ void main(void) {
 	frag_tangent = normalMatrix * tangent;
 	frag_bitangent = normalMatrix * bitangent;
   frag_texcoord = texcoord;
+  if(crowdparams.x>.5){
+    // no normal map on people: these two carry the place on the body (standing) and the accent
+    vec3 at=worldMatrix[3].xyz;
+    bool near=crowdparams.x>1.5;
+    frag_tangent=near?position.xyz:vec3(0.0);
+    frag_bitangent=near?fanAccent(frag_crowd_seed,at.y<43.0?1:fanSector(at),at.x)
+                       :fanAccent(frag_crowd_seed,fanSector(vec3(frag_crowd_shirt_band,worldPosition.z)),frag_crowd_shirt_band.x);
+  }
   frag_world_position = worldPosition.xyz;
   frag_local_height=animatedPosition.z;
 

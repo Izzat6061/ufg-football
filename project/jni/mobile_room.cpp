@@ -121,7 +121,7 @@ Actor Capture(PlayerBase* p, int side, int slot) {
   a.nodes[0] = ReadNode(p->GetHumanoidNode());
   const auto& map = p->GetNodeMap();
   for (int i = 0; i < 13; i++) {
-    auto n = map.find(GoalBoneName(i));
+    auto n = map.find(film::BoneName(i));
     if (n != map.end())
       a.nodes[i + 1] = ReadNode(n->second);
   }
@@ -134,7 +134,7 @@ void Apply(PlayerBase* p, const Actor& a, const Actor& b, float blend) {
   ApplyNode(humanoid, a.nodes[0], b.nodes[0], blend);
   const auto& map = p->GetNodeMap();
   for (int i = 0; i < 13; i++) {
-    auto n = map.find(GoalBoneName(i));
+    auto n = map.find(film::BoneName(i));
     if (n != map.end())
       ApplyNode(n->second, a.nodes[i + 1], b.nodes[i + 1], blend);
   }

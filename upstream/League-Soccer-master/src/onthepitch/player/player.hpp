@@ -100,6 +100,7 @@ public:
     cardEffectiveTime_ms = giveTime_ms;
   }
   int GetCards() const { return cards; }
+  void SetCardEffective(unsigned long time_ms) { cardEffectiveTime_ms = time_ms; }  // 2027.57
 
   void SendOff();
 

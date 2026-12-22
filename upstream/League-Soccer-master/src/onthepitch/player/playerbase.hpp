@@ -74,8 +74,9 @@ public:
   virtual void PreparePutBuffers(unsigned long snapshotTime_ms);
   virtual void FetchPutBuffers(unsigned long putTime_ms);
   void Put();
-  void PutMobileBreakPresentation(int mode,unsigned long wallTime_ms,int slot=-1){humanoid->PutMobileBreakPresentation(mode,wallTime_ms,slot);}
-  void PutMobileGoalPresentation(const ufg::GoalScene& scene,int actor,unsigned long time_ms){humanoid->PutMobileGoalPresentation(scene,actor,time_ms);}
+  void PutMobileBreakPresentation(int mode,unsigned long wallTime_ms){humanoid->PutMobileBreakPresentation(mode,wallTime_ms);}
+  void PutFilmPose(const ufg::film::Pose& pose,const Vector3& origin,float yaw){humanoid->PutFilmPose(pose,origin,yaw);}
+  void HideMobileBody(){humanoid->HideMobileBody();}
 
   void UpdateFullbodyNodes() { humanoid->UpdateFullbodyNodes(); }
   void HideMobileReplica() { humanoid->Hide(); } // UFG_ROOM

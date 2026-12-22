@@ -115,6 +115,7 @@ bool Team::SwapMobileLineup(int firstID,int secondID,boost::intrusive_ptr<Node> 
     players[a]->CastHumanoid()->ResetPosition(outgoingPosition,match->GetBall()->Predict(0));
     mobileRetired.push_back(firstID);++mobileSubstitutions;
     if(designatedTeamPossessionPlayer==players[b].get())designatedTeamPossessionPlayer=players[a].get();
+    ForgetPlayer(players[b].get());
     HumanGamersSelectAnyone();
   }
   if(players[a]->IsActive())players[a]->SetDynamicFormationEntry(GetFormationEntry(players[a]->GetID()));
@@ -360,7 +361,13 @@ void Team::ResetSituation(const Vector3& focusPos) {
   lastTouchPlayer = 0;
   lastTouchType = e_TouchType_None;
 
+  // 2027.57: the first man of the list may have been sent off (the goalkeeper).
   designatedTeamPossessionPlayer = players.at(0).get();
+  for (auto& player : players)
+    if (player->IsActive()) {
+      designatedTeamPossessionPlayer = player.get();
+      break;
+    }
 
   for (unsigned int i = 0; i < players.size(); i++) {
     if (players.at(i)->IsActive()) {
@@ -410,6 +417,27 @@ void Team::DeselectPlayer(Player* player) {
       }
     }
   }
+}
+
+void Team::ForgetPlayer(Player* gone) {
+  for (Player*& toucher : lastTouchPlayers)
+    if (toucher == gone)
+      toucher = nullptr;
+  if (lastTouchPlayer == gone) {
+    lastTouchPlayer = nullptr;
+    lastTouchType = e_TouchType_None;
+  }
+  if (mobileReceiver == gone->GetID() || mobilePasser == gone->GetID())
+    CancelMobileReception();
+  if (teamController)
+    teamController->ForgetPlayer(gone);
+  DeselectPlayer(gone);
+  if (designatedTeamPossessionPlayer == gone)
+    for (auto& player : players)
+      if (player.get() != gone && player->IsActive()) {
+        designatedTeamPossessionPlayer = GetBestPossessionPlayer();
+        break;
+      }
 }
 
 void Team::RelaxFatigue(float howMuch) {

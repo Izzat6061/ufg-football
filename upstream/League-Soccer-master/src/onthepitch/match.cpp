@@ -223,16 +223,18 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
         careerCoachTeam = t;
   }
   // UFG_CAREER_FOCUS_END
-  // UFG_TRAILER_INIT: consumed once, like the career setup. Every match starts in real time.
-  EnvironmentManager::GetInstance().SetGameTimeScale(1.f);
+  // UFG_TRAILER_INIT: consumed once, like the career setup.
   if (GetConfiguration()->GetBool("mobile_trailer", false)) {
     GetConfiguration()->SetBool("mobile_trailer", false);
-    trailer = TrailerState();
     trailer.active = true;
     matchImportance = ufg::kFinal;  // the film is of a final: the banner goes up behind the goal
-    EnvironmentManager::GetInstance().SetGameTimeScale(1.f);
+    StartTrailer();
   }
 
+#ifdef __ANDROID__
+  if (!goalReels.Load())
+    SDL_Log("UFG goals: a celebration is missing");
+#endif
   std::vector<Player*> activePlayers;
   teams[0]->GetActivePlayers(activePlayers);
   designatedPossessionPlayer = activePlayers.at(0);
@@ -728,7 +730,9 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
 }
 
 Match::~Match() {
-  EnvironmentManager::GetInstance().SetGameTimeScale(1.f);  // never leave a trailer slow-mo
+#ifdef __ANDROID__
+  ufg::filmStandsSeconds.store(-1.f);
+#endif
   ufg::TouchInputYaw() = 0.f;
   ufg::CoachInstruction() = -1;
 }
@@ -1236,11 +1240,28 @@ void Match::GameOver() {
   gameOver = true;
 }
 
+void Match::ForgetPlayer(Player* gone) {
+  if (!gone)
+    return;
+  if (ballRetainer == gone)
+    SetBallRetainer(nullptr);
+  Team* own = teams[gone->GetTeamID()].get();
+  own->ForgetPlayer(gone);
+  if (designatedPossessionPlayer == gone)
+    designatedPossessionPlayer = own->GetDesignatedTeamPossessionPlayer();
+  std::vector<Player*> opponents;
+  teams[1 - gone->GetTeamID()]->GetActivePlayers(opponents);
+  for (Player* p : opponents)
+    if (p->GetManMarkingID() == gone->GetID())
+      p->SetManMarkingID(-1);
+}
+
 // UFG_MOBILE_LINEUP_BEGIN
 bool Match::SwapMobileLineup(int side,int firstID,int secondID) {
   if(side<0||side>1||!pause)return false;
   bool changed=teams[side]->SwapMobileLineup(firstID,secondID,fullbodyNode,colorCoords);
   if(changed&&!designatedPossessionPlayer->IsActive())designatedPossessionPlayer=teams[side]->GetDesignatedTeamPossessionPlayer();
+  if(changed&&ballRetainer&&!ballRetainer->IsActive())SetBallRetainer(nullptr);
   return changed;
 }
 // UFG_MOBILE_LINEUP_END
@@ -1294,7 +1315,8 @@ void Match::UpdateCrowdAudio() {
 
   const float effectiveExcitement = clamp(excitement + excitementEventBoost, 0.0f, 1.0f);
   const float masterVolume = clamp(GetConfiguration()->GetReal("audio_volume", 0.5f), 0.0f, 1.0f);
-  const bool crowdMuted = masterVolume == 0.0f || ufg::training::IsCrowdDisabled();
+  // The trailer brings its own stands (UFGTrailerMusic).
+  const bool crowdMuted = masterVolume == 0.0f || ufg::training::IsCrowdDisabled() || IsTrailer();
   const float pauseFactor = pause ? 0.22f : 1.0f;
   const float targetGain01 = (0.26f + effectiveExcitement * 0.50f) * masterVolume * pauseFactor;
   const float targetGain02 =
@@ -1414,13 +1436,12 @@ long Match::GetIntroOut_ms() const {
 }
 
 int Match::GetGoalCelebrationStyle() const {
- // 2027.17: a personal clip when the scorer has one, else one of the generic celebrations,
- // picked per goal (the same scorer varies from goal to goal).
+ // The scorer's own celebration, else one picked per goal (the same man varies from goal to goal).
  const unsigned seed=unsigned(GetGoalReplayTime_ms()/100)+(lastGoalScorer?unsigned(lastGoalScorer->GetID())*977u:0u);
- if(!lastGoalScorer||mobileLastOwnGoal)return ufg::GenericGoalStyle(seed);
+ if(!lastGoalScorer||mobileLastOwnGoal)return ufg::GoalJoyForSeed(seed);
  const auto* card=ufg::FindDonorCard(lastGoalScorer->GetPlayerData()->GetDatabaseID());
- const int personal=card?ufg::GoalStyleForModel(card->model):0;
- return personal>0?personal:ufg::GenericGoalStyle(seed);
+ const int personal=card?ufg::GoalJoyForModel(card->model):-1;
+ return personal>=0?personal:ufg::GoalJoyForSeed(seed);
 }
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
 // 2027.53: direction from the referee to the lens for the shot of the card. He faces the booked
@@ -1467,30 +1488,23 @@ void Match::UpdateIngameCamera() {
   // camera
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
   // UFG_GOAL_CAMERA_BEGIN
-  if(IsGoalScored()&&goalScoredTimer>=600&&!trailer.active){  // the film has its own (TrailerCamera)
+  if(IsGoalScored()&&goalScoredTimer>=600){
     chaseInit=false;
     if(!mobileGoalScene.ready||mobileGoalScene.serial!=GetGoalReplayTime_ms()){
       std::vector<ufg::GoalActor> cast;
       for(int side=0;side<2;side++)for(const auto& entry:teams[side]->GetAllPlayers()){
-        auto* p=entry.get();if(p->IsActive())cast.push_back({p->GetID(),side,p->GetFormationEntry().role==e_PlayerRole_GK,p->GetPosition(),p->GetPlayerData()->GetHeight(),GetGoalCelebrationStyle()});
+        auto* p=entry.get();if(p->IsActive())cast.push_back({p->GetID(),side,p->GetFormationEntry().role==e_PlayerRole_GK,p->GetPosition()});
       }
-      mobileGoalScene=ufg::BuildGoalScene(GetGoalReplayTime_ms(),GetLastGoalTeamID(),lastGoalScorer?lastGoalScorer->GetID():-1,teams[GetLastGoalTeamID()]->GetSide(),cast,pitchHalfW,pitchHalfH);
+      const int joy=GetGoalCelebrationStyle();
+      mobileGoalScene=ufg::BuildGoalScene(GetGoalReplayTime_ms(),GetLastGoalTeamID(),lastGoalScorer?lastGoalScorer->GetID():-1,teams[GetLastGoalTeamID()]->GetSide(),joy,cast,pitchHalfW,pitchHalfH);
+      mobileGoalScene.ready=mobileGoalScene.ready&&goalReels[joy].Loaded();
     }
-    if(mobileGoalScene.ready){
-      int width=0,h=0,bpp=0;GetScene2D()->GetContextSize(width,h,bpp);
-      const auto shot=ufg::SampleGoalCamera(mobileGoalScene,std::min(goalScoredTimer,GetGoalPresentationEnd_ms()-1),h>0?float(width)/h:16.f/9.f);
-      const auto d=shot.focus-shot.position;
-      const float pitch=std::atan2(-d.coords[2],d.Get2D().GetLength());
-      cameraNodePosition=shot.position;cameraOrientation.SetAngleAxis(.5f*pi-pitch,Vector3(1,0,0));
-      cameraNodeOrientation.SetAngleAxis(std::atan2(-d.coords[0],d.coords[1]),Vector3(0,0,1));
-      cameraFOV=shot.fov;cameraNearCap=shot.nearCap;cameraFarCap=220;
-    }
-    if(!trailer.active&&ufg::GoalReplayDue(goalScoredTimer,mobileGoalSkipRequested,pause,GetGoalCelebrationStyle())){mobileGoalSkipRequested=false;pause=true;sig_OnExtendedReplayMoment(this);}
+    if(ufg::GoalReplayDue(goalScoredTimer,GetGoalPresentationEnd_ms(),mobileGoalSkipRequested,pause)){mobileGoalSkipRequested=false;pause=true;sig_OnExtendedReplayMoment(this);}
     return;
   }
   mobileGoalScene.ready=false;mobileGoalSkipRequested=false;
   // UFG_GOAL_CAMERA_END
-  if (!IsGoalScored() || goalScoredTimer < 600 || trailer.active) {
+  if (!IsGoalScored() || goalScoredTimer < 600) {
     int width=0,heightPixels=0,bpp=0;GetScene2D()->GetContextSize(width,heightPixels,bpp);
     const float aspect=heightPixels>0?float(width)/heightPixels:16.f/9.f;
     Vector3 position=ball->Predict(0);const Vector3 velocity=ball->GetMovement();
@@ -1521,16 +1535,11 @@ void Match::UpdateIngameCamera() {
 #endif
 #ifdef __ANDROID__
   if (!crowdIntroFans.empty() && !IsMobilePreMatchPresentationActive()) {
-    // The film returns to the fan club after the goal: only the men with flags leave the pitch.
-    const size_t stay = trailer.active ? crowdIntroFans.size() - ufg::kFlagBearerCount : 0;
-    if (ufg::flagBearersShown.load() || !trailer.active)
-      for (size_t i = stay; i < crowdIntroFans.size(); ++i)
-        crowdIntroFans[i]->SetPosition(Vector3(0, 0, -200));  // out of every view; no scene-graph edits
+    for (auto& fan : crowdIntroFans)
+      fan->SetPosition(Vector3(0, 0, -200));  // out of every view; no scene-graph edits
     ufg::flagBearersShown.store(false);
-    if (!trailer.active) {
-      crowdIntroFans.clear();
-      ufg::crowdDetailColumns.store(crowdDetailBaseColumns);
-    }
+    crowdIntroFans.clear();
+    ufg::crowdDetailColumns.store(crowdDetailBaseColumns);
   }
 #endif
   if (!pause && IsMobilePreMatchPresentationActive()) {
@@ -1541,7 +1550,7 @@ void Match::UpdateIngameCamera() {
 #endif
     auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans,matchImportance>0);
     unsigned long heroTime=0;int heroSide=0;
-    if(Player* hero=trailer.active?nullptr:GetIntroHero(heroTime,heroSide))
+    if(Player* hero=GetIntroHero(heroTime,heroSide))
       intro=ufg::SampleHeroShot(ufg::HeroSpot(heroSide+1),Vector3(0,-1,0),heroSide+1,heroTime,hero->GetPlayerData()->GetHeight());
     const Vector3 delta=intro.focus-intro.eye;
     const float horizontal=std::hypot(delta.coords[0],delta.coords[1]);
@@ -1550,8 +1559,8 @@ void Match::UpdateIngameCamera() {
     cameraNodePosition=intro.eye;cameraFOV=intro.fov;cameraNearCap=.5f;cameraFarCap=260;
   }
   // UFG_MATCH_INTRO_END
-  if (trailer.active)
-    TrailerCamera();  // UFG_TRAILER: scripted shots replace the presentation/broadcast lens
+  if (SentOffCamera())
+    return;
     // 2026.21.5 TV close-up of the referee for cards: the camera eases in (0.45 s) to a
     // touchline-side shot at chest height, follows him while he runs to the player and shows
     // the card, then eases back to the broadcast lens. Replaces the old FollowCamera nudge,
@@ -1793,6 +1802,15 @@ void Match::Process() {
   if (const int call = ufg::CoachInstruction().exchange(-1); call >= 0)
     ApplyCoachInstruction(call);
   ufg::metrics::Scope simulationMetric(ufg::metrics::Simulation);
+  // The film does not need the match: once it has begun it only waits, and all the power of the
+  // phone goes into the picture.
+  if (trailer.active && iterations.GetData() > 12) {
+    actualTime_ms += 10;
+    iterations.Lock();
+    iterations.data++;
+    iterations.Unlock();
+    return;
+  }
   unsigned long time_ms =
       EnvironmentManager::GetInstance().GetGameTime_ms() - gameSequenceInfo.startTime_ms;
   timeSincePreviousProcess_ms = time_ms - GetPreviousProcessTime_ms();
@@ -1809,8 +1827,7 @@ void Match::Process() {
   }
 
   if (!pause) {
-    // In the scripted attack of the trailer the ball is never taken off its way by a body.
-    if (IsInPlay() && !(trailer.active && trailer.stage >= 2)) {
+    if (IsInPlay()) {
       CheckBallCollisions();  // todo: should not read geoms during process
     }
 
@@ -1819,9 +1836,6 @@ void Match::Process() {
     referee->Process();
 
     // ball
-
-    if (trailer.active)
-      ProcessTrailer();  // UFG_TRAILER: may steer the scripted shot before the ball moves
 
     previousBallPos = ball->Predict(0);
     ball->Process();
@@ -1997,11 +2011,10 @@ void Match::Process() {
           Player* scorer = teams[t1goal ? 1 : 0]->GetLastTouchPlayer();
           if (keeper)
             std::printf("[keeper] goal t=%lu conceded by team %d: keeper function %d, ball %.1f m "
-                        "from him, shot %ld ms ago, beaten roll %d\n",
+                        "from him, shot %ld ms ago\n",
                         actualTime_ms, keeper->GetTeamID(), (int)keeper->GetCurrentFunctionType(),
                         (GetBall()->Predict(0) - keeper->GetPosition()).GetLength(),
-                        scorer ? long(actualTime_ms) - long(scorer->GetLastTouchTime_ms()) : -1L,
-                        scorer ? (int)IsKeeperBeatenShot(scorer->GetLastTouchTime_ms()) : -1);
+                        scorer ? long(actualTime_ms) - long(scorer->GetLastTouchTime_ms()) : -1L);
         }
 
         const std::vector<IHIDevice*>& controllers = GetControllers();
@@ -2071,6 +2084,7 @@ void Match::Process() {
     // to one second away here as soon as the clip began, which broke the clip off.)
     if (GetReferee() && officials && officials->GetReferee() &&
         GetReferee()->GetCardSequence().Active() &&
+        GetReferee()->GetCardSequence().phase != ufg::CardPhase::Leaving &&
         GetReferee()->GetBuffer().stopTime + 1000 < GetActualTime_ms())
       refereeWanted = true;
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
@@ -2101,8 +2115,6 @@ void Match::Process() {
       const float t = std::clamp((30.f - toGoal) / 22.f, 0.f, 1.f);
       target = .8f * t * t * (3.f - 2.f * t);
     }
-    if (trailer.active)  // the fans of the film sing and jump from the first picture
-      target = trailer.stage == 2 ? std::max(target, .55f) : 1.f;
     {
       // Ball inside a goal (behind the line, between the posts, under the bar):
       // drive the net billow. A new entry restarts the ripple.
@@ -2132,6 +2144,7 @@ void Match::Process() {
   }
 #endif
 
+  UpdateSentOff();
   if (autoUpdateIngameCamera)
     UpdateIngameCamera();
 
@@ -2357,7 +2370,7 @@ void Match::Process() {
       ufg::SoftCut(ufg::offside::kCutOut_ms, ufg::offside::kCutOut_ms);
     if (due && (!live || IsGoalScored() || ufg::room::Active())) {
       ufg::offside::replayDue_ms.store(0);
-    } else if (due && nowMs >= due && !pause && !trailer.active) {
+    } else if (due && nowMs >= due && !pause) {
       ufg::offside::replayDue_ms.store(0);
       if (ufg::offside::ReplayWindow(ufg::FirstMobileReplayFrame(), ufg::LastMobileReplayFrame(),
                                      call.passTime_ms).available) {
@@ -2517,7 +2530,6 @@ void Match::PreparePutBuffers() {
 
   buf_mobileGoalScene=mobileGoalScene;buf_mobileGoalScene.ready=mobileGoalScene.ready&&!pause;
   buf_mobileGoalTime=goalScoredTimer;
-  if(trailer.active&&trailer.scene.ready){buf_mobileGoalScene=trailer.scene;buf_mobileGoalTime=trailer.sceneTime;}
   Quaternion renderCameraOrientation=cameraOrientation,renderNodeOrientation=cameraNodeOrientation;
 #ifdef __ANDROID__
   // Camera only: do not change quaternion interpolation used by animations.
@@ -2526,7 +2538,7 @@ void Match::PreparePutBuffers() {
   static const Match* owner=nullptr;static unsigned long previousTime=0;
   static int previousShot=-1;static Quaternion previousCamera,previousNode;
   const bool reset=owner!=this||actualTime_ms<previousTime;
-  const int shot=trailer.active?1000+trailer.lastShot:IsMobilePreMatchPresentationActive()?0:(!pause&&IsGoalScored()&&ufg::GoalShot(goalScoredTimer,GetGoalCelebrationStyle())>0?10+ufg::GoalShot(goalScoredTimer,GetGoalCelebrationStyle()):4);
+  const int shot=sentOff.active?2000+sentOff.Shot(int(actualTime_ms-sentOff.start_ms)):IsMobilePreMatchPresentationActive()?0:(!pause&&mobileGoalScene.ready?10:4);
   if(reset||shot!=previousShot){buf_cameraOrientation.Clear();buf_cameraNodeOrientation.Clear();buf_cameraNodePosition.Clear();buf_cameraFOV.Clear();}
   if(!reset){
     float cameraDot=0,nodeDot=0;for(int k=0;k<4;k++){cameraDot+=previousCamera.elements[k]*renderCameraOrientation.elements[k];nodeDot+=previousNode.elements[k]*renderNodeOrientation.elements[k];}
@@ -2664,6 +2676,10 @@ void Match::FetchPutBuffers() {
 void Match::Put() {
   if (GetIterations() < 2)
     return;  // no processes done yet (todo: this is not the correct way to measure that :p)
+  if (trailer.active) {
+    PutTrailer();
+    return;
+  }
 
   // fun!
   // sunNode->SetPosition(Vector3(sin(buf_actualTime_ms * 0.001) * 3000, cos(buf_actualTime_ms *
@@ -2682,6 +2698,27 @@ void Match::Put() {
     * gameSequenceInfo.sequenceTime_ms);
   */
 
+#ifdef __ANDROID__
+  const unsigned long goalTime=(unsigned long)std::max(long(ufg::GoalStart),
+      long(fetchedbuf_mobileGoalTime)+fetchedbuf_timeDelta-long(temporalSmoother_history_ms));
+  PutGoalLens(goalTime);
+  // The lens of the red card at the time its body is drawn at: at a cut both change in one frame.
+  const unsigned long sentOffTime = (unsigned long)std::max(
+      0l, long(fetchedbuf_actualTime_ms) + fetchedbuf_timeDelta - long(temporalSmoother_history_ms));
+  if (sentOff.active && sentOffTime >= sentOff.start_ms + ufg::sentoff::CutIn) {
+    Player* man = GetPlayer(sentOff.playerID);
+    const auto lens = sentOff.LensAt(sentOffMotion, int(sentOffTime - sentOff.start_ms),
+                                     man && man->GetPlayerData() ? man->GetPlayerData()->GetHeight() : 1.8f);
+    const Vector3 delta = lens.focus - lens.eye;
+    fetchedbuf_cameraOrientation.SetAngleAxis(
+        std::atan2(delta.Get2D().GetLength(), lens.eye.coords[2] - lens.focus.coords[2]), Vector3(1, 0, 0));
+    fetchedbuf_cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D() + 1.5f * pi, Vector3(0, 0, 1));
+    fetchedbuf_cameraNodePosition = lens.eye;
+    fetchedbuf_cameraFOV = lens.fov;
+    fetchedbuf_cameraNearCap = .2f;
+    fetchedbuf_cameraFarCap = 260.f;
+  }
+#endif
   camera->SetPosition(Vector3(0, 0, 0), false);
   camera->SetRotation(fetchedbuf_cameraOrientation, false);
   cameraNode->SetPosition(fetchedbuf_cameraNodePosition, false);
@@ -2797,7 +2834,7 @@ void Match::Put() {
   }
   // 2027.56: nobody is on the pitch while the match is being presented; only the star in close-up
   // is drawn, at the touchline in front of his supporters.
-  if (IsMobilePreMatchPresentationActive() && !trailer.active) {
+  if (IsMobilePreMatchPresentationActive()) {
     unsigned long heroTime = 0;
     int heroSide = 0;
     Player* hero = GetIntroHero(heroTime, heroSide);
@@ -2916,24 +2953,9 @@ void Match::Put() {
 
 #ifdef __ANDROID__
     // UFG_GOAL_AFTER_REPLAY_BEGIN: keep the first 800ms of recorded native poses clean.
-    if(fetchedbuf_mobileGoalScene.ready){
-      const long sample=long(fetchedbuf_mobileGoalTime)+fetchedbuf_timeDelta-long(temporalSmoother_history_ms);
-      const unsigned long goalTime=unsigned(std::max(600l,sample));
-      // UFG_SOLO_BACKGROUND_BEGIN: display exclusion only, after original replay capture.
-      std::vector<Player*> background;GetActiveTeamPlayers(0,background);GetActiveTeamPlayers(1,background);
-      const auto inScene=[&](int id){for(const auto& a:fetchedbuf_mobileGoalScene.actors)if(a.id==id)return true;return false;};
-      for(auto* p:background)if(!inScene(p->GetID()))p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,-1,goalTime);
-      std::vector<PlayerBase*> backgroundOfficials;GetOfficialPlayers(backgroundOfficials);
-      for(auto* p:backgroundOfficials)p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,-1,goalTime);
-      // UFG_SOLO_BACKGROUND_END
-      for(int actor=0;actor<ufg::GoalActorCount;actor++){
-        const int id=fetchedbuf_mobileGoalScene.actors[actor].id;
-        if(id>=0){auto* p=GetPlayer(id);if(p&&p->IsActive())p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,actor,goalTime);}
-      }
-    }
+    PutGoalScene(goalTime);
     // UFG_GOAL_AFTER_REPLAY_END
-    // UFG_TRAILER: render-only walk-out, at the same moment as the camera (its buffer runs behind)
-    PutTrailerWalkout((unsigned long)std::max(0l,long(fetchedbuf_actualTime_ms)+fetchedbuf_timeDelta-long(temporalSmoother_history_ms)));
+    PutSentOff(sentOffTime);
 #endif
 
     if (GetDebugMode() == e_DebugMode_AI && GetDebugOverlay())
@@ -4111,42 +4133,33 @@ void Match::UpdateGoalNetting(bool ballTouchesNet) {
   nettingHasChanged = false;
   int sideID = (ball->GetBallGeom()->GetPosition().coords[0] < 0) ? 0 : 1;
   if (ballTouchesNet) {
-    // find vertex closest to ball
-    float shortestDistance = 100000.0f;
-    // int shortestDistanceID = 0;
-    for (unsigned int i = 0; i < nettingMeshes[sideID].size(); i++) {
-      Vector3 vertex = nettingMeshesSrc[sideID][i];
-      float distance = vertex.GetDistance(ball->GetBallGeom()->GetPosition());
-      if (distance < shortestDistance) {
-        shortestDistance = distance;
-        // shortestDistanceID = i;
-      }
-    }
-
-    // pull vertices towards ball - the closer, the more intense
+    // 2027.57: the ball pushes the cord it lies in, and only that: every wall of the net gives way
+    // outwards by as much as the ball stands in it, soft around the ball, nothing at the posts.
+    // (The whole net used to be pulled to the ball; with the ball still inside it tore into holes.)
+    const Vector3 at = ball->GetBallGeom()->GetPosition();
+    constexpr float radius = .14f, reach = 1.15f;
+    const float side = at.coords[0] < 0.f ? -1.f : 1.f, wing = at.coords[1] < 0.f ? -1.f : 1.f;
+    const float rear = std::max(0.f, std::fabs(at.coords[0]) + radius - (pitchHalfW + goalDepth)),
+                flank = std::max(0.f, std::fabs(at.coords[1]) + radius - goalHalfWidth),
+                roof = std::max(0.f, at.coords[2] + radius - goalHeight);
+    const auto near = [](float a, float b) {
+      const float k = clamp(1.f - std::sqrt(a * a + b * b) / reach, 0.f, 1.f);
+      return k * k * (3.f - 2.f * k);
+    };
     for (unsigned int i = 0; i < nettingMeshes[sideID].size(); i++) {
       const Vector3& vertex = nettingMeshesSrc[sideID][i];
-      float falloffDistance = 4.0f;
-      // float influenceBias = clamp(1.0f - (vertex.GetDistance(ball->GetBallGeom()->GetPosition())
-      // - shortestDistance) / falloffDistance, 0.0f, 1.0f);
-      float influenceBias =
-          pow(clamp((shortestDistance + 0.0001f) /
-                        (vertex.GetDistance(ball->GetBallGeom()->GetPosition()) + 0.0001f),
-                    0.0f, 1.0f),
-              1.5f);
-      // net is stuck to woodwork so lay off there
-      float woodworkTensionBiasInv = clamp(
-          (fabs(ball->GetBallGeom()->GetPosition().coords[0]) - pitchHalfW) * 2.0f, 0.0f, 1.0f);
-      influenceBias *= woodworkTensionBiasInv;
-      // http://www.wolframalpha.com/input/?i=sin%28x+*+pi+-+0.5+*+pi%29+*+0.5+%2B+0.5+from+x+%3D+0+to+1
-      influenceBias = sin(influenceBias * pi - 0.5f * pi) * 0.5f + 0.5f;
-      if (influenceBias > 0.0f) {
-        Vector3 result =
-            vertex * (1.0f - influenceBias) + ball->GetBallGeom()->GetPosition() * influenceBias;
-        static_cast<float*>(nettingMeshes[sideID][i])[0] = result.coords[0];
-        static_cast<float*>(nettingMeshes[sideID][i])[1] = result.coords[1];
-        static_cast<float*>(nettingMeshes[sideID][i])[2] = result.coords[2];
-      }
+      float* v = nettingMeshes[sideID][i];
+      const float dx = vertex.coords[0] - at.coords[0], dy = vertex.coords[1] - at.coords[1],
+                  dz = vertex.coords[2] - at.coords[2];
+      const float depth = std::fabs(vertex.coords[0]) - pitchHalfW;
+      const float loose = clamp(depth * 2.f, 0.f, 1.f);  // stuck to the woodwork
+      const auto wall = [](float distance) { return clamp(1.f - distance / .5f, 0.f, 1.f); };
+      v[0] = vertex.coords[0] +
+             side * rear * loose * near(dy, dz) * wall(std::fabs(depth - goalDepth));
+      v[1] = vertex.coords[1] + wing * flank * loose * near(dx, dz) *
+                                    wall(std::fabs(vertex.coords[1] * wing - goalHalfWidth));
+      v[2] = vertex.coords[2] +
+             roof * loose * near(dx, dy) * wall(std::fabs(vertex.coords[2] - goalHeight));
     }
     resetNetting = true;  // make sure to reset next time
     nettingHasChanged = true;
@@ -4276,5 +4289,152 @@ Match::CareerLine Match::GetCareerLine() const {
 }
 // UFG_CAREER_CAMERA_END
 
+// 2027.57 --- the celebration of a goal: its lens and its five men for the drawn moment ---------------
+void Match::PutGoalLens(unsigned long putTime_ms) {
+  ufg::film::Lens lens;
+  int shot = 0;
+  if (!fetchedbuf_mobileGoalScene.ready ||
+      !ufg::GoalLensAt(fetchedbuf_mobileGoalScene, goalReels[fetchedbuf_mobileGoalScene.joy], putTime_ms, lens, shot))
+    return;
+  const Vector3 delta = lens.focus - lens.eye;
+  fetchedbuf_cameraOrientation.SetAngleAxis(
+      std::atan2(delta.Get2D().GetLength(), lens.eye.coords[2] - lens.focus.coords[2]), Vector3(1, 0, 0));
+  fetchedbuf_cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D() + 1.5f * pi, Vector3(0, 0, 1));
+  fetchedbuf_cameraNodePosition = lens.eye;
+  fetchedbuf_cameraFOV = lens.fov;
+  fetchedbuf_cameraNearCap = .3f;
+  fetchedbuf_cameraFarCap = 220.f;
+}
+void Match::PutGoalScene(unsigned long putTime_ms) {
+  const auto& scene = fetchedbuf_mobileGoalScene;
+  const auto& reel = goalReels[scene.joy];
+  ufg::film::Lens lens;
+  int shot = 0;
+  if (!scene.ready || !ufg::GoalLensAt(scene, reel, putTime_ms, lens, shot))
+    return;
+  std::vector<PlayerBase*> everyone;
+  std::vector<Player*> men;
+  GetActiveTeamPlayers(0, men);
+  GetActiveTeamPlayers(1, men);
+  GetOfficialPlayers(everyone);
+  everyone.insert(everyone.end(), men.begin(), men.end());
+  for (auto* p : everyone)
+    p->HideMobileBody();
+  for (int i = 0; i < ufg::GoalActorCount; i++) {
+    Player* p = scene.ids[i] >= 0 ? GetPlayer(scene.ids[i]) : nullptr;
+    ufg::film::Pose pose;
+    if (p && p->IsActive() && reel.Body(reel.motion.Find("man" + std::to_string(i)), lens.scene, pose))
+      p->PutFilmPose(pose, scene.landing, scene.Yaw());
+  }
+}
+
 // UFG_TRAILER_DIRECTOR
+// 2027.57 --- the way of a sent-off player -------------------------------------------------------
+bool Match::CanShowSentOff() {
+#ifdef __ANDROID__
+  if (trailer.active || ufg::training::IsTrainingActive() || ufg::room::Active())
+    return false;
+  if (!sentOffMotion.Loaded() && !sentOffMotion.Load("media/film/sent_off.ufm"))
+    return false;
+  return sentOffMotion.Find("anger") && sentOffMotion.Find("walk");
+#else
+  return false;
+#endif
+}
+bool Match::SentOffSkipped() const {
+  return sentOff.active && sentOff.skip >= 0;
+}
+void Match::SkipSentOff() {
+  sentOffSkip.store(true);
+}
+Player* Match::GetSentOffPlayer() {
+  return sentOff.active ? GetPlayer(sentOff.playerID) : nullptr;
+}
+void Match::UpdateSentOff() {
+#ifdef __ANDROID__
+  const ufg::CardSequence* cards = referee ? &referee->GetCardSequence() : nullptr;
+  const bool leaving = cards && cards->phase == ufg::CardPhase::Leaving;
+  if (!sentOff.active && leaving) {
+    Player* man = GetPlayer(cards->offenderID);
+    const Vector3 at = man->GetPosition();
+    Vector3 toReferee = man->GetDirectionVec();
+    if (officials && officials->GetReferee())
+      toReferee = (officials->GetReferee()->GetPosition() - at).Get2D().GetNormalized(toReferee);
+    sentOff.Start(cards->offenderID, cards->leavingAt_ms, at, toReferee, pitchHalfW, pitchHalfH);
+    sentOffSkip.store(false);
+    refereeShot = 0.f;
+    ufg::SoftCut(ufg::sentoff::CutIn, ufg::sentoff::CutIn);
+  }
+  if (!sentOff.active)
+    return;
+  const int ms = int(actualTime_ms - sentOff.start_ms);
+  if (leaving) {
+    sentOff.dark_ms = cards->leavingAt_ms + cards->walkOff_ms;
+    if (sentOffSkip.load() && sentOff.skip < 0 && ms > ufg::sentoff::SkipAfter &&
+        sentOff.dark_ms > actualTime_ms + ufg::sentoff::SkipClose + 200) {
+      sentOff.skip = ms;
+      ufg::SoftCut(ufg::sentoff::SkipClose, ufg::sentoff::SkipClose, ufg::sentoff::DarkHold);
+    } else if (sentOff.skip < 0 && actualTime_ms + ufg::sentoff::CloseTime == sentOff.dark_ms) {
+      ufg::SoftCut(ufg::sentoff::CloseTime, ufg::sentoff::CloseTime, ufg::sentoff::DarkHold);
+    }
+  } else {
+    sentOff.active = false;
+  }
+#endif
+}
+bool Match::SentOffCamera() {
+#ifdef __ANDROID__
+  const int ms = sentOff.active ? int(actualTime_ms - sentOff.start_ms) : 0;
+  if (!sentOff.active || ms < ufg::sentoff::CutIn)
+    return false;
+  Player* man = GetPlayer(sentOff.playerID);
+  const float height = man && man->GetPlayerData() ? man->GetPlayerData()->GetHeight() : 1.8f;
+  const auto lens = sentOff.LensAt(sentOffMotion, ms, height);
+  const Vector3 delta = lens.focus - lens.eye;
+  cameraOrientation.SetAngleAxis(
+      std::atan2(std::hypot(delta.coords[0], delta.coords[1]), lens.eye.coords[2] - lens.focus.coords[2]),
+      Vector3(1, 0, 0));
+  cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D() + 1.5f * pi, Vector3(0, 0, 1));
+  cameraNodePosition = lens.eye;
+  cameraFOV = lens.fov;
+  cameraNearCap = .2f;
+  cameraFarCap = 260.f;
+  return true;
+#else
+  return false;
+#endif
+}
+void Match::PutSentOff(unsigned long putTime_ms) {
+#ifdef __ANDROID__
+  if (!sentOff.active || putTime_ms < sentOff.start_ms + ufg::sentoff::CutIn)
+    return;
+  const int ms = int(putTime_ms - sentOff.start_ms), shot = sentOff.Shot(ms);
+  Player* man = GetPlayer(sentOff.playerID);
+  const auto* track = sentOffMotion.Find(sentOff.TrackName(shot));
+  ufg::film::Pose pose;
+  if (!man || !man->IsActive() || !track || !ufg::film::Motion::Sample(*track, sentOff.TrackTime(shot, ms), pose))
+    return;
+  man->PutFilmPose(pose, sentOff.Origin(sentOffMotion, shot), sentOff.yaw[shot]);
+  // Nobody stands between the lens and him, or walks through him.
+  const Vector3 eye = fetchedbuf_cameraNodePosition.Get2D();
+  const Vector3 at = sentOff.Steady(sentOffMotion, shot, ms, .1f);
+  const Vector3 line = at - eye;
+  std::vector<PlayerBase*> others;
+  std::vector<Player*> men;
+  GetActiveTeamPlayers(0, men);
+  GetActiveTeamPlayers(1, men);
+  GetOfficialPlayers(others);
+  others.insert(others.end(), men.begin(), men.end());
+  for (auto* p : others) {
+    if (p == man)
+      continue;
+    const Vector3 from = p->GetPosition().Get2D() - eye;
+    const float k = std::clamp(from.GetDotProduct(line) / std::max(.01f, line.GetDotProduct(line)), 0.f, 1.f);
+    if ((from - line * k).GetLength() < (k < .98f ? 1.0f : .8f))
+      p->HideMobileBody();
+  }
+#else
+  (void)putTime_ms;
+#endif
+}
 #include "mobiletrailer_director.inc"

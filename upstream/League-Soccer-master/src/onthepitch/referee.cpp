@@ -110,8 +110,33 @@ void Referee::Process() {
     // 2027.53 preview check with a real foul (whistle, walk, card, restart): UFG_CARD_TEST=
     // yellow | red | second | advantage - once, on the man nearest to the ball carrier.
     static const char* cardTest = std::getenv("UFG_CARD_TEST");
+    static const unsigned long cardTestAt =
+        std::getenv("UFG_CARD_TEST_AT") ? std::strtoul(std::getenv("UFG_CARD_TEST_AT"), nullptr, 10) : 20000ul;
     static bool cardTestDone = false;
-    if (cardTest && !cardTestDone && foul.hasBeenProcessed && match->GetMatchTime_ms() > 20000) {
+    // UFG_CARD_TEST=stress (2027.57): the man under control is sent off again and again, during play
+    // and without the ceremony - what the crash report of 2027.56 came from.
+    if (cardTest && std::string(cardTest) == "stress") {
+      static unsigned long next = 9000;
+      static int sent[2] = {0, 0};
+      if (match->GetMatchTime_ms() > next) {
+        next = match->GetMatchTime_ms() + 9000;
+        const int team = sent[0] <= sent[1] ? 0 : 1;
+        Player* man = match->GetTeam(team)->GetDesignatedTeamPossessionPlayer();
+        if (sent[team] == 2)  // once the keeper
+          for (const auto& p : match->GetTeam(team)->GetAllPlayers())
+            if (p->IsActive() && p->GetFormationEntry().role == e_PlayerRole_GK)
+              man = p.get();
+        if (sent[team] < 4 && man && man->IsActive()) {
+          sent[team]++;
+          std::printf("[card] stress: player %d of team %d sent off at %lu\n", man->GetID(), team,
+                      match->GetMatchTime_ms());
+          std::fflush(stdout);
+          man->GiveRedCard(match->GetActualTime_ms());
+        }
+      }
+      cardTestDone = true;
+    }
+    if (cardTest && !cardTestDone && foul.hasBeenProcessed && match->GetMatchTime_ms() > cardTestAt) {
       Player* victim = match->GetDesignatedPossessionPlayer();
       Player* offender = nullptr;
       float nearest = 1000.f;
@@ -237,7 +262,7 @@ void Referee::Process() {
 #ifdef __ANDROID__
           // Preserve the full goal broadcast until its replay handoff.
           buffer.prepareTime = match->GetActualTime_ms() +
-                               (match->IsTrailer() ? 60000 : match->GetGoalPresentationEnd_ms());
+                               match->GetGoalPresentationEnd_ms();
 #else
           buffer.prepareTime = match->GetActualTime_ms() + 6000;
 #endif
@@ -461,8 +486,6 @@ void Referee::AlterSetPiecePrepareTime(unsigned long newTime_ms, unsigned long w
 static bool relaxTestActive() { return std::getenv("UFG_OFFSIDE_RELAX") != nullptr; }
 
 void Referee::BallTouched() {
-  if (match->IsTrailer())  // the film is directed: nobody is offside in it
-    return;
   // check for offside player receiving the ball
   if (ufg::training::IsDrill()) {  // 2027.47: no offside in training drills
     offsidePlayers.clear();
@@ -877,13 +900,23 @@ void Referee::ProcessCards() {
     } else {
       cardOffender = job.offender;
       cards.Start(job.offender->GetID(), job.red, job.secondYellow, now);
+#ifdef __ANDROID__
+      // 2027.57: he is seen leaving the pitch, once per card and only when his recording is there.
+      if (cards.SendsOff() && match->CanShowSentOff())
+        cards.walkOff_ms = ufg::sentoff::Dark;
+#endif
     }
   }
   if (cards.Active()) {
     const CardJob job = cardJobs.front();
     PlayerBase* referee =
         match->GetOfficials() ? static_cast<PlayerBase*>(match->GetOfficials()->GetReferee()) : nullptr;
-    if (!referee || (!job.offender->IsActive() && !cards.announced)) {
+    if (cards.phase == ufg::CardPhase::Leaving) {
+      if (match->SentOffSkipped())
+        cards.HurryWalk(now, ufg::sentoff::SkipClose);
+      job.offender->SetCardEffective(cards.EffectiveAt_ms(now));
+      cards.Update(now, 0.f, 1.f, false);
+    } else if (!referee || (!job.offender->IsActive() && !cards.announced)) {
       cards.Finish();  // substituted from the pause menu meanwhile, or nobody to show it
     } else if (!job.offender->IsActive()) {
       cards.Update(now, 0.f, 1.f, true);  // sent off as the clip ended: only the pause is left
@@ -894,7 +927,11 @@ void Referee::ProcessCards() {
                    referee->GetCurrentFunctionType() == e_FunctionType_Special);
     }
     if (cards.TakeAnnouncement(now))
-      BookCard(job, std::max(now, cards.showStartedAt_ms + cards.ShowLength_ms()), true);
+      BookCard(job, cards.EffectiveAt_ms(now), true);
+    if (cards.phase == ufg::CardPhase::Done && cards.leavingAt_ms) {
+      buffer.prepareTime = cards.HoldRestart(buffer.prepareTime, now);
+      buffer.startTime = buffer.prepareTime + 2600;
+    }
     if (cards.Active()) {
       buffer.prepareTime = cards.HoldRestart(buffer.prepareTime, now);
       buffer.startTime = buffer.prepareTime + 2000;

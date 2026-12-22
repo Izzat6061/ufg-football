@@ -906,6 +906,14 @@ media/donor/leagues.tsv
 media/donor/native_aliases.tsv
 media/donor/player_aliases.tsv
 media/donor/players.tsv
+media/film/joy_crowd.ufm
+media/film/joy_fists.ufm
+media/film/joy_knees.ufm
+media/film/joy_leap.ufm
+media/film/joy_sky.ufm
+media/film/joy_wings.ufm
+media/film/sent_off.ufm
+media/film/trailer.ufm
 media/fonts/alegreya/AlegreyaSans-ExtraBold.ttf
 media/fonts/alegreya/AlegreyaSansSC-Black.ttf
 media/fonts/alegreya/AlegreyaSansSC-Bold.ttf
@@ -1415,9 +1423,7 @@ media/textures/stadium/goalnetting.png
 media/textures/stadium/greenish_floor.png
 media/textures/ufg/ufg_tifo.jpg
 media/textures/white.png
-media/trailer/trailer_attack.ogg
-media/trailer/trailer_goal.ogg
-media/trailer/trailer_opening.ogg
+media/trailer/trailer_film.m4a
 media/trailer/ufg_cmu_walk_cycle.anim
 media/ui/logo.png
 media/ui/menu_career.jpg

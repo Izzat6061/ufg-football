@@ -183,6 +183,15 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     p.setColor(color);
     c.drawText(text, x, y, p);
   }
+  public void displayShade(String text, float x, float y, float size, int from, int to) {
+    p.setTypeface(display);
+    p.setTextSize(size);
+    p.setColor(0xff000000);
+    p.setShader(new android.graphics.LinearGradient(0, y - size * .74f, 0, y, from, to,
+        android.graphics.Shader.TileMode.CLAMP));
+    c.drawText(text, x, y, p);
+    p.setShader(null);
+  }
   public float displayWidth(String text, float size) {
     p.setTypeface(display);
     p.setTextSize(size);

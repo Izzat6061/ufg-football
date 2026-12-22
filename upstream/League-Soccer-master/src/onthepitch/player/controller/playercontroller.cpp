@@ -298,34 +298,7 @@ void PlayerController::_KeeperDeflectCommand(PlayerCommandQueue& commandQueue,
       const unsigned long reactMs = 140 + (unsigned long)((1.0f - reaction) * 120.0f);
       if (match->GetActualTime_ms() - shooter->GetLastTouchTime_ms() < reactMs)
         return;
-      // UFG 2027: not every reachable shot is saved. A hard shot into the side netting, far
-      // from the keeper, beats him now and then (CPU logs: 0 goals from 16 shots on target).
-      // One roll per shot (keyed on the shot's touch time), never for weak or central shots.
-      static unsigned long rolledShot = ~0ul;
-      static bool beaten = false;
-      if (shooter->GetLastTouchTime_ms() != rolledShot) {
-        rolledShot = shooter->GetLastTouchTime_ms();
-        const Vector3 b = match->GetBall()->Predict(0), v = match->GetBall()->GetMovement();
-        const float goalX = player->GetPosition().coords[0];
-        float lateral = 0.0f;
-        if (std::fabs(v.coords[0]) > 1.0f) {
-          const float y = b.coords[1] + v.coords[1] * (goalX - b.coords[0]) / v.coords[0];
-          lateral = std::fabs(y - player->GetPosition().coords[1]);
-        }
-        const float speed = v.GetLength();
-        const float handling = clamp(CastPlayer()->GetStat("technical_ballcontrol"), 0.0f, 1.0f);
-        const float chance = clamp((lateral - 1.3f) * 0.20f + (speed - 27.0f) * 0.012f, 0.0f, 0.28f) *
-                             (1.25f - 0.5f * (reaction + handling) * 0.5f);
-        // 2027.28: no dice. Whether a shot is saved is decided by the keeper's physical reach
-        // (humanoid.cpp, deflect reach) - the roll made most goals in CPU matches. Only the
-        // trailer's scripted goal still marks the keeper as beaten.
-        (void)chance;
-        beaten = match->TrailerForcesGoal();
-      }
-      // 2027: a beaten keeper still dives (full save animation) - the miss is decided at the
-      // touch, so he no longer stands still while the ball flies into the corner.
-      if (beaten)
-        match->SetKeeperBeatenShot(shooter->GetLastTouchTime_ms());
+      // Whether a shot is saved is decided by the keeper's physical reach (humanoid.cpp).
     }
   }
 

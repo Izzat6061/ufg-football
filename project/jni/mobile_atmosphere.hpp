@@ -8,9 +8,10 @@ namespace ufg {
 //    match), the big flags of the bearers on the pitch before kick-off, and in an important
 //    match the giant UFG banner (tifo) the fans raise behind the goal;
 //  - light: the lamps' glare and the blue shafts of light under the roof of an evening match.
-// Opaque and depth-writing: call before the sky.
+// Opaque and depth-writing: call before the sky. timeSeconds: the clock of the stands (the wind),
+// matchSeconds: the clock of the match, on which the banner is raised.
 void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4& view,
-                     bool evening, float timeSeconds);
+                     bool evening, float timeSeconds, float matchSeconds);
 // Additive: call after the sky and the shadows.
 void DrawMobileFloodlights(const blunted::Matrix4& projection, const blunted::Matrix4& view,
                            bool evening, float timeSeconds);

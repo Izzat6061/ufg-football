@@ -9,7 +9,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include "onthepitch/mobiletrailer.hpp"
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -160,8 +159,9 @@ int main(int argc, char** argv) {
       shipped++;
     }
     std::printf("%d shipped motion-capture clips checked\n", shipped);
-    // 2027.27: the trailer walk-out's walk cycle (tools/mocap/cmu_walkout.py) lives outside
-    // media/animations; its speed must be the walk-out rail's, or the boots slide.
+    // 2027.27: the walk cycle of tools/mocap/cmu_walkout.py lives outside media/animations. 2027.57:
+    // the trailer walks to its own recordings (media/film), this one is the source of the reveal
+    // walk (tools/models/reveal_full_walk_mocap.py): the calm pace of a man who walks out.
     const std::string walkPath = std::string(animDir) + "/../trailer/ufg_cmu_walk_cycle.anim";
     if (std::filesystem::exists(walkPath)) {
       Animation walk;
@@ -169,9 +169,9 @@ int main(int argc, char** argv) {
       const float speed = std::atof(walk.GetVariable("walk_speed").c_str());
       const bool walkOk = walk.GetAnimType() == "movement" && walk.GetVariable("ufg_mocap") == "1" &&
                           walk.GetFrameCount() >= 80 && walk.GetFrameCount() <= 130 &&
-                          std::fabs(speed - ufg::trailer::WalkSpeed) < .03f * ufg::trailer::WalkSpeed;
-      std::printf("%s walk-out cycle: %d frames, %.3f m/s (rail %.2f m/s)\n", walkOk ? "PASS" : "FAIL",
-                  walk.GetFrameCount(), speed, ufg::trailer::WalkSpeed);
+                          speed > .9f && speed < 1.4f;
+      std::printf("%s walk-out cycle: %d frames, %.3f m/s\n", walkOk ? "PASS" : "FAIL",
+                  walk.GetFrameCount(), speed);
       if (!walkOk)
         failures++;
     }

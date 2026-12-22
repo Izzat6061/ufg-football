@@ -62,6 +62,39 @@ vec3 fanCloth(vec3 c,vec3 cloth){
   float shade=max(min(c.r,c.b)-c.g,0.0);
   return max(c-vec3(shade,0.0,shade),0.0)+cloth*shade*1.55;
 }
+// 2027.57 nobody comes to a match in a plain T-shirt only: scarves of the club, shirts with sleeves
+// of the second colour, a band or stripes, a cap here and there, and folds in the cloth. p: the
+// place on the body in metres (x to the left hand, y back, z up) of the person standing.
+vec3 fanDress(vec3 c,vec3 p,bool front,bool near){
+  vec3 cloth=frag_crowd_cloth,accent=frag_bitangent;
+  uint h=frag_crowd_seed;
+  uint cut=(h>>9)%12u;
+  float shirt=max(min(c.r,c.b)-c.g,0.0);
+  if(near){
+    if(cut<4u)cloth=mix(cloth,accent,smoothstep(.198,.206,abs(p.x)));  // sleeves
+    float fold=sin(p.z*34.0+3.0*sin(p.x*13.0+float(h&31u)))*sin(p.x*21.0+p.z*9.0);
+    cloth*=1.0+.13*fold;
+  }
+  if(cut==4u||cut==5u)cloth=mix(cloth,accent,smoothstep(1.150,1.156,p.z)*smoothstep(1.246,1.240,p.z));
+  if(cut==6u&&front)cloth=mix(cloth,accent,smoothstep(.42,.52,abs(fract(p.x*9.0)-.5)*2.0)*smoothstep(.20,.19,abs(p.x)));
+  vec3 dressed=max(c-vec3(shirt,0.0,shirt),0.0)+cloth*shirt*1.55;
+  if((h>>5)%10u<3u&&p.z>1.0&&p.z<1.56){
+    // the scarf: once round the neck, both ends on the chest, with bars and a fringe
+    float hem=1.02+.09*float((h>>19)&1u),middle=abs(abs(p.x)-.070);
+    float ring=smoothstep(1.418,1.426,p.z)*smoothstep(1.526,1.518,p.z)*smoothstep(.132,.124,abs(p.x));
+    float ends=front&&shirt>.02&&p.z<1.44?step(hem,p.z):0.0;
+    float worn=max(ring,ends*smoothstep(.044,.038,middle));
+    float bar=ring>.5||p.z>hem+.20?0.0:step(.58,fract((p.z-hem)*14.0+.1));
+    vec3 wool=mix(accent,mix(vec3(.012),frag_crowd_cloth,.18),bar);
+    float round_=ring>.5?.66+.42*sin((p.z-1.418)*29.0):.74+.30*smoothstep(.042,.010,middle);
+    if(near)round_*=.93+.07*sin(p.z*420.0)*sin(p.x*420.0);
+    if(ring<.5&&p.z<hem+.035)round_*=.55+.45*step(.5,fract(p.x*70.0));
+    // it lies on the shirt: a soft shade along its edges
+    dressed*=1.0-.38*ends*smoothstep(.062,.044,middle);
+    dressed=mix(dressed,wool*round_*.95,worn*step(.02,max(c.r,max(c.g,c.b))));
+  }
+  return dressed;
+}
 // 2027.34 one sun for every surface, the players' planar shadows (simple.vert) and the ball's
 // shadow: ~47 degrees high, from behind the far left stand (the near half of a TV frame is lit,
 // shadows fall towards the camera-right like an afternoon broadcast).
@@ -143,7 +176,10 @@ void main() {
     base=textureGrad(map_albedo,(frag_crowd_cells.xy+q)/vec2(32.0,8.0),dx*bounded,dy*bounded);
     if(footprint<9.0&&frag_crowd_atlas.x>.02)  // far away nobody sees the frame between two frames
       base=mix(base,textureGrad(map_albedo,(frag_crowd_cells.zw+q)/vec2(32.0,8.0),dx*bounded,dy*bounded),frag_crowd_atlas.x);
-    base.rgb=fanCloth(base.rgb,frag_crowd_cloth);
+    if(footprint<9.0){
+      float facing=floor(frag_crowd_cells.y*.5);  // 0 front, 1 half turned, 2 from the side, 3 back
+      base.rgb=fanDress(base.rgb,vec3((q.x-.5)*1.2-.03*facing,0.0,(1.0-q.y)*2.4-.04),facing<1.5,false);
+    }else base.rgb=fanCloth(base.rgb,mix(frag_crowd_cloth,frag_bitangent,(frag_crowd_seed>>5)%5u<2u?.16:.05));
     // the legs stand in the shade of the row in front
     base.rgb*=mix(1.0,.55,smoothstep(.50,.92,frag_texcoord.y));
     base.a=smoothstep(.16,.44,base.a);
@@ -198,9 +234,7 @@ void main() {
     vec2 cell=fract(frag_texcoord.st*vec2(900.0,28.0));
     base.rgb*=.86+.14*smoothstep(.0,.25,min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y))*2.0);
   }else base=texture(map_albedo,sampleUV,playerskin>0.5?-.85:(pitchsurface>0.5?-.55:0.0));
-  if(crowdparams.x>1.5){
-    base.rgb=fanCloth(base.rgb,frag_crowd_cloth);
-  }
+  if(crowdparams.x>1.5)base.rgb=fanDress(base.rgb,frag_tangent,frag_tangent.y<.02,true);
   if(goalnet>.5){
     // 2027.48 goal net: the texture is thin white threads (alpha 1) around holes (alpha 0),
     // ~16% coverage. Far away the mip levels average that to a flat alpha of ~.16, which passed

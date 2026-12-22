@@ -661,6 +661,9 @@ void Player::SendOff() {
   std::vector<Player*> activePlayers;
   team->GetActivePlayers(activePlayers);
   int remainingPlayers = activePlayers.size();
+  // 2027.57: the touch controls, the ball, set pieces and markings let go of him at once.
+  if (remainingPlayers > 0)
+    match->ForgetPlayer(this);
   if (remainingPlayers <= 6) {
     // too many red cards - forfeit
     // todo: referee should do this. also, make sure the forfeiting team will actually lose :P

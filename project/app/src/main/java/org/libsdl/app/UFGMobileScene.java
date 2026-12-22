@@ -50,6 +50,10 @@ final class UFGMobileScene {
     default void display(String text, float x, float baseline, float size, int color) {
       text(text, x, baseline, size, color, true);
     }
+    /** 2027.57 the same letters shaded from top to foot (titles of the trailer). */
+    default void displayShade(String text, float x, float baseline, float size, int from, int to) {
+      display(text, x, baseline, size, from);
+    }
     default float displayWidth(String text, float size) {
       return measure(text, size, true);
     }
@@ -210,6 +214,8 @@ final class UFGMobileScene {
     renderContent(surface, data, width, height);
     if (prematch > 0 && ("teams".equals(data.kind) || "competitions".equals(data.kind)))
       prematchLayer();
+    if (trailerAsk)
+      trailerQuestion();
     if (data.forfeitConfirm) {
       hits.clear();
       s.rect(0, 0, w, h, 0, 0xb80a0a0c);
@@ -268,6 +274,8 @@ final class UFGMobileScene {
         return;  // 2027.47: a training drill has no teams, score or clock (UFGTrainingOverlay)
       if (data.introRunning() && !data.introOver())
         presentation();
+      else if (data.sentOffMs >= 0)
+        sentOff();
       else {
         score();
         if (data.careerLive == 2)
@@ -3027,57 +3035,47 @@ final class UFGMobileScene {
     s.line(0, h * .72f, w, h * .72f, 0x45a1a1a4, 1);
     s.stroke(w * .35f, h * .79f, w * .30f, h * .13f, h * .065f, 0x30a1a1a4, 1);
   }
-  /** 2027.7 cinematic trailer: scope bars, the native director's fades and two title cards. */
-  /** The trailer's black (0..1) now; UFGMobileView draws it over the whole view (2027.27). */
-  float trailerBlack(UFGMobileModel m) {
-    // Native snapshots arrive at 10 Hz; extrapolate the fades in between (at most 150 ms).
-    long since = m.snapshotTime == 0 ? 0 : Math.max(0, Math.min(150, timeMs - m.snapshotTime));
-    return Math.max(0, Math.min(1, m.trailerBlack + m.trailerBlackRate * since));
-  }
+  // --- the trailer (2027.57) ------------------------------------------------------------------
+  /** 1: the question before the trailer - record a video or just watch. */
+  boolean trailerAsk;
+  /** The film itself carries no buttons; while it is recorded, how far it is and a way out. */
   private void trailer() {
-    // The black and the scope bars are drawn by UFGMobileView over the whole view (2027.27).
-    long since = model.snapshotTime == 0 ? 0 : Math.max(0, Math.min(150, timeMs - model.snapshotTime));
-    float a = Math.max(0, Math.min(1, model.trailerCardAlpha + model.trailerCardRate * since));
-    final int gold = 0xffffc24a;
-    if (model.trailerCard == 1 && a > 0.01f) {
-      // Opening title: one slow breath of the logo on black.
-      float cy = h / 2 + 12, grow = 1 + .04f * a;
-      center("UFG", w / 2, cy - 4, 128 * grow, alpha(WHITE, a), true, w * .8f);
-      s.rect(w / 2 - 150 * a, cy + 22, 300 * a, 2, 1, alpha(gold, a));
-      center("F O O T B A L L   2 7", w / 2, cy + 64, 26, alpha(gold, a), true, w * .8f);
-    } else if (model.trailerCard == 2 && a > 0.01f) {
-      float cy = h / 2 - 10;
-      center("ПОЧУВСТВУЙ КАЖДЫЙ МОМЕНТ", w / 2, cy - 92, 22, alpha(0xffe3e3e7, a), false, w * .8f);
-      center("UFG", w / 2, cy + 20, 112, alpha(WHITE, a), true, w * .8f);
-      s.rect(w / 2 - 140 * a, cy + 44, 280 * a, 2, 1, alpha(gold, a));
-      center("F O O T B A L L   2 7", w / 2, cy + 84, 24, alpha(gold, a), true, w * .8f);
-      center("Android  ·  2027", w / 2, cy + 128, 17, alpha(0xffbfbfc2, a), false, w * .8f);
-    } else if (model.trailerCard == 3 && a > 0.01f) {
-      // The match, low on the left while the camera comes down into the bowl.
-      float x = w * .07f - 22 * (1 - a), y = h * .775f;
-      s.rect(x, y - 82, 5, 92 * a, 1, alpha(gold, a));
-      txt("В Е Ч Е Р   Ф И Н А Л А", x + 24, y - 60, 20, alpha(gold, a), true);
-      txt("УЗБЕКИСТАН — ИСПАНИЯ", x + 24, y, 50, alpha(WHITE, a), true);
-    } else if (model.trailerCard == 4 && a > 0.01f) {
-      // On black, before the move: five men touch the ball, one of them last.
-      center("ПЯТЬ КАСАНИЙ.  ОДИН МОМЕНТ.", w / 2, h / 2 + 14, 42 + 2 * a, alpha(WHITE, a), true, w * .86f);
-      s.rect(w / 2 - 90 * a, h / 2 + 44, 180 * a, 2, 1, alpha(gold, a));
-    } else if (model.trailerCard >= 10 && a > 0.01f && !model.trailerName.isEmpty()) {
-      trailerStar(model.trailerCard - 10, model.trailerName, a);
-    }
-    // No buttons on screen: the trailer is recorded as a clean film.
+    if (!model.trailerRecording || model.trailerPlan == null)
+      return;
+    final float done = Math.max(0, Math.min(1, model.trailerMs / (float) model.trailerPlan[UFGTrailerFilm.END]));
+    final float bw = Math.min(w - 48, 760), bh = 58, x = (w - bw) / 2, y = h - bh - 14;
+    s.gradient(x, y, bw, bh, 8, 0xf0191922, 0xf00c0c11, true);
+    s.circle(x + 26, y + bh / 2, 7, alpha(0xffff3048, .55f + .45f * (float) Math.sin(timeMs / 260.0)));
+    kit.headline("ЗАПИСЬ ВИДЕО  " + Math.round(done * 100) + "%", x + 46, y + 28, 24, WHITE, bw - 210);
+    txt("Не сворачивайте игру — видео само сохранится в галерею", x + 46, y + 47, 12.5f, MUTED, false);
+    s.rect(x, y + bh - 4, bw, 4, 0, 0x30ffffff);
+    s.rect(x, y + bh - 4, bw * done, 4, 0, UFGMenuKit.RED);
+    navButton("local.trailerStop", "Отмена", x + bw - 146, y + 8, 134, 40, false);
   }
-  private static final String[] TRAILER_WORDS = {"Т Е М П", "С К О Р О С Т Ь", "М А Г И Я", "Г Е Н И Й", "С И Л А"};
-  /** 2027.56 one of the five in close-up: his word, his name, a line that runs out under it. */
-  private void trailerStar(int star, String name, float a) {
-    final float x = w * .07f - 26 * (1 - a), y = h * .775f, size = 60;
-    final String shown = trim(name.toUpperCase(java.util.Locale.ROOT), size, true, w * .55f);
-    if (star >= 0 && star < TRAILER_WORDS.length)
-      txt(TRAILER_WORDS[star], x, y - 66, 20, alpha(0xffffc24a, a), true);
-    // A soft shade keeps the letters readable on a light shirt or a lit lawn.
-    txt(shown, x + 3, y + 3, size, alpha(0xff000000, a * .55f), true);
-    txt(shown, x, y, size, alpha(WHITE, a), true);
-    s.rect(x, y + 18, s.measure(shown, size, true) * a, 4, 2, alpha(0xffe11c38, a));
+  /** "Record a video?" over the settings. */
+  private void trailerQuestion() {
+    hits.clear();
+    s.rect(0, 0, w, h, 0, 0xc4060608);
+    final float dw = Math.min(w * .72f, 720), dh = 356, dx = (w - dw) / 2, dy = Math.max(10, (h - dh) / 2);
+    s.gradient(dx, dy, dw, dh, 6, 0xff1d1d24, 0xff0d0d11, true);
+    s.rect(dx, dy, dw, 5, 0, UFGMenuKit.RED);
+    kit.headline("ЗАПИСАТЬ ВИДЕО?", dx + 34, dy + 62, 44, WHITE, dw - 68);
+    txt("Трейлер от начала до конца, со звуком: Full HD, 60 кадров в секунду", dx + 36, dy + 92, 15, MUTED, false);
+    String[][] options = {{"record", "ЗАПИСАТЬ И СОХРАНИТЬ", "В галерею, 2–6 минут"},
+        {"watch", "ПРОСТО ПОСМОТРЕТЬ", "Без записи"}};
+    for (int i = 0; i < options.length; i++) {
+      final float y = dy + 112 + i * 76, rh = 68, d = rh * UFGMenuKit.LEAN / 2, x = dx + 30 + d, bw = dw - 60 - 2 * d;
+      final boolean down = "local.trailer".equals(pressedId) && options[i][0].equals(pressedValue);
+      if (i == 0)
+        kit.leanShade(x, y, bw, rh, down ? 0xffff4257 : 0xfff01f39, down ? 0xffc8102a : 0xffb80c22, true);
+      else
+        kit.lean(x, y, bw, rh, down ? 0xff45454f : 0xff26262e);
+      kit.headline(options[i][1], x + 28, y + rh / 2 + 11, 31, WHITE, bw * .64f);
+      txt(options[i][2], x + bw - 26 - s.measure(options[i][2], 15, false), y + rh / 2 + 5, 15,
+          i == 0 ? 0xffffdfe2 : MUTED, false);
+      hit("local.trailer", options[i][0], dx + 30, y, dw - 60, rh);
+    }
+    navButton("local.trailer", "Отмена", dx + 30, dy + dh - 72, dw - 60, 50, false);
   }
   /** 2027.56 black (0..1) over the whole view at the end of the presentation: the picture goes,
    *  the teams take their places behind it, it opens again. UFGMobileView draws it. */
@@ -3120,6 +3118,22 @@ final class UFGMobileScene {
       return;  // skipped: going to the match
     skipMark(w - 184, 38, "ПРОПУСТИТЬ");
     hit("presentation_skip", "", w - 200, 36, 172, 44);
+  }
+  /** 2027.57 a sent-off player leaves the pitch: no score and no buttons, one quiet caption. */
+  private void sentOff() {
+    float ms = model.sentOffMs + (model.snapshotTime == 0 ? 0 : Math.max(0, Math.min(400, timeMs - model.snapshotTime)));
+    float a = UFGIntroState.smooth((ms - 3700) / 500f) * UFGIntroState.smooth((7000 - ms) / 450f);
+    if (a > .01f && !model.sentOffName.isEmpty()) {
+      float x = 44 - (1 - a) * 60, y = h - 118;
+      String name = trim(UFGMenuKit.up(model.sentOffName), 44, true, w * .5f);
+      float width = Math.max(250, s.displayWidth(name, 44) + 112);
+      kit.leanShade(x, y, width, 74, alpha(0x222229, .92f * a), alpha(0x0a0a0d, .92f * a), true);
+      s.rect(x + 26, y + 15, 30, 43, 5, alpha(0xffe11c38, a));  // the card
+      kit.headline(name, x + 76, y + 42, 38, alpha(0xffffff, a), width - 96);
+      fit("удалён с поля", x + 74, y + 62, 15, alpha(0xc9c9d2, a), false, width - 96);
+    }
+    if (ms > 1000 && ms < 9400)
+      hit("sentoff_skip", "", 0, 0, w, h);  // a tap anywhere: back to the match
   }
   /** 2027.54: "ФИНАЛ", "1/4 ФИНАЛА" ... in gold, over the match card and under the banner. */
   private void stageCaption(float a, float y) {
@@ -3533,7 +3547,7 @@ final class UFGMobileScene {
         tiles.add(new String[] {"save_copy", "СОХРАНИТЬ КОПИЮ", "Прогресс — в отдельный файл"});
         tiles.add(new String[] {"save_restore", "ЗАГРУЗИТЬ КОПИЮ", "Вернуть прогресс из файла"});
       }
-      tiles.add(new String[] {"trailer", "ТРЕЙЛЕР", "Ролик на движке игры"});
+      tiles.add(new String[] {"trailer", "ТРЕЙЛЕР", "Смотреть или записать видео"});
     }
     if (model.showAbout) {
       tiles.add(new String[] {"credits", "О ПРОГРАММЕ", "Авторы и лицензии"});

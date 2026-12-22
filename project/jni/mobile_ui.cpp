@@ -1841,6 +1841,9 @@ void Process(Gui2WindowManager* manager) {
     transitionCommitted = false;
     ++epoch;
   }
+  filmShown = activeMatch && currentID == e_PageID_Game && !matchTransition;
+  if (!trailerRun)
+    filmRecording = false;
   if (matchTransition) {
     Uint32 elapsed = SDL_GetTicks() - transitionStarted;
     if (!transitionCommitted && elapsed >= 550) {
@@ -2204,9 +2207,16 @@ void Process(Gui2WindowManager* manager) {
       GetConfiguration()->SetBool("mobile_trailer", true);
       GetConfiguration()->Set("mobile_match_importance", 0);
       trailerRun = true;
+      filmFrame = -1;
+      filmWritten = 0;
+      filmRecording = command.value == "record";  // into a video, frame by frame (UFGFilmRecorder)
       worldFrames = 0;
       renderError = 0;
       page->CreatePage(e_PageID_LoadingMatch);
+      continue;
+    }
+    if (command.id == "sentoff_skip" && match) {
+      match->SkipSentOff();
       continue;
     }
     if (command.id == "trailer_skip" && match && match->IsTrailer()) {
@@ -2778,8 +2788,9 @@ void Publish(Gui2WindowManager* manager) {
   const bool interactive = playing && !match->IsMobilePreMatchPresentationActive() &&
                            (introOut < 0 || introOut > long(kIntroFade_ms + kIntroBlack_ms + 350)) &&
                            !match->IsGoalScored() && broadcastPhase.load() == 0 &&
-                           !match->IsTrailer();
+                           !match->IsTrailer() && !match->GetSentOffPlayer();
   mobilePlaying = interactive && !matchTransition;
+  mobileLiveScene = match && (id == e_PageID_Game || id == e_PageID_Replay || trailerRun);
   static HumanGamer* touchGamer = nullptr;
   static int controlledSide = 0;
   if (!interactive)
@@ -2877,8 +2888,6 @@ void Publish(Gui2WindowManager* manager) {
   static int lastEpoch = -1;
   static bool wasPlaying = false;
   const bool live = interactive && !matchTransition && !ufg::metrics::Enabled() && !room::Active();
-  // The trailer's fades and title cards are drawn by the UI: publish them at 30 Hz.
-  // The trailer's fades are extrapolated by the UI between the normal 10 Hz snapshots.
   const Uint32 publishEvery = live ? 250u : 100u;
   if (now - lastPublish < publishEvery && epoch == lastEpoch && playing == wasPlaying)
     return;
@@ -2999,6 +3008,11 @@ void Publish(Gui2WindowManager* manager) {
       << ",\"offsideName\":" << Q(match ? offsideCall.attackerName : std::string())
       << ",\"offsideDist\":" << (match ? offsideCall.distanceM : 0.f)
       << ",\"offsideReveal\":" << (match ? ufg::offside::lineReveal.load() : 0.f)
+      // 2027.57 a sent-off player leaves: who, his number and how far the scene is.
+      << ",\"sentOffMs\":" << (match && id == e_PageID_Game ? match->GetSentOffTime_ms() : -1)
+      << ",\"sentOffName\":"
+      << Q(match && match->GetSentOffPlayer() ? match->GetSentOffPlayer()->GetPlayerData()->GetLastName()
+                                              : std::string())
       << ",\"mobileSettings\":" << (id == e_PageID_Settings ? "true" : "false")
       << ",\"menuMusic\":" << (!match && id >= 0 && id != e_PageID_LoadingMatch ? "true" : "false")
       << ",\"musicVolume\":"
@@ -3176,21 +3190,21 @@ void Publish(Gui2WindowManager* manager) {
             << ",\"heroSide\":" << heroSide << ",\"heroMs\":" << heroTime
             << ",\"heroLength\":" << kHeroShot_ms;
     }
-    if (match->IsTrailer() || trailerRun)
-      out << ",\"trailerBlack\":"
-          << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game
-                  ? match->TrailerBlack()
-                  : 1.f)
-          << ",\"trailerCard\":" << match->TrailerCard()
-          << ",\"trailerCardAlpha\":" << match->TrailerCardAlpha()
-          << ",\"trailerBlackRate\":" << match->TrailerBlackRate()
-          << ",\"trailerCardRate\":" << match->TrailerCardRate()
-          << ",\"trailerName\":" << Q(match->TrailerName())
-          << ",\"trailerMusic\":"
-          << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game
-                  ? match->TrailerMusic()
-                  : 0)
-          << ",\"trailerMusicMs\":" << (match->TrailerMusic() == 1 ? match->GetActualTime_ms() : 0);
+    if (match->IsTrailer() || trailerRun) {
+      // The UI draws the title, the names and the emblem itself, from the time of the film.
+      out << ",\"trailerMs\":" << int(match->TrailerMs())
+          << ",\"trailerRuns\":"
+          << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game ? "true" : "false")
+          << ",\"trailerRecording\":" << (filmRecording.load() ? "true" : "false")
+          << ",\"trailerPlan\":[";
+      const auto plan = match->TrailerPlan();
+      for (size_t i = 0; i < plan.size(); ++i)
+        out << (i ? "," : "") << plan[i];
+      out << "],\"trailerNames\":[";
+      for (int i = 0; i < trailer::StarCount; ++i)
+        out << (i ? "," : "") << Q(match->TrailerName(i));
+      out << "]";
+    }
     out << ",\"addedMinutes\":" << match->GetAddedMinutes()
         << ",\"periodEnd\":" << match->GetPeriodEnd_ms() / 1000
         << ",\"matchPhase\":" << int(match->GetMatchPhase());

@@ -13,6 +13,8 @@ final class UFGModelParser {
     m.broadcastPhase = root.optInt("broadcastPhase");
     m.broadcastElapsed = root.optInt("broadcastElapsed");
     m.offsideReplay = root.optInt("offsideReplay");
+    m.sentOffMs = root.optInt("sentOffMs", -1);
+    m.sentOffName = root.optString("sentOffName");
     m.offsideName = root.optString("offsideName");
     m.offsideDist = (float) root.optDouble("offsideDist", 0);
     m.offsideReveal = (float) root.optDouble("offsideReveal", 0);
@@ -130,14 +132,20 @@ final class UFGModelParser {
         m.introPlan[i] = plan.getInt(i);
     m.matchImportance = root.optInt("matchImportance");
     m.actualMs = root.optInt("actualMs", m.introMs);
-    m.trailerBlack = (float) root.optDouble("trailerBlack", 1);
-    m.trailerCard = root.optInt("trailerCard");
-    m.trailerName = root.optString("trailerName");
-    m.trailerMusic = root.optInt("trailerMusic");
-    m.trailerMusicMs = root.optLong("trailerMusicMs");
-    m.trailerCardAlpha = (float) root.optDouble("trailerCardAlpha", 0);
-    m.trailerBlackRate = (float) root.optDouble("trailerBlackRate", 0);
-    m.trailerCardRate = (float) root.optDouble("trailerCardRate", 0);
+    m.trailerMs = root.optInt("trailerMs");
+    m.trailerRuns = root.optBoolean("trailerRuns");
+    m.trailerRecording = root.optBoolean("trailerRecording");
+    JSONArray cuts = root.optJSONArray("trailerPlan"), stars = root.optJSONArray("trailerNames");
+    if (cuts != null && cuts.length() >= UFGTrailerFilm.PLAN) {
+      m.trailerPlan = new int[cuts.length()];
+      for (int i = 0; i < m.trailerPlan.length; i++)
+        m.trailerPlan[i] = cuts.optInt(i);
+    }
+    if (stars != null && stars.length() >= UFGTrailerFilm.NAMES) {
+      m.trailerNames = new String[stars.length()];
+      for (int i = 0; i < m.trailerNames.length; i++)
+        m.trailerNames[i] = stars.optString(i);
+    }
     JSONArray stats = root.optJSONArray("stats");
     if (stats != null)
       for (int i = 0; i < stats.length(); i++) {

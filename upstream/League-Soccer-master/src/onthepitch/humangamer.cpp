@@ -44,14 +44,20 @@ void HumanGamer::SetSelectedPlayerID(int id) {
     if (own && own->IsActive())
       id = locked;
   }
+  // 2027.57: only somebody who is on the pitch can be controlled.
+  Player* next = id != -1 ? team->GetPlayer(id) : nullptr;
+  if (next && !next->IsActive())
+    next = nullptr;
+  if (id != -1 && !next && selectedPlayer && selectedPlayer->IsActive())
+    return;
   if (selectedPlayer) {
-    if (selectedPlayer->GetID() == id)
+    if (selectedPlayer == next)
       return;
     selectedPlayer->SetExternalController(0);
     selectedPlayer->SetDebug(false);
   }
-  if (id != -1) {
-    selectedPlayer = team->GetPlayer(id);
+  if (next) {
+    selectedPlayer = next;
     selectedPlayer->SetExternalController(controller);
     if (team->GetID() == 0) {
       selectedPlayer->SetDebug(true);

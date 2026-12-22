@@ -81,11 +81,17 @@ IController* PlayerBase::GetController() {
 void PlayerBase::RequestCommand(PlayerCommandQueue& commandQueue) {
   if (externalController)
     externalController->RequestCommand(commandQueue);
-  else
+  else if (controller)
     controller->RequestCommand(commandQueue);
 }
 
 void PlayerBase::SetExternalController(IController* externalController) {
+  // 2027.57: a player who has left the pitch (sent off, substituted) has no controller any more.
+  // Giving the control back to him read a null pointer (the crash after a red card).
+  if (!isActive || !controller) {
+    this->externalController = nullptr;
+    return;
+  }
   this->externalController = externalController;
   if (this->externalController) {
     this->externalController->Reset();
@@ -113,7 +119,7 @@ void PlayerBase::Process() {
   if (isActive) {
     if (externalController)
       externalController->Process();
-    else
+    else if (controller)
       controller->Process();
     humanoid->Process();
   } else {

@@ -82,6 +82,7 @@ public:
   void PreparePutBuffers(unsigned long snapshotTime_ms);
   void FetchPutBuffers(unsigned long putTime_ms);
   void Put();
+  void PutAt(const Vector3& place);  // 2027.57 drawn there (the film); the ball itself does not move
 
   void ResetSituation(const Vector3& focusPos);
 

@@ -67,10 +67,6 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
   FormationEntry entry = CastPlayer()->GetDynamicFormationEntry();
   float mindSet = AI_GetMindSet(entry.role);
 
-  // UFG 2027.7 trailer: the scripted attack owns these players (the keepers stay native).
-  if (match->IsTrailer() && match->TrailerCommand(CastPlayer(), commandQueue))
-    return;
-
   // input
 
   Vector3 rawInputDirection = player->GetDirectionVec();

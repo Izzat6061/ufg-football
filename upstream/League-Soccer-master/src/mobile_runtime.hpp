@@ -1,5 +1,6 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -49,24 +50,55 @@ inline std::atomic<float> frameShakeSide{0}, frameShakeStrength{0}, frameShakeSt
 // 2027.56 a soft cut between two cameras: the 3D picture dips to black and opens again around the
 // moment of the cut (real time, so it also works while the match clock stands).
 inline std::atomic<long long> softCutAt_us{-1000000000LL};
-inline std::atomic<int> softCutHalf_ms{0};
+inline std::atomic<int> softCutHalf_ms{0}, softCutHold_ms{0};
+// 2027.57 the clock of the stands. The people, the flags and the boards used to live on the match
+// clock (crowdTimeSeconds): in a replay, in a pause and in slow motion the whole stadium froze. Now
+// they live in real time, whatever the match does. filmStandsSeconds >= 0: a film that is written
+// frame by frame sets the clock itself.
+inline std::atomic<float> standsSeconds{0}, filmStandsSeconds{-1.f};
+// 2027.57: a live 3D scene is on the screen, with or without the controls (presentation, trailer,
+// celebration, replay). It is presented at the chosen frame rate; before, everything without the
+// controls was held at 30 frames a second.
+inline std::atomic<bool> mobileLiveScene{false};
 inline long long RealTime_us() {
   return std::chrono::duration_cast<std::chrono::microseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
 }
-inline void SoftCut(int inMs, int halfMs) {
+// Once a drawn frame (render thread).
+inline void TickStands() {
+  static long long before = 0;
+  static double seconds = 0;
+  const long long now = RealTime_us();
+  const float film = filmStandsSeconds.load();
+  if (film >= 0.f)
+    seconds = film;
+  else if (before)
+    seconds += std::min(.05, double(now - before) * 1e-6);
+  before = now;
+  standsSeconds.store(float(seconds));
+}
+// `holdMs`: how long the picture stays closed (2027.57).
+inline void SoftCut(int inMs, int halfMs, int holdMs = 0) {
   softCutHalf_ms.store(halfMs);
+  softCutHold_ms.store(holdMs);
   softCutAt_us.store(RealTime_us() + inMs * 1000LL);
 }
 inline float SoftCutDip() {
   const float half = softCutHalf_ms.load() * 1000.f;
-  const float away = float(std::llabs(RealTime_us() - softCutAt_us.load()));
+  const long long since = RealTime_us() - softCutAt_us.load();
+  const float away = float(since < 0 ? -since : std::max(0LL, since - softCutHold_ms.load() * 1000LL));
   if (half <= 0.f || away >= half)
     return 0.f;
   const float t = 1.f - away / half;
   return t * t * (3.f - 2.f * t);
 }
+// 2027.57 the film of the trailer (mobiletrailer.hpp). While it is recorded the film only goes on by
+// one frame when the last one has been written: filmFrame is the one being drawn, filmWritten the
+// number of frames the recorder has (project/jni/mobile_film.cpp).
+constexpr int kFilmRate = 60;
+inline std::atomic<bool> filmRecording{false}, filmShown{false};  // filmShown: its page is open
+inline std::atomic<int> filmFrame{-1}, filmWritten{0};
 inline void ShakeGoalFrame(float x, float strength, float now) {
   const float age = now - frameShakeStart.load();
   if (age >= 0.f && age < .5f && strength < frameShakeStrength.load() * (1.f - age * 2.f))
@@ -78,7 +110,7 @@ inline void ShakeGoalFrame(float x, float strength, float now) {
 // 2027.56 the cannon (strike.hpp), crowdTimeSeconds clock: the aim of the player winding up,
 // refreshed every tick (aimed point on the goal line), and when the last one left the foot.
 inline std::atomic<float> cannonToX{0}, cannonToY{0}, cannonToZ{0}, cannonAimStamp{-10.f},
-    cannonAimStart{-10.f}, cannonStruck{-10.f};
+    cannonAimStart{-10.f};
 // Evening match under floodlights (chosen per match; config "match_lighting").
 inline std::atomic<bool> eveningMatch{false};
 // 2027.54 stadium atmosphere (mobile_atmosphere.cpp). matchImportance: MatchImportance of
