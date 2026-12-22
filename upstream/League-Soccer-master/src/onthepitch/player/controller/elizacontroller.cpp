@@ -91,8 +91,7 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
   // look at referee
 
   else if (!match->IsInPlay() && match->GetReferee()->GetBuffer().active == true &&
-           (match->GetReferee()->GetCurrentFoulType() == 2 ||
-            match->GetReferee()->GetCurrentFoulType() == 3) &&
+           match->GetReferee()->GetCardSequence().Active() &&
            match->GetReferee()->GetBuffer().stopTime < match->GetActualTime_ms() - 1000 &&
            match->GetReferee()->GetBuffer().prepareTime > match->GetActualTime_ms()) {
     // look at referee

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UFG Football 2027.53, Android 6-11. Only the player's own data goes to the cloud backup: the
+     saves (career, tournaments, club) and the interface settings. Without rules Android took the
+     whole files folder; the 24 MB player database copied there alone nearly fills the 25 MB limit,
+     and a database restored from an older version would not match the installed game. -->
+<full-backup-content>
+    <include domain="file" path="user/" />
+    <include domain="sharedpref" path="ufg_mobile.xml" />
+</full-backup-content>

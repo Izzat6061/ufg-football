@@ -5,7 +5,7 @@ Writes media/objects/officials/flag.ase (3ds Max ASCII, the format of yellowcard
 (red/yellow quarters like the flags used in FIFA/UEFA matches, a black handle strip).
 
 Model space is the referee's elbow frame used for the cards (Officials::Put): the forearm runs along
--z, so the handle starts in the fist (z = +0.05) and runs on along -z; the cloth (40 x 30 cm) hangs
+-z, so the handle starts in the fist (z = +0.05) and runs on along -z; the cloth (40 x 30 cm, a 10 x 5 grid) hangs
 at the far end beside the handle (+x). Arm down, the flag points at the ground along the leg; with
 the arm raised (card animation) it stands above the head.
 
@@ -35,6 +35,27 @@ def box(x0, x1, y0, y1, z0, z1, u0, u1, v0, v1):
     return v, faces, uv
 
 
+def cloth_mesh(nx=10, nz=5, half=0.0015):
+    """2027.53: the cloth as a grid (both sides, own vertices and normals) so the game can wave it;
+    the first column of vertices is on the stick and never moves (onthepitch/linesmanflag.hpp)."""
+    x0, x1, z0, z1, u0, u1, v0, v1 = 0.009, 0.409, -0.52, -0.22, 0.27, 0.98, 0.02, 0.98
+    verts, uvs, faces, tfaces = [], [], [], []
+    for side in (1, -1):
+        base = len(verts)
+        for j in range(nz + 1):
+            for i in range(nx + 1):
+                a, b = i / nx, j / nz
+                verts.append((x0 + (x1 - x0) * a, side * half, z0 + (z1 - z0) * b))
+                uvs.append((u0 + (u1 - u0) * a, v0 + (v1 - v0) * b))
+        for j in range(nz):
+            for i in range(nx):
+                p = base + j * (nx + 1) + i
+                q = (p, p + 1, p + nx + 2, p + nx + 1)
+                for t in ((q[0], q[1], q[2]), (q[2], q[3], q[0])):
+                    faces.append((t if side < 0 else t[::-1], (0, side, 0)))
+    return verts, faces, uvs
+
+
 def write_ase(path: Path, parts):
     verts, faces, tverts, tfaces, normals = [], [], [], [], []
     for pv, pf, puv in parts:
@@ -44,7 +65,10 @@ def write_ase(path: Path, parts):
         for i, ((a, b, c), n) in enumerate(pf):
             faces.append((base + a, base + b, base + c))
             # quads split as (0,1,2) and (2,3,0) of the UV rectangle
-            tfaces.append((tbase, tbase + 1, tbase + 2) if i % 2 == 0 else (tbase + 2, tbase + 3, tbase))
+            if len(puv) == len(pv):  # the cloth: one UV per vertex
+                tfaces.append((tbase + a, tbase + b, tbase + c))
+            else:
+                tfaces.append((tbase, tbase + 1, tbase + 2) if i % 2 == 0 else (tbase + 2, tbase + 3, tbase))
             normals.append((n, (base + a, base + b, base + c)))
     f = lambda x: f"{x:.4f}"
     out = ["*3DSMAX_ASCIIEXPORT\t200", '*COMMENT "UFG Football 2027 linesman flag (tools/graphics/make_linesman_flag.py)"',
@@ -105,8 +129,7 @@ def write_png(path: Path):
 def main():
     out = Path(sys.argv[1])
     stick = box(-0.009, 0.009, -0.009, 0.009, -0.52, 0.05, 0.02, 0.10, 0.02, 0.98)
-    cloth = box(0.009, 0.41, -0.003, 0.003, -0.52, -0.22, 0.27, 0.98, 0.02, 0.98)
-    write_ase(out / "flag.ase", [stick, cloth])
+    write_ase(out / "flag.ase", [stick, cloth_mesh()])
     write_png(out / "flag.png")
     print("wrote", out / "flag.ase", out / "flag.png")
 

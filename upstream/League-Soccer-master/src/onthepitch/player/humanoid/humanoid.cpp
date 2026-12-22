@@ -124,7 +124,7 @@ void Humanoid::Process() {
     SetGreenDebugPilon(spatialState.position + spatialState.directionVec * 0.5f +
                        spatialState.movement * 0.5f);
 
-  if (CastPlayer()->GetDebug() && match->GetActualTime_ms() % 250 == 0) {
+  if (Verbose() && CastPlayer()->GetDebug() && match->GetActualTime_ms() % 250 == 0) {
     printf("velo: %f (max: %f)\n", spatialState.movement.GetLength(),
            player->GetMaxVelocity());  // todo: second frame seems to be half speed? (update: not
                                        // sure if stil the case)

@@ -76,6 +76,12 @@ ufg_host_test(UFGSquadBodyTest)
 # (onthepitch/mobiletraining.hpp).
 ufg_host_test(UFGTrainingTest)
 
+# 2027.53: pressing with the stick in charge, offside snapshot / lens / flag, the card sequence,
+# native text (crash report numbers, modified UTF-8 for JNI).
+foreach(t UFG2753PressTest UFG2753OffsideTest UFG2753CardTest UFG2753TextTest)
+  ufg_host_test(${t})
+endforeach()
+
 # 2027.26: goalkeeper throws from the hands (keeperthrow.hpp + the CMU throw clips).
 ufg_host_test(UFGKeeperThrowTest)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/project/app/src/main/assets/media/animations")

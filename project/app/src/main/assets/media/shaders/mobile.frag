@@ -82,6 +82,7 @@ vec3 supporterCloth(vec3 original,float mask,float worldX,uint seed){
 const vec3 UFG_SUN=vec3(-.5505,.4004,.7307);
 // UFG 2026.21 turf: cheap value noise for large-scale grass variation.
 float turfHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float sq2(vec2 v){return dot(v,v);}
 float turfNoise(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(turfHash(i),turfHash(i+vec2(1,0)),f.x),mix(turfHash(i+vec2(0,1)),turfHash(i+vec2(1,1)),f.x),f.y);
@@ -93,7 +94,9 @@ float turfNoise(vec2 p){
 // and pitch and a lit veil in the night air, with no extra pass. Same formula in the sky.
 float ufgRackScatter(vec3 e,vec3 d,float len,vec3 p){
   vec3 v=p-e;float tc=dot(v,d);float h2=max(dot(v,v)-tc*tc,.35);float h=sqrt(h2);
-  return (atan((len-tc)/h)+atan(tc/h))/h;
+  // atan((len-tc)/h)+atan(tc/h) written as one two-argument atan (the sum lies in 0..pi):
+  // the same value with half of the 32 atans per pixel (2027.53).
+  return atan(len*h,h2-(len-tc)*tc)/h;
 }
 vec3 ufgNightAir(vec3 e,vec3 d,float len){
   float s=0.0;
@@ -252,7 +255,7 @@ void main() {
     falloff=falloff*falloff;
     float brightness=1.90;
     vec3 lighted=resulting_nDotLD*falloff*origsuncolor*brightness;
-    vec3 viewDir=-normalize(transpose(mat3(viewMatrix))*frag_position.xyz);
+    vec3 viewDir=-normalize(frag_position.xyz*mat3(viewMatrix));
     vec3 halfDir=normalize(lightDir+viewDir);
     float shininessFactor=shininess*128.0+1.0;
     float energyConservation=(shininessFactor+8.0)/(8.0*3.14159265);
@@ -265,8 +268,8 @@ void main() {
       vec2 wp=frag_world_position.xy;
       float grassO=smoothstep(.004,.03,base.g-max(base.r,base.b));
       float tone=(turfNoise(wp*.07)-.5)*.07+(turfNoise(wp*.23+vec2(17.0,5.0))-.5)*.05;
-      float wear=exp(-pow(length((wp-vec2(sign(wp.x)*49.0,0.0))*vec2(.26,.19)),2.0))+
-                 .5*exp(-pow(length(wp*.17),2.0));
+      float wear=exp(-sq2((wp-vec2(sign(wp.x)*49.0,0.0))*vec2(.26,.19)))+
+                 .5*exp(-sq2(wp*.17));
       base.rgb*=mix(vec3(1.0),(1.0+tone)*mix(vec3(1.0),vec3(1.07,.95,.78),clamp(wear,0.0,1.0)*.22),grassO);
     }
     vec3 accum=(base.rgb*lighted+specular)*shaded;
@@ -448,7 +451,7 @@ void main() {
     if(evening>.5)playerTint*=vec3(.94,.98,1.05);  // 2027.48: cool white floodlight key
     // 2026.21.3 broadcast rim: a soft cool edge where the surface turns away
     // from the camera, separating players from the turf like TV floodlights.
-    vec3 toEye=-normalize(transpose(mat3(viewMatrix))*frag_position.xyz);
+    vec3 toEye=-normalize(frag_position.xyz*mat3(viewMatrix));
     float rim=1.0-max(dot(normal,toEye),0.0);
     light+=.13*rim*rim*rim*smoothstep(.2,1.0,frag_local_height);  // 2027.48 (was .22)
     // 2026.21.9 face key: a soft fill from the camera side on the head only, like the
@@ -509,7 +512,7 @@ void main() {
     float chalk=smoothstep(0.25,0.50,smallest)*(1.0-smoothstep(0.03,0.08,chroma));
     // Blades in alternate lanes lean towards +y/-y: a lane looks bright when
     // the camera looks along its lean and dark against it, like real turf.
-    vec3 viewDir=normalize(transpose(mat3(viewMatrix))*frag_position.xyz);
+    vec3 viewDir=normalize(frag_position.xyz*mat3(viewMatrix));
     float along=clamp(viewDir.y*1.6,-1.0,1.0);
     float mowing=pitchdetailparams.x>0.0?.145:.10;  // 2027.36: reference lanes differ ~25%  // 2027.22: softer lanes (were .14/.10); 2027.31 kept
     // 2027: a continuous response. sign(along) flipped exactly at the screen centre when the
@@ -526,8 +529,8 @@ void main() {
     // Large-scale irregularity (8-25 m patches) and goalmouth/centre wear.
     vec2 wp=frag_world_position.xy;
     float patches=turfNoise(wp*.07); // one octave: ~4 ALU hashes per pixel
-    float wear=exp(-pow(length((wp-vec2(sign(wp.x)*48.0,0.0))*vec2(.22,.17)),2.0))+
-               .6*exp(-pow(length(wp*vec2(.16,.16)),2.0));
+    float wear=exp(-sq2((wp-vec2(sign(wp.x)*48.0,0.0))*vec2(.22,.17)))+
+               .6*exp(-sq2(wp*vec2(.16,.16)));
     // A clean, tournament-quality surface: only a hint of large-scale variation and wear.
     light*=1.0+(patches-.5)*.035*(1.0-chalk);
     // 2027.34 natural unevenness: 3-6 m clumps of slightly fresher (blue-green) and drier
@@ -581,7 +584,7 @@ void main() {
       light*=.62;
     }
     if(playerskin>.5){
-      vec3 toEyeN=-normalize(transpose(mat3(viewMatrix))*frag_position.xyz);
+      vec3 toEyeN=-normalize(frag_position.xyz*mat3(viewMatrix));
       float rimN=1.0-max(dot(normal,toEyeN),0.0);
       light+=.18*rimN*rimN;
     }
@@ -607,7 +610,7 @@ void main() {
     if(pitchsurface>.5){
       float luma=dot(color,vec3(.2126,.7152,.0722));
       color=mix(vec3(luma),color,1.0+.25*rain)*(1.0-.20*rain);
-      vec3 toEyeR=-normalize(transpose(mat3(viewMatrix))*frag_position.xyz);
+      vec3 toEyeR=-normalize(frag_position.xyz*mat3(viewMatrix));
       vec3 halfV=normalize(toEyeR+UFG_SUN);
       color+=vec3(.55,.60,.65)*pow(max(dot(vec3(0,0,1),halfV),0.0),60.0)*.12*rain;
     }
@@ -717,7 +720,7 @@ void main() {
     // floodlight in-scatter (ufgNightAir, 16 lamp points) only where the racks' halo falls on
     // geometry - the roofs, masts and the top of the stands (z>18), a small part of the frame;
     // the sky pass (mobile_sky.cpp) draws the rest of the halo and the lit veil.
-    vec3 rel=transpose(mat3(viewMatrix))*frag_position.xyz;
+    vec3 rel=frag_position.xyz*mat3(viewMatrix);
     float len=length(rel);
     float a=.45+.35*smoothstep(20.0,140.0,len);
     if(frag_world_position.z>18.0)

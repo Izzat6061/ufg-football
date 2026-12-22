@@ -140,5 +140,6 @@ private:
   sqlite3* db = nullptr;
   std::string error;
   bool Exec(const std::string& sql);
+  bool Fail();  // keeps the database's message; always false
 };
 }  // namespace ufg::career

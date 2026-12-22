@@ -10,62 +10,93 @@
 // assistant raises the flag, the camera cuts to him, then a replay of the run slows down and
 // freezes on the pass, and only on the frozen frame are the lines drawn.
 namespace ufg::offside {
-inline std::atomic<unsigned long> activeUntil_ms{0};
-inline std::atomic<float> lineX{0.f};      // second-last defender (or ball) at the pass
-inline std::atomic<float> attackerX{0.f};  // offside attacker at the pass
-inline std::atomic<float> attackerY{0.f};
-inline std::atomic<float> distanceM{0.f};
-inline std::atomic<int> teamID{0};          // attacking team
-inline std::atomic<unsigned long> passTime_ms{0};
-inline std::atomic<unsigned long> callTime_ms{0};
+// 2027.53: everything about one call is written and read together. It was nine separate atomics:
+// the renderer could draw the new line with the previous attacker.
+struct Snapshot {
+  unsigned long activeUntil_ms = 0;
+  float lineX = 0.f;      // second-last defender (or ball) at the pass
+  float attackerX = 0.f;  // offside attacker at the pass
+  float attackerY = 0.f;
+  float distanceM = 0.f;
+  int teamID = 0;  // attacking team
+  unsigned long passTime_ms = 0;
+  unsigned long callTime_ms = 0;
+  int flagSide = 0;  // touchline of the assistant flagging (-1 / +1)
+  std::string attackerName;
+};
+inline std::mutex callMutex;
+inline Snapshot call;  // guarded by callMutex; use Current()
+
+// Progress of the presentation: independent single values.
 inline std::atomic<unsigned long> replayDue_ms{0};  // match time of the replay cut, 0: none
-inline std::atomic<int> flagSide{0};       // touchline of the assistant flagging (-1 / +1)
 inline std::atomic<int> replayStage{0};    // 0 none, 1 slow-motion run, 2 freeze frame
 inline std::atomic<float> lineReveal{0.f};  // 0..1 grow-in of the lines on the freeze frame
-inline std::mutex nameMutex;
-inline std::string attackerName;
 
-// Time from the call to the replay: whistle (+300 ms), the flag up and a cut to the assistant.
-constexpr unsigned long kReplayDelay_ms = 1750;
+// Time from the call to the replay: whistle (+300 ms) and a short live shot of the assistant, whose
+// flag is already up. 2027.53: 1750 -> 1150.
+constexpr unsigned long kReplayDelay_ms = 1150;
+// The cut to him comes kFlagSettle_ms after his flag clip began (the pose fades in over 160 ms); kFlagCutLatest_ms is the latest
+// moment (if the clip should not start at all).
+constexpr unsigned long kFlagCut_ms = 60, kFlagSettle_ms = 180, kFlagCutLatest_ms = 450;
+
+inline Snapshot Current() {
+  std::lock_guard<std::mutex> lock(callMutex);
+  return call;
+}
 
 inline void Record(unsigned long now_ms, unsigned long pass_ms, float offsideLineX, float playerX,
                    float playerY, int attTeamID, int side, const std::string& name) {
-  lineX.store(offsideLineX);
-  attackerX.store(playerX);
-  attackerY.store(playerY);
-  distanceM.store(std::fabs(playerX - offsideLineX));
-  teamID.store(attTeamID);
-  passTime_ms.store(pass_ms);
-  callTime_ms.store(now_ms);
-  flagSide.store(side);
-  replayDue_ms.store(now_ms + kReplayDelay_ms);
+  Snapshot next;
+  next.activeUntil_ms = now_ms + 5000;
+  next.lineX = offsideLineX;
+  next.attackerX = playerX;
+  next.attackerY = playerY;
+  next.distanceM = std::fabs(playerX - offsideLineX);
+  next.teamID = attTeamID;
+  next.passTime_ms = pass_ms;
+  next.callTime_ms = now_ms;
+  next.flagSide = side;
+  next.attackerName = name;
   {
-    std::lock_guard<std::mutex> lock(nameMutex);
-    attackerName = name;
+    std::lock_guard<std::mutex> lock(callMutex);
+    call = std::move(next);
   }
-  activeUntil_ms.store(now_ms + 5000);
-}
-
-inline std::string Name() {
-  std::lock_guard<std::mutex> lock(nameMutex);
-  return attackerName;
+  replayDue_ms.store(now_ms + kReplayDelay_ms);
 }
 
 inline void Reset() {
-  activeUntil_ms.store(0);
-  distanceM.store(0.f);
-  passTime_ms.store(0);
-  callTime_ms.store(0);
+  {
+    std::lock_guard<std::mutex> lock(callMutex);
+    call = Snapshot();
+  }
   replayDue_ms.store(0);
-  flagSide.store(0);
   replayStage.store(0);
   lineReveal.store(0.f);
 }
 
-inline bool Active(unsigned long now_ms) {
+inline bool Active(const Snapshot& snapshot, unsigned long now_ms) {
   // A call is live for 5 s; anything further ahead is a stale clock (2027.52).
-  const unsigned long until = activeUntil_ms.load();
-  return until > now_ms && until - now_ms <= 6000;
+  return snapshot.activeUntil_ms > now_ms && snapshot.activeUntil_ms - now_ms <= 6000;
+}
+inline bool Active(unsigned long now_ms) { return Active(Current(), now_ms); }
+
+// The assistant filmed from the shoulder on a long lens (2027.53, was a dead tripod): a whip onto
+// him in the first 160 ms that overshoots a little, then a hand that never quite holds still -
+// sines of unrelated frequencies - and a lens that breathes between 24 and 26 degrees.
+struct HandheldShake {
+  float yaw = 0.f, pitch = 0.f, roll = 0.f;  // radians
+  float fov = 25.f;                          // degrees
+};
+inline HandheldShake ShakeAt(float t) {
+  HandheldShake s;
+  const float whip = std::exp(-t / .045f) * std::cos(t * 24.f);  // 1 -> about -.03 -> 0
+  s.yaw = .150f * whip + .0042f * std::sin(t * 11.3f + .4f) + .0026f * std::sin(t * 26.9f + 2.f) +
+          .0060f * std::sin(t * 3.7f);
+  s.pitch = .034f * whip + .0036f * std::sin(t * 13.9f + 1.1f) + .0022f * std::sin(t * 31.7f) +
+            .0044f * std::sin(t * 4.9f + .8f);
+  s.roll = .0050f * std::sin(t * 5.3f + 2.2f) + .0022f * std::sin(t * 17.3f);
+  s.fov = 25.f + .7f * std::sin(t * 2.6f) + .3f * std::sin(t * 7.1f) + 3.f * std::exp(-t / .06f);
+  return s;
 }
 
 // Replay window: from 4.5 s before the pass to the pass itself (the freeze frame).

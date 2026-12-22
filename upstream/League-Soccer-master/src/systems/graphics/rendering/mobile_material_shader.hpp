@@ -4,13 +4,18 @@ namespace ufg {
 // Static specialization of the same shader equations. No texture, mesh,
 // precision, lighting, animation sample or output-resolution reduction.
 // 2027.34: Shadow = the player shader flattened onto the turf along the sun (planar shadow).
-enum class MaterialShader { Generic, Static, Player, Pitch, Atlas, Vat, Shadow };
-inline MaterialShader MobileMaterialShader(bool player, bool pitch, bool atlas, bool vat) {
+// 2027.53: Static and Pitch are fully opaque programs without a single `discard`: with one in the
+// program a tile-based phone GPU cannot reject hidden pixels before shading them. The few static
+// materials with holes (goal net, logos cut out by alpha) use Cutout.
+enum class MaterialShader { Generic, Static, Player, Pitch, Atlas, Vat, Shadow, Cutout };
+inline MaterialShader MobileMaterialShader(bool player, bool pitch, bool atlas, bool vat,
+                                           bool cutout = false) {
   return player  ? MaterialShader::Player
          : vat   ? MaterialShader::Vat
          : atlas ? MaterialShader::Atlas
          : pitch ? MaterialShader::Pitch
-                 : MaterialShader::Static;
+         : cutout ? MaterialShader::Cutout
+                  : MaterialShader::Static;
 }
 inline const char* MaterialShaderName(MaterialShader kind) {
   switch (kind) {
@@ -26,13 +31,16 @@ inline const char* MaterialShaderName(MaterialShader kind) {
       return "mobile_vat";
     case MaterialShader::Shadow:
       return "mobile_shadow";
+    case MaterialShader::Cutout:
+      return "mobile_cutout";
     default:
       return "mobile";
   }
 }
 inline MaterialShader MaterialShaderForName(const std::string& name) {
   for (auto k : {MaterialShader::Static, MaterialShader::Player, MaterialShader::Pitch,
-                 MaterialShader::Atlas, MaterialShader::Vat, MaterialShader::Shadow})
+                 MaterialShader::Atlas, MaterialShader::Vat, MaterialShader::Shadow,
+                 MaterialShader::Cutout})
     if (name == MaterialShaderName(k))
       return k;
   return MaterialShader::Generic;
@@ -59,6 +67,10 @@ inline std::string SpecializeMobileMaterial(std::string source, MaterialShader k
   replace("crowdparams.x", kind == MaterialShader::Vat     ? "2.0"
                            : kind == MaterialShader::Atlas ? "1.0"
                                                            : "0.0");
+  if (kind != MaterialShader::Cutout)
+    replace("uniform float goalnet;", "const float goalnet=0.0;");
+  if (kind == MaterialShader::Static || kind == MaterialShader::Pitch || shadow)
+    replace("discard;", ";");
   return source;
 }
 }

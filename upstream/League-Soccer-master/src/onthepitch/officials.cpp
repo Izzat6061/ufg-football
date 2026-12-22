@@ -4,6 +4,7 @@
 
 #include "../data/playerdata.hpp"
 #include "../main.hpp"
+#include "linesmanflag.hpp"
 #include "managers/resourcemanagerpool.hpp"
 #include "player/humanoid/humanoidbase.hpp"
 #include "player/playerofficial.hpp"
@@ -68,7 +69,15 @@ Officials::Officials(Match* match, boost::intrusive_ptr<Node> fullbodySourceNode
     flags[i] = boost::static_pointer_cast<Geometry>(
         ObjectFactory::GetInstance().CreateObject(i == 0 ? "flag0" : "flag1", e_ObjectType_Geometry));
     GetScene3D()->CreateSystemObjects(flags[i]);
-    flags[i]->SetGeometryData(geometry);
+    // 2027.53: a copy each - the cloth of every flag moves on its own.
+    boost::intrusive_ptr<Resource<GeometryData>> cloth(
+        new Resource<GeometryData>(*geometry, "flag_cloth" + std::to_string(i)));
+    cloth->GetResource()->SetDynamic(true);
+    flags[i]->SetGeometryData(cloth);
+    for (const auto& mesh : cloth->GetResource()->GetTriangleMeshesRef()) {
+      const int floats = mesh.verticesDataSize / GetTriangleMeshElementCount();
+      flagRest[i].insert(flagRest[i].end(), mesh.vertices, mesh.vertices + floats);
+    }
     flags[i]->SetLocalMode(e_LocalMode_Absolute);
     flags[i]->SetPosition(Vector3(0, 0, -10));
   }
@@ -96,7 +105,57 @@ void Officials::GetPlayers(std::vector<PlayerBase*>& players) {
   players.push_back(linesmen[1].get());
 }
 
+// 2027.53: bend the cloth (about 130 vertices): positions and normals, the stick stays put.
+void Officials::WaveFlag(int i, float speed, float time_s) {
+  auto data = flags[i]->GetGeometryData();
+  data->resourceMutex.lock();
+  size_t at = 0;
+  for (auto& mesh : data->GetResource()->GetTriangleMeshesRef()) {
+    const int floats = mesh.verticesDataSize / GetTriangleMeshElementCount();
+    float *position = mesh.vertices, *normal = mesh.vertices + floats;
+    if (at + floats > flagRest[i].size())
+      break;
+    for (int v = 0; v < floats; v += 3) {
+      const float* rest = &flagRest[i][at + v];
+      if (rest[0] <= ufg::flag::kStickX + .0005f)
+        continue;
+      const float u = (rest[0] - ufg::flag::kStickX) / ufg::flag::kClothLength;
+      const float along = (rest[2] - ufg::flag::kTopZ) / ufg::flag::kClothHeight;
+      const auto wave = ufg::flag::Sample(u, along, time_s + i * 3.7f, speed);
+      position[v] = rest[0] - wave.shrink;
+      position[v + 1] = rest[1] + wave.y;
+      const float side = rest[1] < 0.f ? -1.f : 1.f;
+      const Vector3 n = Vector3(-wave.dydx, 1.f, -wave.dydz).GetNormalized(Vector3(0, 1, 0)) * side;
+      normal[v] = n.coords[0];
+      normal[v + 1] = n.coords[1];
+      normal[v + 2] = n.coords[2];
+    }
+    at += floats;
+  }
+  data->resourceMutex.unlock();
+  flags[i]->OnUpdateGeometryData(false);
+}
+
+void Officials::HideCards() {
+  yellowCard->SetPosition(Vector3(0, 0, -10));
+  redCard->SetPosition(Vector3(0, 0, -10));
+}
+
 void Officials::Process() {
+  // 2027.53: an offside call stops the assistant where he is and turns him square to the pitch, so
+  // the flag clip starts at once instead of at the end of his running step.
+  static const bool flagDebug = std::getenv("UFG_FLAG_DEBUG") != nullptr;
+  for (int i = 0; i < 2; i++) {
+    const Vector3 at = linesmen[i]->GetPosition();
+    const bool raised = match->GetReferee() && (match->GetReferee()->OffsideFlagRaised(at.coords[1]) ||
+                                                (flagDebug && at.coords[1] < 0));
+    if (raised && !flagRaised[i]) {
+      linesmen[i]->CastHumanoid()->ResetPosition(at.Get2D(), Vector3(at.coords[0], 0, 0));
+      // The reset begins the idle clip at a random frame; it would run to its end first.
+      linesmen[i]->CastHumanoid()->EndCurrentAnim();
+    }
+    flagRaised[i] = raised;
+  }
   referee->Process();
   linesmen[0]->Process();
   linesmen[1]->Process();
@@ -141,9 +200,10 @@ void Officials::Put() {
     if (!body || !flags[i])
       continue;
     body->RefreshVisibleHands();
+    const auto* linesmanAnim = linesman->GetCurrentAnim();
     const bool mirror = linesman->GetCurrentFunctionType() == e_FunctionType_Special &&
-                        linesman->GetCurrentAnim() &&
-                        linesman->GetCurrentAnim()->anim->GetName().find("mirror") != std::string::npos;
+                        linesmanAnim && linesmanAnim->anim &&
+                        linesmanAnim->anim->GetName().find("mirror") != std::string::npos;
     const auto elbow = linesman->GetNodeMap().find(mirror ? "left_elbow" : "right_elbow");
     Vector3 hand;
     const bool handOk = elbow != linesman->GetNodeMap().end() && body->VisibleHand(mirror ? 0 : 1, hand);
@@ -154,8 +214,20 @@ void Officials::Put() {
                   linesman->GetPosition().coords[0], linesman->GetPosition().coords[1], int(handOk),
                   hand.coords[0], hand.coords[1], hand.coords[2]);
     if (handOk) {
+      // 2027.53: along the drawn forearm, with a slight tremor of the wrist, and moving cloth.
+      const float seconds = EnvironmentManager::GetInstance().GetTime_ms() * .001f;
+      const bool still = match->GetPause();
+      if (!still)
+        flagTime[i] = seconds;
+      float aboutX = 0.f, aboutY = 0.f;
+      ufg::flag::Tremor(flagTime[i] + i * 1.3f, aboutX, aboutY);
+      Quaternion tiltX, tiltY;
+      tiltX.SetAngleAxis(aboutX, Vector3(1, 0, 0));
+      tiltY.SetAngleAxis(aboutY, Vector3(0, 1, 0));
       flags[i]->SetPosition(hand);
-      flags[i]->SetRotation(elbow->second->GetDerivedRotation());
+      flags[i]->SetRotation((elbow->second->GetDerivedRotation() * tiltX * tiltY).GetNormalized());
+      if (!still)
+        WaveFlag(i, linesman->GetFloatVelocity(), flagTime[i]);
     }
   }
 
@@ -183,12 +255,15 @@ void Officials::Put() {
       return;
     }
   }
-  // todo: I don't think it's legal to use all those unbuffered (unmutex'ed) Getters here
-  if (referee->GetCurrentFunctionType() == e_FunctionType_Special &&
-      (match->GetReferee()->GetCurrentFoulType() == 2 ||
-       match->GetReferee()->GetCurrentFoulType() == 3)) {
+  // 2027.53: the referee publishes what he holds (an atomic); the card is out of sight whenever he
+  // holds none, whatever clip he is in.
+  const int card = match->GetReferee() ? match->GetReferee()->GetCardInHand() : 0;
+  const auto* refereeAnim = referee->GetCurrentAnim();
+  if (card != 0 && referee->GetCurrentFunctionType() == e_FunctionType_Special && refereeAnim &&
+      refereeAnim->anim) {
+    (card == 2 ? yellowCard : redCard)->SetPosition(Vector3(0, 0, -10));
     std::string bodyPartName = "right_elbow";
-    if (referee->GetCurrentAnim()->anim->GetName().find("mirror") != std::string::npos)
+    if (refereeAnim->anim->GetName().find("mirror") != std::string::npos)
       bodyPartName = "left_elbow";
 
     const NodeMap& nodeMap = referee->GetNodeMap();
@@ -210,7 +285,7 @@ void Officials::Put() {
       Vector3 hand;
       if (body && body->VisibleHand(bodyPartName == "left_elbow" ? 0 : 1, hand))
         position = CardInHand(body, hand, bodyPart->GetDerivedPosition());
-      if (match->GetReferee()->GetCurrentFoulType() == 2) {
+      if (card == 1) {
         yellowCard->SetPosition(position);
         yellowCard->SetRotation(bodyPart->GetDerivedRotation());
       } else {
@@ -218,8 +293,7 @@ void Officials::Put() {
         redCard->SetRotation(bodyPart->GetDerivedRotation());
       }
     }
-  } else if (referee->GetPreviousFunctionType() == e_FunctionType_Special) {
-    yellowCard->SetPosition(Vector3(0, 0, -10));
-    redCard->SetPosition(Vector3(0, 0, -10));
+  } else {
+    HideCards();
   }
 }

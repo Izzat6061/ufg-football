@@ -129,6 +129,7 @@ public:
   // shaders
   virtual void LoadShader(const std::string& name, const std::string& filename);
   virtual void UseShader(const std::string& name);
+  int UniformLocation(const std::string& shaderName, const std::string& varName);
   virtual void SetUniformInt(const std::string& shaderName, const std::string& varName, int value);
   virtual void SetUniformInt3(const std::string& shaderName, const std::string& varName, int value1,
                               int value2, int value3);

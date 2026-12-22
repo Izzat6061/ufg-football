@@ -89,7 +89,7 @@ MenuTask::MenuTask(float aspectRatio, float margin, TTF_Font* defaultFont,
 
   menuBackground =
       new Gui2Image(windowManager, "image_menu_background", 0, 0, 100, 100);
-  menuBackground->LoadImage("media/menu/backgrounds/stadium01.png");
+  menuBackground->LoadImage("media/menu/backgrounds/stadium01.jpg");
   root->AddView(menuBackground);
   menuBackground->Show();
 
@@ -169,7 +169,14 @@ void MenuTask::ProcessPhase() {
       const int hubPage = CareerHubPageID(save);
       windowManager->GetPageFactory()->CreatePage(hubPage, properties, 0);
     } else if (!QuickStart()) {
-      if (!IsReleaseVersion()) {
+#ifdef __ANDROID__
+      // 2027.53: the phone always starts in the main menu (its own splash is Java); the desktop
+      // intro page came back when the shipped config turned "debug" off.
+      const bool toMainMenu = true;
+#else
+      const bool toMainMenu = !IsReleaseVersion();
+#endif
+      if (toMainMenu) {
         windowManager->GetPageFactory()->CreatePage((int)e_PageID_MainMenu, properties, 0);
       } else {
         windowManager->GetPageFactory()->CreatePage((int)e_PageID_Intro, properties, 0);

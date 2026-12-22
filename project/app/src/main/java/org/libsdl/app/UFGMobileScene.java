@@ -186,6 +186,9 @@ final class UFGMobileScene {
       box(x, y, bw, 206, 0xff0c2034);
       center(data.training > 0 ? "ЗАВЕРШИТЬ ТРЕНИРОВКУ?" : "ТЕХНИЧЕСКОЕ ПОРАЖЕНИЕ?", w / 2, y + 53,
           21, WHITE, true, bw - 40);
+      if (data.training == 0)  // 2027.53: say what it costs, also while leading
+        center("Матч будет засчитан как поражение 0:3 — без очков", w / 2, y + 84, 14, 0xffffb4a8,
+            false, bw - 40);
       float b = (bw - 60) / 2;
       button("forfeit_cancel", "", "ОТМЕНА", x + 20, y + 117, b, 58, false);
       button("forfeit_confirm", "", "ПОДТВЕРДИТЬ", x + 40 + b, y + 117, b, 58, true);

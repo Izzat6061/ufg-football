@@ -49,7 +49,7 @@ float fbm(vec2 p){float v=0.0,a=.5;for(int k=0;k<4;k++){v+=a*noise(p);p=p*2.03+v
 // (ufgNightAir): halos around the racks over the roofs and a lit veil above the stadium.
 float rackScatter(vec3 e,vec3 d,float len,vec3 p){
   vec3 v=p-e;float tc=dot(v,d);float h2=max(dot(v,v)-tc*tc,.35);float h=sqrt(h2);
-  return (atan((len-tc)/h)+atan(tc/h))/h;
+  return atan(len*h,h2-(len-tc)*tc)/h;  // one atan for the two of mobile.frag 2027.50
 }
 vec3 nightAir(vec3 e,vec3 d,float len){
   float s=0.0;

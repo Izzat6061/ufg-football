@@ -851,7 +851,7 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   LoadShader("simple", "media/shaders/simple");
 #ifdef __ANDROID__
   LoadShader("mobile", "media/shaders/simple");
-  for(auto kind:{ufg::MaterialShader::Static,ufg::MaterialShader::Player,ufg::MaterialShader::Pitch,ufg::MaterialShader::Atlas,ufg::MaterialShader::Vat,ufg::MaterialShader::Shadow})LoadShader(ufg::MaterialShaderName(kind),"media/shaders/simple");
+  for(auto kind:{ufg::MaterialShader::Static,ufg::MaterialShader::Player,ufg::MaterialShader::Pitch,ufg::MaterialShader::Atlas,ufg::MaterialShader::Vat,ufg::MaterialShader::Shadow,ufg::MaterialShader::Cutout})LoadShader(ufg::MaterialShaderName(kind),"media/shaders/simple");
 #else
   // Android uses a forward material shader; do not compile PC deferred passes.
   LoadShader("lighting", "media/shaders/lighting");
@@ -1755,7 +1755,7 @@ void OpenGLRenderer3D::RenderVertexBuffer(
     const auto selectMaterial=[&](const VertexBufferIndex& index){
       if(!splitMobileMaterials)return false;
       const auto& material=index.material;
-      const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,material.pitchSurface,material.crowdAtlas,material.crowdVAT));
+      const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,material.pitchSurface,material.crowdAtlas,material.crowdVAT,material.cutout||material.goalNet));
       if(currentShader->first==desired)return false;
       UseShader(desired);
       SetMatrix("projectionMatrix",mobileMaterialProjection);SetMatrix("viewMatrix",mobileMaterialView);
@@ -1976,7 +1976,7 @@ void OpenGLRenderer3D::RenderVertexBuffer(
       }
       if(splitMobileMaterials){
         const auto& m=vbIndex->material;
-        const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,m.pitchSurface,m.crowdAtlas,m.crowdVAT));
+        const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,m.pitchSurface,m.crowdAtlas,m.crowdVAT,m.cutout||m.goalNet));
         if(currentShader->first!=desired){
           if(sequential&&bufferChunk.count>0)drawChunk(bufferChunk.startIndex,bufferChunk.count);
           bufferChunk.count=0;sequential=false;
@@ -3193,6 +3193,24 @@ void OpenGLRenderer3D::UseShader(const std::string& name) {
   }
 }
 
+// 2027.53: one lookup for all SetUniform*. A uniform that is absent is normal here - the specialised
+// material programs (mobile_material_shader.hpp) turn many of them into constants - so it is
+// remembered as -1 and skipped; it was reported as an error for every program at every start.
+GLint OpenGLRenderer3D::UniformLocation(const std::string& shaderName, const std::string& varName) {
+  const std::string key = shaderName + "_var_" + varName;
+  const auto known = uniformCache.find(key);
+  if (known != uniformCache.end())
+    return known->second;
+  const auto shader = shaders.find(shaderName);
+  assert(shader != shaders.end());
+  const GLint location = mapping.glGetUniformLocation(shader->second.programID, varName.c_str());
+  if (location == -1 && std::getenv("UFG_GL_VERBOSE"))
+    Log(e_Notice, "OpenGLRenderer3D", "UniformLocation",
+        "Program '" + shaderName + "' has no uniform " + varName);
+  uniformCache.emplace(key, location);
+  return location;
+}
+
 void OpenGLRenderer3D::SetUniformInt(const std::string& shaderName, const std::string& varName,
                                      int value) {
 #ifdef __ANDROID__
@@ -3201,39 +3219,17 @@ void OpenGLRenderer3D::SetUniformInt(const std::string& shaderName, const std::s
   if(previous!=uniformIntValues.end()&&previous->second==value)return;
   uniformIntValues[key]=value;
 #endif
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformInt",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform1i(location, value);
 }
 
 void OpenGLRenderer3D::SetUniformInt3(const std::string& shaderName, const std::string& varName,
                                       int value1, int value2, int value3) {
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformInt3",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform3i(location, value1, value2, value3);
 }
 
@@ -3245,20 +3241,9 @@ void OpenGLRenderer3D::SetUniformFloat(const std::string& shaderName, const std:
   if(previous!=uniformFloatValues.end()&&previous->second==value)return;
   uniformFloatValues[key]=value;
 #endif
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformFloat",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform1f(location, value);
 }
 
@@ -3271,20 +3256,9 @@ void OpenGLRenderer3D::SetUniformFloat2(const std::string& shaderName, const std
   if(previous!=uniformFloat3Values.end()&&previous->second==value)return;
   uniformFloat3Values[key]=value;
 #endif
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformFloat2",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform2f(location, value1, value2);
 }
 
@@ -3297,39 +3271,17 @@ void OpenGLRenderer3D::SetUniformFloat3(const std::string& shaderName, const std
   if(previous!=uniformFloat3Values.end() && previous->second==value)return;
   uniformFloat3Values[key]=value;
 #endif
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformFloat3",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform3f(location, value1, value2, value3);
 }
 
 void OpenGLRenderer3D::SetUniformFloat3Array(const std::string& shaderName,
                                              const std::string& varName, int count, float* values) {
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformFloat3Array",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   mapping.glUniform3fv(location, count, values);
 }
 
@@ -3341,20 +3293,9 @@ void OpenGLRenderer3D::SetUniformMatrix4(const std::string& shaderName, const st
     if(varName=="viewMatrix")mobileMaterialView=mat;
   }
 #endif
-  std::map<std::string, Shader>::iterator shaderIter = shaders.find(shaderName);
-  assert(shaderIter != shaders.end());
-
-  std::map<std::string, GLint>::iterator iter = uniformCache.find(shaderName + "_var_" + varName);
-  GLint location;
-  if (iter != uniformCache.end()) {
-    location = iter->second;
-  } else {
-    location = mapping.glGetUniformLocation((*shaderIter).second.programID, varName.c_str());
-    if (location == -1)
-      Log(e_Error, "OpenGLRenderer3D", "SetUniformMatrix4",
-          "Uniform location for shader '" + shaderName + "' not found: " + varName);
-    uniformCache.insert(std::pair<std::string, GLint>(shaderName + "_var_" + varName, location));
-  }
+  const GLint location = UniformLocation(shaderName, varName);
+  if (location == -1)
+    return;
   // mapping.glUniformMatrix4fv(location, 1, false, (float*)mat.GetTransposed().elements);
 #ifdef __ANDROID__
   // ES forbids transpose=true. Convert the engine's row-major matrix on CPU.

@@ -134,8 +134,16 @@ int main(int argc, char** argv) {
           at = comma + 1;
         }
       }
-      if (!sent && step < steps.size() && (step == 0 ? kind == "home" : kind != sentOn) &&
+      // 2027.53: "kind>command" waits for that screen (also when it is the one already shown),
+      // so a whole tournament round can be scripted:
+      // nations_cup,competitions>competition_club=304,competitions>competition_start=1 5 1 1,...
+      const auto gt = step < steps.size() ? steps[step].find('>') : std::string::npos;
+      const std::string want = gt == std::string::npos ? "" : steps[step].substr(0, gt);
+      if (!sent && step < steps.size() &&
+          (!want.empty() ? kind == want : step == 0 ? kind == "home" : kind != sentOn) &&
           !kind.empty() && kind != "boot" && kind != "loading") {
+        if (!want.empty())
+          steps[step] = steps[step].substr(gt + 1);
         std::this_thread::sleep_for(std::chrono::milliseconds(800));
         const int epoch = atoi(Field(ufg::ui::Read(), "epoch").c_str());
         const auto eq = steps[step].find('=');  // "start=8 3 10 1": command and value

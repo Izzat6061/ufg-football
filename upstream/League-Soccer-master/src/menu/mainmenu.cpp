@@ -210,7 +210,11 @@ MainMenuPage::MainMenuPage(Gui2WindowManager* windowManager, const Gui2PageData&
     buttons.at(5)->sig_OnClick.connect(std::bind(&MenuTask::QuitGame, GetMenuTask()));
     buttons.at(6)->sig_OnClick.connect([this](...) { GoImportDB(); });
   } else {
+#ifdef __ANDROID__
+    buttons.at(5)->sig_OnClick.connect(std::bind(&MenuTask::QuitGame, GetMenuTask()));
+#else
     buttons.at(5)->sig_OnClick.connect([this](...) { GoOutro(); });
+#endif
   }
 
   for (unsigned int i = 0; i < buttons.size(); i++) {

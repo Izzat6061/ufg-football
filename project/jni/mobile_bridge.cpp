@@ -1,4 +1,5 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+#include "mobile_text.hpp"
 #include "mobile_metrics.hpp"
 #include <jni.h>
 #include <android/log.h>
@@ -75,7 +76,7 @@ extern "C" void UFG_ApplyMobileInput() {
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_UFGActivity_nativeUiState(JNIEnv* env,
                                                                                    jclass) {
   const std::string text = ufg::ui::Read();
-  return env->NewStringUTF(text.c_str());
+  return env->NewStringUTF(ufg::ModifiedUtf8(text).c_str());
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_UFGActivity_nativeSetPieceAimKind(
     JNIEnv*, jclass) {
@@ -109,7 +110,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_UFGActivity_nativeTrain
                 int(tr::GetMode()), tr::gPhase.load(), double(tr::gFade.load()), tr::gShots.load(),
                 tr::gGoals.load(), tr::gLastResult.load(), double(tr::gSpotDistance.load()),
                 tr::gRosterSerial.load(), tr::gTakerId.load(), tr::gHideActors.load() ? 1 : 0);
-  return env->NewStringUTF((std::string(head) + taker).c_str());
+  return env->NewStringUTF(ufg::ModifiedUtf8((std::string(head) + taker)).c_str());
 }
 // "id|name|role|shot|power;..." of the training team (taker picker).
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_UFGActivity_nativeTrainingRoster(
@@ -119,7 +120,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_UFGActivity_nativeTrain
     std::lock_guard<std::mutex> lock(ufg::training::gTextMutex);
     roster = ufg::training::gRoster;
   }
-  return env->NewStringUTF(roster.c_str());
+  return env->NewStringUTF(ufg::ModifiedUtf8(roster).c_str());
 }
 // Monotonic count of presented 3D frames; UFGSurface derives the real FPS.
 extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_UFGActivity_nativeFrameCount(JNIEnv*,
@@ -129,7 +130,7 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_UFGActivity_nativeFrameCou
 // Diagnostic builds only (-DUFG_PERF_OVERLAY=1); empty string otherwise.
 extern "C" JNIEXPORT jstring JNICALL Java_org_libsdl_app_UFGActivity_nativePerfOverlay(JNIEnv* env,
                                                                                        jclass) {
-  return env->NewStringUTF(ufg::metrics::OverlayText().c_str());
+  return env->NewStringUTF(ufg::ModifiedUtf8(ufg::metrics::OverlayText()).c_str());
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_org_libsdl_app_UFGActivity_nativeGameplay(JNIEnv*,
                                                                                      jclass) {

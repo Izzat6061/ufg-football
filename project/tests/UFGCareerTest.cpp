@@ -169,6 +169,26 @@ int main(int argc, char** argv) {
   check(store.AddOffer(offer) && store.ReadOffers().size() == 1 && store.RemoveOffer(offer.club) &&
             store.ReadOffers().empty(),
         "offers");
+  // 2027.53: texts are bound, not pasted into the SQL - quotes and SQL inside a name stay a name.
+  const std::string nasty = "O'Neil'); DROP TABLE news;--";
+  p.name = nasty;
+  check(store.Save(p) && store.Save(p) && store.Read().name == nasty, "hostile name is stored as is");
+  check(store.AddNews(4, nasty) && store.ReadNews().size() == 2 && store.ReadNews()[0].text == nasty &&
+            store.ReadNews()[0].day == 4,
+        "hostile news line is stored as is");
+  check(!store.AddNews(5, "") && store.ReadNews().size() == 2, "an empty news line is not stored");
+  Offer other = offer;
+  other.clubName = nasty;
+  other.salary = 5000000000LL;
+  check(store.AddOffer(offer) && store.AddOffer(other) && store.ReadOffers().size() == 1 &&
+            store.ReadOffers()[0].clubName == nasty && store.ReadOffers()[0].salary == other.salary &&
+            store.ReadOffers()[0].years == other.years &&
+            store.ReadOffers()[0].expiresDay == other.expiresDay && store.ClearOffers(),
+        "offer is replaced, texts and a 64-bit salary survive");
+  for (int i = 0; i < 70; ++i)
+    check(store.AddNews(10 + i, "n" + std::to_string(i)), "news line");
+  check(store.ReadNews(100).size() == 60 && store.ReadNews(1)[0].text == "n69",
+        "only the last 60 news lines are kept");
   check(store.Reset() && !store.Read().active(), "reset");
   std::puts("PASS career: training/energy/day cycle, match ratings, offers, coach sessions, "
             "tactic mapping, simulation and SQLite round trip");

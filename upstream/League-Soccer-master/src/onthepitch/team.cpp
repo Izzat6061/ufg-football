@@ -677,8 +677,11 @@ void Team::UpdateSwitch() {
         const unsigned long lastSwitch=gamer->GetHumanController()->GetLastSwitchTime_ms();
         const unsigned long now=match->GetActualTime_ms();
         const bool firstPress=!device->GetPreviousButtonState(e_ButtonFunction_Pressure);
-        if (nearest && nearest != current && (ufg::MobileSwitchPresser(currentDistance, bestDistance,
-            firstPress,now>=lastSwitch?now-lastSwitch:0)||ufg::FirstPressSwitch(currentDistance,bestDistance,firstPress)))
+        // "Never switched" is stored as -10000 in an unsigned: a long time ago, not just now.
+        const unsigned long sinceSwitch = now >= lastSwitch ? now - lastSwitch : 60000;
+        if (nearest && nearest != current &&
+            (ufg::MobileSwitchPresser(currentDistance, bestDistance, firstPress, sinceSwitch) ||
+             ufg::FirstPressSwitch(currentDistance, bestDistance, firstPress, sinceSwitch)))
           gamer->SetSelectedPlayerID(nearest->GetID());
       }
     }

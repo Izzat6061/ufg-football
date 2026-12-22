@@ -691,14 +691,41 @@ void Fields(Profile& p, Visit visit) {
   visit("milestones", p.milestones);
   visit("objectivesMet", p.objectivesMet);
 }
-std::string Quote(const std::string& v) {
-  std::string s = "'";
-  for (char c : v) {
-    s += c;
-    if (c == '\'')
-      s += '\'';
+// One prepared statement: the values are bound, never pasted into the SQL text (2027.53).
+class Statement {
+public:
+  Statement(sqlite3* db, const char* sql) {
+    if (sqlite3_prepare_v2(db, sql, -1, &s, nullptr) != SQLITE_OK)
+      s = nullptr;
   }
-  return s + "'";
+  ~Statement() { sqlite3_finalize(s); }
+  Statement(const Statement&) = delete;
+  Statement& operator=(const Statement&) = delete;
+  Statement& Bind(int index, const std::string& v) {
+    ok = s && sqlite3_bind_text(s, index, v.data(), int(v.size()), SQLITE_TRANSIENT) == SQLITE_OK && ok;
+    return *this;
+  }
+  Statement& Bind(int index, long long v) {
+    ok = s && sqlite3_bind_int64(s, index, v) == SQLITE_OK && ok;
+    return *this;
+  }
+  // Runs a statement without rows; it can be bound and run again.
+  bool Run() {
+    const bool done = s && ok && sqlite3_step(s) == SQLITE_DONE;
+    if (s)
+      sqlite3_reset(s);
+    ok = true;
+    return done;
+  }
+
+private:
+  sqlite3_stmt* s = nullptr;
+  bool ok = true;
+};
+// A NULL cell reads as an empty string.
+std::string Text(sqlite3_stmt* s, int column) {
+  const auto* v = reinterpret_cast<const char*>(sqlite3_column_text(s, column));
+  return v ? v : "";
 }
 }  // namespace
 Store::~Store() {
@@ -712,6 +739,10 @@ bool Store::Exec(const std::string& sql) {
     error = e ? e : "Не удалось сохранить карьеру";
   sqlite3_free(e);
   return rc == SQLITE_OK;
+}
+bool Store::Fail() {
+  error = sqlite3_errmsg(db);
+  return false;
 }
 bool Store::Open(const std::string& path) {
   if (db)
@@ -744,8 +775,7 @@ Profile Store::Read() {
   sqlite3_stmt* s = nullptr;
   if (sqlite3_prepare_v2(db, "SELECT key,value FROM profile", -1, &s, nullptr) == SQLITE_OK)
     while (sqlite3_step(s) == SQLITE_ROW)
-      kv[reinterpret_cast<const char*>(sqlite3_column_text(s, 0))] =
-          reinterpret_cast<const char*>(sqlite3_column_text(s, 1));
+      kv[Text(s, 0)] = Text(s, 1);
   sqlite3_finalize(s);
   if (kv.empty())
     return p;
@@ -765,9 +795,13 @@ bool Store::Save(const Profile& profile) {
   if (!db)
     return false;
   Profile p = profile;
-  std::string sql = "BEGIN IMMEDIATE;DELETE FROM profile;";
+  if (!Exec("BEGIN IMMEDIATE;"))
+    return false;
+  bool ok = Exec("DELETE FROM profile;");
+  Statement insert(db, "INSERT INTO profile VALUES(?,?)");
   auto put = [&](const std::string& key, const std::string& value) {
-    sql += "INSERT INTO profile VALUES(" + Quote(key) + "," + Quote(value) + ");";
+    if (ok && !insert.Bind(1, key).Bind(2, value).Run())
+      ok = Fail();
   };
   Fields(p, [&](const char* key, int& value) { put(key, std::to_string(value)); });
   put("name", p.name);
@@ -775,10 +809,11 @@ bool Store::Save(const Profile& profile) {
   put("seed", std::to_string(p.seed));
   put("salary", std::to_string(p.salary));
   put("value", std::to_string(p.value));
-  sql += "COMMIT;";
-  if (Exec(sql))
+  if (ok && Exec("COMMIT;"))
     return true;
-  Exec("ROLLBACK");
+  const std::string reason = error;
+  Exec("ROLLBACK;");
+  error = reason;
   return false;
 }
 bool Store::Reset() {
@@ -791,15 +826,18 @@ std::vector<News> Store::ReadNews(int limit) {
                                nullptr) == SQLITE_OK) {
     sqlite3_bind_int(s, 1, limit);
     while (sqlite3_step(s) == SQLITE_ROW)
-      out.push_back({sqlite3_column_int(s, 0), reinterpret_cast<const char*>(sqlite3_column_text(s, 1))});
+      out.push_back({sqlite3_column_int(s, 0), Text(s, 1)});
   }
   sqlite3_finalize(s);
   return out;
 }
 bool Store::AddNews(int day, const std::string& text) {
-  return db && !text.empty() &&
-         Exec("INSERT INTO news(day,text) VALUES(" + std::to_string(day) + "," + Quote(text) +
-              ");DELETE FROM news WHERE id NOT IN(SELECT id FROM news ORDER BY id DESC LIMIT 60);");
+  if (!db || text.empty())
+    return false;
+  Statement insert(db, "INSERT INTO news(day,text) VALUES(?,?)");
+  if (!insert.Bind(1, day).Bind(2, text).Run())
+    return Fail();
+  return Exec("DELETE FROM news WHERE id NOT IN(SELECT id FROM news ORDER BY id DESC LIMIT 60);");
 }
 std::vector<Offer> Store::ReadOffers() {
   std::vector<Offer> out;
@@ -809,7 +847,7 @@ std::vector<Offer> Store::ReadOffers() {
     while (sqlite3_step(s) == SQLITE_ROW) {
       Offer o;
       o.club = sqlite3_column_int(s, 0);
-      o.clubName = reinterpret_cast<const char*>(sqlite3_column_text(s, 1));
+      o.clubName = Text(s, 1);
       o.salary = sqlite3_column_int64(s, 2);
       o.years = sqlite3_column_int(s, 3);
       o.expiresDay = sqlite3_column_int(s, 4);
@@ -819,9 +857,12 @@ std::vector<Offer> Store::ReadOffers() {
   return out;
 }
 bool Store::AddOffer(const Offer& o) {
-  return db && Exec("INSERT OR REPLACE INTO offers VALUES(" + std::to_string(o.club) + "," +
-                    Quote(o.clubName) + "," + std::to_string(o.salary) + "," +
-                    std::to_string(o.years) + "," + std::to_string(o.expiresDay) + ");");
+  if (!db)
+    return false;
+  Statement insert(db, "INSERT OR REPLACE INTO offers VALUES(?,?,?,?,?)");
+  return insert.Bind(1, o.club).Bind(2, o.clubName).Bind(3, o.salary).Bind(4, o.years)
+             .Bind(5, o.expiresDay).Run() ||
+         Fail();
 }
 bool Store::RemoveOffer(int club) {
   return db && Exec("DELETE FROM offers WHERE club=" + std::to_string(club) + ";");

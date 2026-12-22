@@ -73,52 +73,36 @@ void RefereeController::RequestCommand(PlayerCommandQueue& commandQueue) {
   }
   switch (CastPlayer()->GetOfficialType()) {
     case e_OfficialType_Referee:
-      if (match->GetReferee()->GetBuffer().active == true &&
-          (match->GetReferee()->GetCurrentFoulType() == 2 ||
-           match->GetReferee()->GetCurrentFoulType() == 3) &&
-          match->GetReferee()->GetBuffer().prepareTime >
-              match->GetActualTime_ms() + 5000) {  // FOUL, walk towards offender
-
-        Vector3 desiredPosition = match->GetReferee()->GetCurrentFoulPlayer()->GetPosition() +
-                                  (CastPlayer()->GetPosition() -
-                                   match->GetReferee()->GetCurrentFoulPlayer()->GetPosition())
-                                          .GetNormalized(0) *
-                                      2.0;
-
-        if ((CastPlayer()->GetPosition() - desiredPosition).GetLength() > 2.0) {
+      // 2027.53: the card sequence of the referee (cardsequence.hpp) decides what he does, not the
+      // foul type and the restart time: hurry to the offender, face him, hold the card up.
+      if (Player* offender = match->GetReferee() ? match->GetReferee()->GetCardOffender() : nullptr) {
+        const ufg::CardSequence& cards = match->GetReferee()->GetCardSequence();
+        const Vector3 toOffender = (offender->GetPosition() - CastPlayer()->GetPosition()).Get2D();
+        const float distance = toOffender.GetLength();
+        const Vector3 facing = toOffender.GetNormalized(CastPlayer()->GetDirectionVec());
+        if (cards.WantsClip(match->GetActualTime_ms())) {
           PlayerCommand command;
-          command.desiredFunctionType = e_FunctionType_Movement;
-          command.useDesiredMovement = true;
-          command.useDesiredLookAt = true;
-          command.desiredDirection = (desiredPosition - CastPlayer()->GetPosition())
-                                         .GetNormalized(CastPlayer()->GetDirectionVec());
-          command.desiredVelocityFloat =
-              RangeVelocity((desiredPosition - CastPlayer()->GetPosition()).GetLength() * 1.0f);
-          command.desiredLookAt = match->GetReferee()->GetCurrentFoulPlayer()->GetPosition();
+          command.desiredFunctionType = e_FunctionType_Special;
+          command.useDesiredMovement = false;
+          command.useDesiredLookAt = false;
+          command.useSpecialVar1 = true;
+          command.specialVar1 = 3;
           commandQueue.push_back(command);
-        } else {
-          {
-            PlayerCommand command;
-            command.desiredFunctionType = e_FunctionType_Special;
-            command.useDesiredMovement = false;
-            command.useDesiredLookAt = false;
-            command.useSpecialVar1 = true;
-            command.specialVar1 = 3;
-            commandQueue.push_back(command);
-          }
-
-          {
-            PlayerCommand command;
-            command.desiredFunctionType = e_FunctionType_Movement;
-            command.useDesiredMovement = true;
-            command.useDesiredLookAt = true;
-            command.desiredDirection = (desiredPosition - CastPlayer()->GetPosition())
-                                           .GetNormalized(CastPlayer()->GetDirectionVec());
-            command.desiredVelocityFloat = idleVelocity;
-            command.desiredLookAt = match->GetReferee()->GetCurrentFoulPlayer()->GetPosition();
-            commandQueue.push_back(command);
-          }
         }
+        PlayerCommand command;
+        command.desiredFunctionType = e_FunctionType_Movement;
+        command.useDesiredMovement = true;
+        command.useDesiredLookAt = true;
+        command.desiredDirection = facing;
+        // A brisk run while he is far, slowing into the last metres; then he stands and turns.
+        const float gap = distance - ufg::CardSequence::kStopDistance;
+        command.desiredVelocityFloat =
+            cards.Arrived() || gap <= 0.f
+                ? idleVelocity
+                : distance > 4.f ? clamp(gap * 1.6f, walkVelocity, sprintVelocity * .9f)
+                                 : walkVelocity;
+        command.desiredLookAt = offender->GetPosition();
+        commandQueue.push_back(command);
 
       } else {  // NORMAL
 
@@ -145,8 +129,8 @@ void RefereeController::RequestCommand(PlayerCommandQueue& commandQueue) {
       break;
 
     case e_OfficialType_Linesman: {
-      // 2027.44: offside - the assistant stops and raises his flag towards the pitch (the
-      // referee's card animation lifts the right arm; the flag is in that hand, Officials::Put).
+      // 2027.53: offside - his own clip (001_linesman_offside.anim): upright, eyes on the pitch, the
+      // flag up from its first frame. Officials::Process stops him and turns him to the pitch.
       static const bool flagDebug = std::getenv("UFG_FLAG_DEBUG") != nullptr;
       if (match->GetReferee() &&
           (match->GetReferee()->OffsideFlagRaised(player->GetPosition().coords[1]) ||
@@ -156,7 +140,7 @@ void RefereeController::RequestCommand(PlayerCommandQueue& commandQueue) {
         raise.useDesiredMovement = false;
         raise.useDesiredLookAt = false;
         raise.useSpecialVar1 = true;
-        raise.specialVar1 = 3;
+        raise.specialVar1 = 4;
         commandQueue.push_back(raise);
         break;
       }

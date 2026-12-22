@@ -38,6 +38,7 @@ struct Renderer3DMaterial {
   bool pitchSurface = false;
   bool adBoard = false;  // pitch-side LED boards: scrolling, self-lit (2026.21.9)
   bool adBoardAtlas = false;  // 2027.28: all adverts in one atlas, cycled by mobile.frag
+  bool cutout = true;   // 2027.53: the diffuse texture has holes (alpha < 0.12), alpha test needed
   bool goalNet = false;  // goalnetting.png: billows when the ball hits it
 };
 

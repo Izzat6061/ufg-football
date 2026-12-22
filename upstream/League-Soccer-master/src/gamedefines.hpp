@@ -169,6 +169,7 @@ struct PlayerCommand {
     1: happy celebration
     2: inverse celebration (feeling bad)
     3: referee showing card
+    4: assistant referee signalling offside (2027.53)
   */
 
   PlayerCommand() {

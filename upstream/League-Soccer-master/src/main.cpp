@@ -268,9 +268,9 @@ bool IsReleaseVersion() {
 
 bool Verbose() {
 #ifdef __ANDROID__
-  // 2026.21.14: the phone build ships with "debug" "true" (half-resolution pitch, see
-  // match.cpp), but debug console output only costs CPU there: 96 Verbose() blocks in the AI
-  // and animation code printed thousands of lines per match.
+  // 2026.21.14: debug console output only costs CPU on the phone: 96 Verbose() blocks in the AI
+  // and animation code printed thousands of lines per match. (2027.53: the shipped config has
+  // "debug" "false" as well.)
   return false;
 #else
   return !IsReleaseVersion();
@@ -510,6 +510,8 @@ int main(int argc, const char** argv) {
 #ifdef __ANDROID__
   // Old installations may have persisted the PC developer shortcut. Always enter the mobile home.
   config->SetBool("quick_start", false);
+  // 2027.53: the same for "debug": it was on in every config shipped so far and is saved with it.
+  config->SetBool("debug", false);
 #endif
 
   // Migrate the mobile interface once; later deliberate language choices remain saved.

@@ -39,6 +39,11 @@ protected:
   boost::intrusive_ptr<Geometry> yellowCard;
   boost::intrusive_ptr<Geometry> redCard;
   boost::intrusive_ptr<Geometry> flags[2];  // 2027.44: the assistants' flags
+  std::vector<float> flagRest[2];           // 2027.53: cloth at rest (positions), per flag
+  bool flagRaised[2] = {false, false};
+  float flagTime[2] = {0.f, 0.f};
+  void WaveFlag(int i, float speed, float time_s);
+  void HideCards();
 };
 
 #endif

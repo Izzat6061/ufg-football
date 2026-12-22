@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UFG Football 2027.53, Android 12+. The same choice as in ufg_backup_rules.xml, for the cloud
+     and for moving to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="user/" />
+        <include domain="sharedpref" path="ufg_mobile.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="user/" />
+        <include domain="sharedpref" path="ufg_mobile.xml" />
+    </device-transfer>
+</data-extraction-rules>

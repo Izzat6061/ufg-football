@@ -132,13 +132,14 @@ void Gui2Radar::Put() {
   }
 
   // VAR-style offside radar line overlay (shown for 5 s after each offside call)
-  if (ufg::offside::Active(match->GetActualTime_ms())) {
+  const auto offsideCall = ufg::offside::Current();
+  if (ufg::offside::Active(offsideCall, match->GetActualTime_ms())) {
     const Vector3 linePos =
-        getRadarPos(Vector3(ufg::offside::lineX.load(), 0.f, 0.f), 0.35f, height_percent);
+        getRadarPos(Vector3(offsideCall.lineX, 0.f, 0.f), 0.35f, height_percent);
     offsideLine->SetPosition(linePos.coords[0], 0.f);
     offsideLine->Show();
     const Vector3 markPos = getRadarPos(
-        Vector3(ufg::offside::attackerX.load(), ufg::offside::attackerY.load(), 0.f),
+        Vector3(offsideCall.attackerX, offsideCall.attackerY, 0.f),
         avatarWidthPercent * 1.35f, kAvatarHeightPercent * 1.35f);
     offsideMarker->SetPosition(markPos.coords[0], markPos.coords[1]);
     offsideMarker->Show();

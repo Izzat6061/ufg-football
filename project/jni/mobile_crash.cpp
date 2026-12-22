@@ -15,6 +15,7 @@
 #include <unwind.h>
 #include <cstdint>
 #include <cstring>
+#include "mobile_text.hpp"
 #include "onthepitch/crashnote.hpp"
 
 namespace {
@@ -46,18 +47,8 @@ void PutHex(int fd, uintptr_t value) {
 }
 
 void PutInt(int fd, long value) {
-  char buffer[24];
-  int n = 0;
-  bool negative = value < 0;
-  unsigned long v = negative ? -value : value;
-  do {
-    buffer[sizeof(buffer) - 2 - n++] = char('0' + v % 10);
-    v /= 10;
-  } while (v && n < 20);
-  if (negative)
-    buffer[sizeof(buffer) - 2 - n++] = '-';
-  buffer[sizeof(buffer) - 1] = 0;
-  Put(fd, buffer + sizeof(buffer) - 1 - n);
+  char buffer[ufg::kIntTextSize];
+  Put(fd, ufg::IntText(value, buffer));
 }
 
 struct Walk {
@@ -155,7 +146,7 @@ extern "C" JNIEXPORT void JNICALL Java_org_libsdl_app_UFGActivity_nativeCrashFil
                                                                                   jstring path) {
   const char* text = path ? env->GetStringUTFChars(path, nullptr) : nullptr;
   if (text) {
-    std::strncpy(crashPath, text, sizeof(crashPath) - 1);
+    ufg::CopyPath(crashPath, text);
     env->ReleaseStringUTFChars(path, text);
   }
   Install();

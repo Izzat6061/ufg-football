@@ -35,10 +35,11 @@ ReplayPage::ReplayPage(Gui2WindowManager* windowManager, const Gui2PageData& pag
   maxTime_ms = static_cast<unsigned long>(std::max(10L, tmp2));
   if(offsideReplay){
 #ifdef __ANDROID__
-    const auto window=ufg::offside::ReplayWindow(ufg::FirstMobileReplayFrame(),ufg::LastMobileReplayFrame(),ufg::offside::passTime_ms.load());
+    const unsigned long passTime_ms=ufg::offside::Current().passTime_ms;
+    const auto window=ufg::offside::ReplayWindow(ufg::FirstMobileReplayFrame(),ufg::LastMobileReplayFrame(),passTime_ms);
     minTime_ms=window.begin;maxTime_ms=window.end;replayAvailable=window.available;
     if(!replayAvailable){minTime_ms=maxTime_ms=std::max(10UL,ufg::LastMobileReplayFrame());}
-    SDL_Log("UFG offside replay: captured=%lu..%lu pass=%lu playback=%lu..%lu available=%d",ufg::FirstMobileReplayFrame(),ufg::LastMobileReplayFrame(),ufg::offside::passTime_ms.load(),minTime_ms,maxTime_ms,replayAvailable);
+    SDL_Log("UFG offside replay: captured=%lu..%lu pass=%lu playback=%lu..%lu available=%d",ufg::FirstMobileReplayFrame(),ufg::LastMobileReplayFrame(),passTime_ms,minTime_ms,maxTime_ms,replayAvailable);
 #endif
   }else if(mobileBroadcast){
 #ifdef __ANDROID__

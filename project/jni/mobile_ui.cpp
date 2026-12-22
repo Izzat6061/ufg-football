@@ -1610,9 +1610,34 @@ void Process(Gui2WindowManager* manager) {
       playingSince = SDL_GetTicks();
     else if (currentPage && SDL_GetTicks() - playingSince > Uint32(std::atoi(endAfter)) * 1000u) {
       playingSince = 0;
+      // UFG_END_MATCH_SCORE="2:0" also sets the result (tournament table checks).
+      int home = 0, away = 0;
+      if (const char* score = std::getenv("UFG_END_MATCH_SCORE"))
+        if (std::sscanf(score, "%d:%d", &home, &away) == 2) {
+          activeMatch->GetMatchData()->SetGoalCount(0, home);
+          activeMatch->GetMatchData()->SetGoalCount(1, away);
+        }
       activeMatch->GameOver();
       currentPage->CreatePage(e_PageID_GameOver);
       ++epoch;
+    }
+  }
+  {
+    // 2027.53 check on the PC preview: UFG_PAUSE_AT_FINAL=<h:a> sets the score and opens the pause
+    // menu right after the final whistle, before the result screen (leaving then keeps the result).
+    static const char* pauseAtFinal = std::getenv("UFG_PAUSE_AT_FINAL");
+    static bool pausedAtFinal = false;
+    if (pauseAtFinal && !pausedAtFinal && activeMatch && currentPage &&
+        currentID == e_PageID_Game && activeMatch->GetReferee() &&
+        activeMatch->GetReferee()->IsResultFinal()) {
+      pausedAtFinal = true;
+      int home = 0, away = 0;
+      std::sscanf(pauseAtFinal, "%d:%d", &home, &away);
+      activeMatch->GetMatchData()->SetGoalCount(0, home);
+      activeMatch->GetMatchData()->SetGoalCount(1, away);
+      Properties properties;
+      properties.Set("teamID", mobileTeamSide);
+      currentPage->CreatePage(e_PageID_Ingame, properties);
     }
   }
   if (activeMatch && activeMatch->IsTrailer() && activeMatch->TrailerFinished() &&
@@ -1811,9 +1836,12 @@ void Process(Gui2WindowManager* manager) {
       const bool training = ufg::training::IsTrainingActive();
       ufg::training::SetMode(ufg::training::Mode::None);
       forfeitConfirm = false;
-      forfeitResult = !training;
+      // 2027.53: after the final whistle there is nothing left to forfeit. Leaving in the seconds
+      // before the result screen turned a won match into a 0:3 defeat - a win without points.
+      const bool played = !training && match->GetReferee() && match->GetReferee()->IsResultFinal();
+      forfeitResult = !training && !played;
       int own = mobileTeamSide, other = 1 - own;
-      if (!training && match->GetScore(other) - match->GetScore(own) < 3) {
+      if (forfeitResult && match->GetScore(other) - match->GetScore(own) < 3) {
         match->GetMatchData()->SetGoalCount(own, 0);
         match->GetMatchData()->SetGoalCount(other, 3);
       }
@@ -2013,7 +2041,10 @@ void Process(Gui2WindowManager* manager) {
       for (size_t i = 0; i < GetControllers().size(); ++i) {
         SideSelection side;
         side.controllerID = static_cast<int>(i);
-        side.side = GetControllers()[i] == TouchGamepad::GetInstance() ? -1 : 0;
+        side.side = GetControllers()[i] == TouchGamepad::GetInstance() &&
+                            !std::getenv("UFG_HOST_CPU")
+                        ? -1
+                        : 0;
         setup.push_back(side);
       }
       GetMenuTask()->SetControllerSetup(setup);
@@ -2385,6 +2416,8 @@ void Process(Gui2WindowManager* manager) {
         side.controllerID = static_cast<int>(i);
         side.side =
             GetControllers()[i] == TouchGamepad::GetInstance() ? (mobileTeamSide == 0 ? -1 : 1) : 0;
+        if (std::getenv("UFG_HOST_CPU"))
+          side.side = 0;  // preview check: the computer plays the whole tournament match
         setup.push_back(side);
       }
       GetMenuTask()->SetControllerSetup(setup);
@@ -2717,6 +2750,7 @@ void Publish(Gui2WindowManager* manager) {
   mobileFreezeFrame.store(match && !room::Active() &&
                           (kind == "pause" || kind == "lineup" || kind == "menu"));
   std::ostringstream out;
+  const auto offsideCall = ufg::offside::Current();
   out << "{\"kind\":" << Q(kind) << ",\"epoch\":" << epoch << ",\"title\":" << Q(Title(id))
       << ",\"purchaseEvent\":" << purchaseEvent << ",\"purchasedPlayer\":" << purchasedPlayer
       << ",\"section\":"
@@ -2729,8 +2763,8 @@ void Publish(Gui2WindowManager* manager) {
                                               : 0)
       // 2027.52 offside replay: 1 slow-motion run, 2 freeze frame with the lines.
       << ",\"offsideReplay\":" << (match && id == e_PageID_Replay ? ufg::offside::replayStage.load() : 0)
-      << ",\"offsideName\":" << Q(match ? ufg::offside::Name() : std::string())
-      << ",\"offsideDist\":" << (match ? ufg::offside::distanceM.load() : 0.f)
+      << ",\"offsideName\":" << Q(match ? offsideCall.attackerName : std::string())
+      << ",\"offsideDist\":" << (match ? offsideCall.distanceM : 0.f)
       << ",\"offsideReveal\":" << (match ? ufg::offside::lineReveal.load() : 0.f)
       << ",\"mobileSettings\":" << (id == e_PageID_Settings ? "true" : "false")
       << ",\"menuMusic\":" << (!match && id >= 0 && id != e_PageID_LoadingMatch ? "true" : "false")

@@ -2215,6 +2215,11 @@ int HumanoidBase::GetIdleMovementAnimID() {
   return *dataSet.begin();
 }
 
+void HumanoidBase::EndCurrentAnim() {
+  if (currentAnim && currentAnim->anim)
+    currentAnim->frameNum = std::max(0, int(currentAnim->anim->GetFrameCount()) - 2);
+}
+
 void HumanoidBase::ResetPosition(const Vector3& newPos, const Vector3& focusPos) {
   startPos = newPos;
   startAngle = FixAngle((focusPos - newPos).GetNormalized(Vector3(0, -1, 0)).GetAngle2D());

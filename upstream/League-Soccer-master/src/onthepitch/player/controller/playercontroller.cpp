@@ -755,13 +755,21 @@ void PlayerController::_MovementCommand(PlayerCommandQueue& commandQueue, bool f
     }
   }
 
-  const bool directPress=AI_IsTouchPlayer(CastPlayer())&&AI_IsActivePressure(CastPlayer())&&
-      _mentalImage->GetBallPrediction(70).coords[2]<=.5f;
+  // 2027.53: the same cone rule as the press run (HumanController): the stick leads, the ball only
+  // draws the defender when the stick points at it. With a pushed stick this also covers a high
+  // ball (the intercept path took the stick over).
+  auto* pressing=AI_IsTouchPlayer(CastPlayer())&&AI_IsActivePressure(CastPlayer())?
+      dynamic_cast<HumanController*>(CastPlayer()->GetExternalController()):nullptr;
+  const Vector3 pressStick=pressing?pressing->GetHIDevice()->GetDirection():Vector3(0);
+  const bool directPress=pressing&&(_mentalImage->GetBallPrediction(70).coords[2]<=.5f||
+      pressStick.Get2D().GetLength()>ufg::kPressStickDeadzone);
   if(directPress){
-    auto* human=dynamic_cast<HumanController*>(CastPlayer()->GetExternalController());
     const Vector3 target=_mentalImage->GetBallPrediction(70).Get2D()-player->GetPosition().Get2D();
-    autoDirection=ufg::DirectPressDirection(target,human->GetHIDevice()->GetDirection());
-    if(target.GetLength()>.30f)autoVelocityFloat=CastPlayer()->GetMaxVelocity();
+    const float magnet=ufg::DirectPressMagnet(target,pressStick);
+    autoDirection=ufg::DirectPressDirection(target,pressStick);
+    if(pressStick.Get2D().GetLength()>ufg::kPressStickDeadzone)autoVelocityFloat=manualVelocityFloat;
+    else if(target.GetLength()>.30f)autoVelocityFloat=CastPlayer()->GetMaxVelocity();
+    if(magnet<=0.f)autoLookDirection=autoDirection;
     autoBias=1.f;
   }
   {

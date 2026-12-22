@@ -28,7 +28,10 @@ void VerifyPowerPress() {
         human.direction = Vector3(1, 0, 0).GetRotated2D(degree * pi / 180.f) * length;
         human.device.direction = human.direction;
         human._GetHidInput(direction, speed);
-        assert(std::fabs(speed - pace) < 1e-5f && std::fabs(direction.GetLength() - 1) < 1e-5f);
+        // 2027.53: the stick sets the pace too; released, it is the full automatic press.
+        const float asked =
+            length > .05f ? ufg::PressStickVelocity(length, false, walkVelocity, pace) : pace;
+        assert(std::fabs(speed - asked) < 1e-5f && std::fabs(direction.GetLength() - 1) < 1e-5f);
         if (length > .05f)
           assert(direction.GetDotProduct(human.direction.GetNormalized()) > .9999f);
         else
@@ -37,13 +40,16 @@ void VerifyPowerPress() {
         control.inputVelocityFloat = speed;
         PlayerCommandQueue queue;
         control.DirectPressCommand(&image, queue);
-        assert(queue.size() == 1 && std::fabs(queue[0].desiredVelocityFloat - pace) < 1e-5f);
+        assert(queue.size() == 1 && std::fabs(queue[0].desiredVelocityFloat - asked) < 1e-5f);
         auto direct = Vector3(0, -1, 0);
         auto stick = human.direction.GetNormalized(direct);
-        const float blend = stick.GetDotProduct(direct) > -.15f ? .38f : .55f;
-        auto expected =
-            length > .05f ? (direct * (1 - blend) + stick * blend).GetNormalized(stick) : direct;
-        assert(queue[0].desiredDirection.GetDotProduct(expected) > .9999f);
+        // 2027.53: at the ball only while the stick points at it (20 degrees fully, nothing from
+        // 38 degrees on); it was a fixed 38/55 % blend that pulled him off the stick.
+        const float angle = std::acos(std::clamp(stick.GetDotProduct(direct), -1.f, 1.f));
+        if (length <= .05f || angle < .34f)
+          assert(queue[0].desiredDirection.GetDotProduct(direct) > .9999f);
+        else if (angle > .67f)
+          assert(queue[0].desiredDirection.GetDotProduct(stick) > .99999f);
         count++;
       }
   human.defence = 0;
@@ -115,7 +121,7 @@ void VerifyPowerPress() {
         assert(ufg::FirstPressSwitch(current, nearest, first) ==
                (first && current > 12.5f && nearest < 5 && nearest + 6.5f < current));
   std::printf(
-      "PASS %d actual raw-input/final-command press cases: idle/deadzone/360-degree stick, 38/55%% steering, physical speed caps, physical-controller/non-pressure preservation, frame-one retarget without aligned-sprint requeue loop, protected touch/pause/set-piece/action frames and first-press switching.\n",
+      "PASS %d actual raw-input/final-command press cases: idle/deadzone/360-degree stick, stick-first steering, physical speed caps, physical-controller/non-pressure preservation, frame-one retarget without aligned-sprint requeue loop, protected touch/pause/set-piece/action frames and first-press switching.\n",
       count);
   std::printf(
       "PASS %d ordinary touch/gamepad/analog/sprint/dribble/switch input results exactly equal delivered 20.14.\n",

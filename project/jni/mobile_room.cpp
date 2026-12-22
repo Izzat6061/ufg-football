@@ -8,11 +8,22 @@
 #include <jni.h>
 using namespace blunted;
 namespace ufg::room {
+namespace {
+// 2027.53: Query() returns null when the statement cannot be prepared (a damaged database file).
+bool HasRow(const std::string& sql, std::string* first = nullptr) {
+  auto* db = GetDB();
+  auto result = db ? db->Query(sql) : nullptr;
+  if (!result || result->data.empty() || result->data[0].empty())
+    return false;
+  if (first)
+    *first = result->data[0][0];
+  return true;
+}
+}  // namespace
 bool NormalizeRoster(Roster& r) {
   if (!r.valid() || !GetDB())
     return false;
-  auto teams = GetDB()->Query("select id from teams where id=" + std::to_string(r.team));
-  if (teams->data.empty())
+  if (!HasRow("select id from teams where id=" + std::to_string(r.team)))
     return false;
   const auto& cards = DonorCatalog();
   for (size_t i = 0; i < r.ids.size(); i++) {
@@ -23,14 +34,14 @@ bool NormalizeRoster(Roster& r) {
         return false;
       r.ids[i] = card->databaseID;
     }
-    auto player = GetDB()->Query("select id from players where id=" + std::to_string(r.ids[i]));
-    if (player->data.empty())
+    if (!HasRow("select id from players where id=" + std::to_string(r.ids[i])))
       return false;
   }
   if (!r.valid())
     return false;
-  auto keeper = GetDB()->Query("select role from players where id=" + std::to_string(r.ids[0]));
-  return !keeper->data.empty() && keeper->data[0][0].find("GK") != std::string::npos;
+  std::string role;
+  return HasRow("select role from players where id=" + std::to_string(r.ids[0]), &role) &&
+         role.find("GK") != std::string::npos;
 }
 bool ApplyRosters(TeamData* home, TeamData* away) {
   if (!Active())
@@ -102,8 +113,11 @@ Actor Capture(PlayerBase* p, int side, int slot) {
   Actor a;
   a.side = side;
   a.id = slot;
+  if (!p)
+    return a;
   a.active = p->IsActive();
-  a.hidden = p->GetFullbodyNode()->GetPosition().coords[2] < -100;
+  const auto body = p->GetFullbodyNode();
+  a.hidden = !body || body->GetPosition().coords[2] < -100;
   a.nodes[0] = ReadNode(p->GetHumanoidNode());
   const auto& map = p->GetNodeMap();
   for (int i = 0; i < 13; i++) {
@@ -114,14 +128,17 @@ Actor Capture(PlayerBase* p, int side, int slot) {
   return a;
 }
 void Apply(PlayerBase* p, const Actor& a, const Actor& b, float blend) {
-  ApplyNode(p->GetHumanoidNode(), a.nodes[0], b.nodes[0], blend);
+  const auto humanoid = p ? p->GetHumanoidNode() : nullptr;
+  if (!humanoid)
+    return;
+  ApplyNode(humanoid, a.nodes[0], b.nodes[0], blend);
   const auto& map = p->GetNodeMap();
   for (int i = 0; i < 13; i++) {
     auto n = map.find(GoalBoneName(i));
     if (n != map.end())
       ApplyNode(n->second, a.nodes[i + 1], b.nodes[i + 1], blend);
   }
-  p->GetHumanoidNode()->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+  humanoid->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
   p->UpdateFullbodyNodes();
   if ((blend < .5f ? a.hidden || !a.active : b.hidden || !b.active))
     p->HideMobileReplica();
@@ -153,6 +170,8 @@ void Render(Match* m) {
     f.guestSelected = guestSelected;
     f.guestContext = guestContext;
     f.guestPower = guestPower;
+    if (!m->GetCamera() || !m->GetBall())
+      return;
     f.camera = ReadNode(m->GetCamera());
     f.cameraNode = ReadNode(m->GetRoomCameraNode());
     f.ball = ReadNode(m->GetBall()->GetBallGeom());
@@ -189,14 +208,20 @@ void Render(Match* m) {
     }
     replicaHomeMask = activeMasks[0];
     replicaAwayMask = activeMasks[1];
-    ApplyNode(m->GetRoomCameraNode(), a.cameraNode, b.cameraNode, blend);
-    ApplyNode(m->GetCamera(), a.camera, b.camera, blend);
-    m->GetRoomCameraNode()->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
-    m->GetCamera()->SetFOV(a.fov * (1 - blend) + b.fov * blend);
-    m->GetCamera()->SetCapping(b.nearCap, b.farCap);
-    auto ball = m->GetBall()->GetBallGeom();
+    const auto cameraNode = m->GetRoomCameraNode();
+    const auto camera = m->GetCamera();
+    ApplyNode(cameraNode, a.cameraNode, b.cameraNode, blend);
+    ApplyNode(camera, a.camera, b.camera, blend);
+    if (cameraNode)
+      cameraNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+    if (camera) {
+      camera->SetFOV(a.fov * (1 - blend) + b.fov * blend);
+      camera->SetCapping(b.nearCap, b.farCap);
+    }
+    auto ball = m->GetBall() ? m->GetBall()->GetBallGeom() : nullptr;
     ApplyNode(ball, a.ball, b.ball, blend);
-    ball->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+    if (ball)
+      ball->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
     m->PutRoomHud();
   }
 }

@@ -289,6 +289,8 @@ public:
 
   int GetIdleMovementAnimID();
   void ResetPosition(const Vector3& newPos, const Vector3& focusPos);
+  // 2027.53: the clip now playing ends on the next tick, so the next command starts at once.
+  void EndCurrentAnim();
   void OffsetPosition(const Vector3& offset);
   void TripMe(const Vector3& tripVector, int tripType);
 

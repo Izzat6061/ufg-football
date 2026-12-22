@@ -646,10 +646,7 @@ void Player::Hide2D() {
 }
 
 void Player::SendOff() {
-  std::string message = playerData->GetLastName() + " - " +
-                        Localization::GetInstance().Translate("ingame_red_card") + "!";
-  match->SpamMessage(message);
-
+  // 2027.53: the banner comes from the referee, when he holds the red card up.
   Deactivate();
 
   if (GetFormationEntry().role == e_PlayerRole_GK) {

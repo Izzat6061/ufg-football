@@ -509,8 +509,11 @@ protected:
   // 2026.21.5 referee close-up while a card is shown (0 = broadcast, 1 = close-up).
   float refereeShot = 0.f;
   bool refereeCardShot = false;
+  unsigned long offsideFlagUp_ms = 0;     // since when his raised-flag clip runs
+  unsigned long offsideShotStart_ms = 0;  // 2027.53: cut to the assistant with his flag up
   unsigned long refereeShotStart_ms = 0;  // 2027.39 cinematic card shot
   Vector3 refereeShotSide = Vector3(0, -1, 0);
+  bool refereeShotArrived = false;  // 2027.53: the second shot, on the card itself
   unsigned long refereeShotPrevious_ms = 0;
   Vector3 refereeShotFocus;
 #endif

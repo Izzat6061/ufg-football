@@ -99,6 +99,43 @@ void Referee::Process() {
 #endif
 
   if (match->IsInPlay() && !match->IsInSetPiece()) {
+    // 2027.53 preview check with a real foul (whistle, walk, card, restart): UFG_CARD_TEST=
+    // yellow | red | second | advantage - once, on the man nearest to the ball carrier.
+    static const char* cardTest = std::getenv("UFG_CARD_TEST");
+    static bool cardTestDone = false;
+    if (cardTest && !cardTestDone && foul.hasBeenProcessed && match->GetMatchTime_ms() > 20000) {
+      Player* victim = match->GetDesignatedPossessionPlayer();
+      Player* offender = nullptr;
+      float nearest = 1000.f;
+      std::vector<Player*> opponents;
+      if (victim)
+        match->GetActiveTeamPlayers(1 - victim->GetTeamID(), opponents);
+      for (Player* p : opponents) {
+        const float d = (p->GetPosition() - victim->GetPosition()).GetLength();
+        // An advantage is only given outside the box.
+        const bool usable = std::string(cardTest) != "advantage" ||
+                            std::fabs(victim->GetPosition().coords[0]) < pitchHalfW - 20.f;
+        if (usable && d < nearest && p->GetFormationEntry().role != e_PlayerRole_GK) {
+          nearest = d;
+          offender = p;
+        }
+      }
+      if (offender) {
+        cardTestDone = true;
+        const std::string kind = cardTest;
+        if (kind == "second")
+          offender->GiveYellowCard(match->GetActualTime_ms());
+        foul.foulType = kind == "red" ? 3 : 2;
+        foul.advantage = kind == "advantage";
+        foul.foulPlayer = offender;
+        foul.foulVictim = victim;
+        foul.foulTime = match->GetActualTime_ms();
+        foul.foulPosition = victim->GetPosition();
+        foul.hasBeenProcessed = false;
+        std::printf("[card] test foul: %s\n", cardTest);
+        std::fflush(stdout);
+      }
+    }
     Vector3 ballPos = match->GetBall()->Predict(0);
 
     // some phase is over :[
@@ -258,6 +295,8 @@ void Referee::Process() {
 
   } else {  // not in play, maybe something needs to happen?
 
+    ProcessCards();  // 2027.53: before the restart below - it waits for the card
+
     if (!match->IsInPlay() && !match->IsInSetPiece() && buffer.active == true) {
       // 2027.52: the stop whistle is for fouls and offside (free kick / penalty) only - a ball
       // that simply went out for a throw-in, corner or goal kick is not whistled.
@@ -271,23 +310,16 @@ void Referee::Process() {
         Blow(1, refPos);
       }
 
-      if (buffer.prepareTime == match->GetActualTime_ms()) {
+      // 2027.53: ">=" once per stoppage. With "==" a restart time set to a tick already gone (a
+      // replay closed early) never came: the match stood still after the whistle.
+      if (match->GetActualTime_ms() >= buffer.prepareTime && preparedStop_ms != buffer.stopTime) {
+        preparedStop_ms = buffer.stopTime;
         if (buffer.endPhase == true) {
           if (match->GetMatchPhase() == e_MatchPhase_PreMatch) {
             match->SetMatchPhase(e_MatchPhase_1stHalf);
           } else {
             // game over conditions
-            if (match->GetMatchPhase() == e_MatchPhase_1stExtraTime) {
-              if (match->GetScore(0) != match->GetScore(1)
-#ifdef __ANDROID__
-                  || !GetConfiguration()->GetBool("mobile_knockout_match",false)
-#endif
-              ) {
-                match->GameOver();
-                return;
-              }
-            }
-            if (match->GetMatchPhase() == e_MatchPhase_Penalties) {
+            if (IsResultFinal()) {
               match->GameOver();
               return;
             }
@@ -342,7 +374,9 @@ void Referee::Process() {
 #endif
       }
 
-      if (buffer.startTime == match->GetActualTime_ms()) {
+      if (match->GetActualTime_ms() >= buffer.startTime && preparedStop_ms == buffer.stopTime &&
+          startedStop_ms != buffer.stopTime) {
+        startedStop_ms = buffer.stopTime;
         // blow whistle and wait for set piece taker to touch the ball
         Vector3 refPos(0, 0, 1.7f);
         if (match->GetOfficials() && match->GetOfficials()->GetReferee()) {
@@ -397,6 +431,9 @@ void Referee::PrepareSetPiece(e_SetPiece setPiece) {
 
 void Referee::AlterSetPiecePrepareTime(unsigned long newTime_ms) {
   if (buffer.active) {
+    // 2027.53: a card being shown is never cut short by an early restart.
+    if (CardShowPending())
+      newTime_ms = std::max(newTime_ms, match->GetActualTime_ms() + 1000);
     buffer.prepareTime = newTime_ms;
     buffer.startTime = buffer.prepareTime + 2000;
   }
@@ -698,8 +735,6 @@ bool Referee::CheckFoul() {
       buffer.desiredSetPiece = e_SetPiece_FreeKick;
       buffer.stopTime = match->GetActualTime_ms();
       buffer.prepareTime = match->GetActualTime_ms() + 2000;
-      if (foul.foulType >= 2)
-        buffer.prepareTime += 10000;
       buffer.startTime = buffer.prepareTime + 2000;
       buffer.restartPos = foul.foulPosition;
       if (foul.foulPlayer)
@@ -708,8 +743,6 @@ bool Referee::CheckFoul() {
       buffer.desiredSetPiece = e_SetPiece_Penalty;
       buffer.stopTime = match->GetActualTime_ms();
       buffer.prepareTime = match->GetActualTime_ms() + 2000;
-      if (foul.foulType >= 2)
-        buffer.prepareTime += 10000;
       buffer.startTime = buffer.prepareTime + 2000;
       buffer.restartPos =
           Vector3((pitchHalfW - 11.0) * foul.foulPlayer->GetTeam()->GetSide(), 0, 0);
@@ -722,18 +755,10 @@ bool Referee::CheckFoul() {
         !foul.foulPlayer->GetPlayerData()->GetLastName().empty())
       spamMessage += " - " + foul.foulPlayer->GetPlayerData()->GetLastName();
     spamMessage += "!";
-    if (foul.foulType == 2) {
-      spamMessage.append(" (" + Localization::GetInstance().Translate("ingame_yellow_card") + ")");
-      match->GetMatchData()->RecordCard(foul.foulPlayer->GetTeamID(), false);  // 2027.33
-      foul.foulPlayer->GiveYellowCard(match->GetActualTime_ms() +
-                                      6000);  // need to find out proper moment
-    }
-    if (foul.foulType == 3) {
-      spamMessage.append(" (" + Localization::GetInstance().Translate("ingame_red_card") + ")");
-      match->GetMatchData()->RecordCard(foul.foulPlayer->GetTeamID(), true);  // 2027.33
-      foul.foulPlayer->GiveRedCard(match->GetActualTime_ms() +
-                                   6000);  // need to find out proper moment
-    }
+    // 2027.53: the banner here is the foul only. The card is booked and announced when the referee
+    // holds it up (ProcessCards), not seconds before he gets there.
+    if (foul.foulType >= 2)
+      QueueCard(foul.foulPlayer, foul.foulType == 3);
     match->SpamMessage(spamMessage);
 
     foul.hasBeenProcessed = true;
@@ -758,22 +783,114 @@ void Referee::IssuePendingCautions() {
   const auto cautions = pendingCautions.TakeAtStoppage(match->IsInPlay());
   if (match->IsInPlay())
     periodWhistle = false;
+  if (cautions.empty())
+    return;
+  // 2027.31: no banner and no card at an end-of-period whistle (it stayed over the result screen).
+  const bool periodEnd = periodWhistle || match->GetMatchTime_ms() >= match->GetPeriodEnd_ms();
+  // 2027.53: at an ordinary stoppage the referee now walks over and shows the card he kept through
+  // the advantage. After a goal the celebration has the stage: booked with the banner only.
+  const bool show = !periodEnd && !match->IsGoalScored() && buffer.active && !buffer.endPhase &&
+                    preparedStop_ms != buffer.stopTime;
   for (Player* offender : cautions) {
-    offender->GiveYellowCard(match->GetActualTime_ms());
-    match->GetMatchData()->RecordCard(offender->GetTeamID(), false);  // 2027.33
-    // 2027.28: the caution comes at the next stoppage, long after the foul (advantage): the
-    // message names the player, and at the final whistle it is only recorded (the message
-    // used to stay over the result screen).
-    // 2027.31: no banner at any end-of-period whistle (half time too): the referee shows no
-    // card there and the message stayed over the half-time/result screen.
-    const bool periodEnd = periodWhistle || match->GetMatchTime_ms() >= match->GetPeriodEnd_ms();
-    if (!periodEnd) {
-      std::string text = Localization::GetInstance().Translate("ingame_yellow_card");
-      if (offender->GetPlayerData())
-        text += ": " + offender->GetPlayerData()->GetLastName();
-      match->SpamMessage(text);
+    if (show)
+      QueueCard(offender, false);
+    else
+      BookCard({offender, false, offender->GetCards() >= 1}, match->GetActualTime_ms(), !periodEnd);
+  }
+}
+
+bool Referee::IsResultFinal() const {
+  if (!buffer.active || !buffer.endPhase)
+    return false;
+  // SetMatchPhase already moved on to the next phase at the whistle.
+  if (match->GetMatchPhase() == e_MatchPhase_Penalties)
+    return true;
+  if (match->GetMatchPhase() != e_MatchPhase_1stExtraTime)
+    return false;
+#ifdef __ANDROID__
+  if (!GetConfiguration()->GetBool("mobile_knockout_match", false))
+    return true;
+#endif
+  return match->GetScore(0) != match->GetScore(1);
+}
+
+void Referee::QueueCard(Player* offender, bool red) {
+  if (!offender)
+    return;
+  int booked = offender->GetCards();
+  for (const CardJob& job : cardJobs)
+    booked += job.offender == offender;
+  cardJobs.push_back({offender, red, !red && booked >= 1});
+}
+
+void Referee::BookCard(const CardJob& job, unsigned long effectiveTime_ms, bool banner) {
+  MatchData* data = match->GetMatchData();
+  if (job.red) {
+    job.offender->GiveRedCard(effectiveTime_ms);
+    data->RecordCard(job.offender->GetTeamID(), true);  // 2027.33
+  } else {
+    job.offender->GiveYellowCard(effectiveTime_ms);
+    data->RecordCard(job.offender->GetTeamID(), false);
+    if (job.secondYellow)
+      data->RecordCard(job.offender->GetTeamID(), true);
+  }
+  if (!banner)
+    return;
+  auto& locale = Localization::GetInstance();
+  std::string text = locale.Translate(job.red ? "ingame_red_card" : "ingame_yellow_card");
+  if (job.secondYellow)
+    text += " + " + locale.Translate("ingame_red_card");
+  if (job.offender->GetPlayerData())
+    text += ": " + job.offender->GetPlayerData()->GetLastName();
+  match->SpamMessage(text);
+}
+
+// 2027.53: one card after another; each is booked when it is held up, and the restart waits.
+void Referee::ProcessCards() {
+  const unsigned long now = match->GetActualTime_ms();
+  if (!cards.Active() && !cardJobs.empty()) {
+    const CardJob job = cardJobs.front();
+    if (!buffer.active || preparedStop_ms == buffer.stopTime || !job.offender->IsActive()) {
+      cardJobs.pop_front();
+      BookCard(job, now, true);
+    } else {
+      cardOffender = job.offender;
+      cards.Start(job.offender->GetID(), job.red, job.secondYellow, now);
     }
   }
+  if (cards.Active()) {
+    const CardJob job = cardJobs.front();
+    PlayerBase* referee =
+        match->GetOfficials() ? static_cast<PlayerBase*>(match->GetOfficials()->GetReferee()) : nullptr;
+    if (!referee || (!job.offender->IsActive() && !cards.announced)) {
+      cards.Finish();  // substituted from the pause menu meanwhile, or nobody to show it
+    } else if (!job.offender->IsActive()) {
+      cards.Update(now, 0.f, 1.f, true);  // sent off as the clip ended: only the pause is left
+    } else {
+      const Vector3 to = (job.offender->GetPosition() - referee->GetPosition()).Get2D();
+      const Vector3 forward = referee->GetDirectionVec().Get2D().GetNormalized(Vector3(0, -1, 0));
+      cards.Update(now, to.GetLength(), forward.GetDotProduct(to.GetNormalized(forward)),
+                   referee->GetCurrentFunctionType() == e_FunctionType_Special);
+    }
+    if (cards.TakeAnnouncement(now))
+      BookCard(job, std::max(now, cards.showStartedAt_ms + cards.ShowLength_ms()), true);
+    if (cards.Active()) {
+      buffer.prepareTime = cards.HoldRestart(buffer.prepareTime, now);
+      buffer.startTime = buffer.prepareTime + 2000;
+    } else {
+      cardJobs.pop_front();
+      cardOffender = nullptr;
+    }
+    static const bool cardLog = std::getenv("UFG_FOUL_DEBUG") != nullptr;
+    static ufg::CardPhase logged = ufg::CardPhase::None;
+    if (cardLog && logged != cards.phase) {
+      logged = cards.phase;
+      std::printf("[card] t=%lu phase=%d offender=%d red=%d second=%d\n", now, int(cards.phase),
+                  cards.offenderID, int(cards.isRed), int(cards.isSecondYellow));
+      std::fflush(stdout);
+    }
+  }
+  cardInHand.store(cards.CardInHand(now));
 }
 
 // ---------------------------------------------------------------------------------------------

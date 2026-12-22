@@ -422,8 +422,8 @@ static bool DrawOffsideFreeze(const blunted::Matrix4& projection, const blunted:
   if (reveal <= 0.f)
     return true;
   constexpr float kHalfH = 36.f;  // gamedefines pitchHalfH
-  const float lx = offside::lineX.load(), ax = offside::attackerX.load(),
-              ay = std::clamp(offside::attackerY.load(), -kHalfH, kHalfH);
+  const auto call = offside::Current();
+  const float lx = call.lineX, ax = call.attackerX, ay = std::clamp(call.attackerY, -kHalfH, kHalfH);
   const float y0 = ay - (ay + kHalfH) * reveal, y1 = ay + (kHalfH - ay) * reveal;
   static std::vector<float> v;
   v.assign(4 * 720, 0.f);

@@ -1272,6 +1272,47 @@ int Match::GetGoalCelebrationStyle() const {
  const int personal=card?ufg::GoalStyleForModel(card->model):0;
  return personal>0?personal:ufg::GenericGoalStyle(seed);
 }
+#if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
+// 2027.53: direction from the referee to the lens for the shot of the card. He faces the booked
+// player, so the lens looks at him from ahead and aside; of the possible places it takes the one
+// where nobody stands in the way of the two, preferring the side the match camera was on.
+static Vector3 PickCardShotSide(const Vector3& refPos, const Player* offender,
+                                const std::vector<Player*>& others, const Vector3& matchCamera) {
+  const Vector3 toOffender =
+      (offender->GetPosition() - refPos).Get2D().GetNormalized(Vector3(0, -1, 0));
+  const Vector3 broadcast = (matchCamera - refPos).Get2D().GetNormalized(Vector3(0, -1, 0));
+  Vector3 best = broadcast;
+  float bestScore = -1000.f;
+  for (const float angle : {.85f, -.85f, 1.15f, -1.15f, 1.5f, -1.5f, 1.9f, -1.9f, .6f, -.6f}) {
+    const Vector3 side = toOffender.GetRotated2D(angle);
+    const Vector3 eye = refPos + side * 6.f;
+    float score = .35f * side.GetDotProduct(broadcast) - .25f * std::fabs(std::fabs(angle) - 1.f);
+    if (std::fabs(eye.coords[0]) > pitchHalfW + 3.f || std::fabs(eye.coords[1]) > pitchHalfH + 3.f)
+      score -= 3.f;  // the boards
+    if (std::fabs(eye.coords[0]) > pitchHalfW - .5f && std::fabs(eye.coords[1]) < 4.5f)
+      score -= 3.f;  // the goal
+    for (const Player* p : others) {
+      if (!p || p == offender)
+        continue;
+      const Vector3 at = (p->GetPosition() - refPos).Get2D();
+      const float along = at.GetDotProduct(side);
+      if (along < -.3f || along > 7.f)
+        continue;
+      // Distance from the line of sight; about 1.6 m of width is needed for the two of them.
+      const float aside = (at - side * along).GetLength();
+      const float needed = along > 4.f ? 1.f : 1.6f;
+      if (aside < needed)
+        score -= 2.f * (needed - aside) + (along > 3.f ? 1.f : 0.f);
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = side;
+    }
+  }
+  return best;
+}
+#endif
+
 void Match::UpdateIngameCamera() {
   // camera
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
@@ -1363,31 +1404,48 @@ void Match::UpdateIngameCamera() {
     // touchline-side shot at chest height, follows him while he runs to the player and shows
     // the card, then eases back to the broadcast lens. Replaces the old FollowCamera nudge,
     // which the mobile broadcast camera overwrote, so cards were seen from 40 m away.
-    {
+    if (officials && officials->GetReferee()) {
       const unsigned long now = GetActualTime_ms();
       const float dt = refereeShotPrevious_ms && now > refereeShotPrevious_ms
                            ? std::min(0.1f, (now - refereeShotPrevious_ms) * 0.001f)
                            : 0.f;
       refereeShotPrevious_ms = now;
       const Vector3 refPos = officials->GetReferee()->GetPosition();
+      // 2027.53: the lens leads him while he runs (it used to trail 1.5 m behind, so he left the
+      // frame), and stands still with him when he stops.
+      const Vector3 refAhead = refPos + officials->GetReferee()->GetMovement().Get2D() * .22f;
       if (refereeShot <= 0.f)
-        refereeShotFocus = refPos;
+        refereeShotFocus = refAhead;
       refereeShot = clamp(refereeShot + (refereeCardShot ? dt / .45f : -dt / .60f), 0.f, 1.f);
       if (refereeShot > 0.f) {
-        refereeShotFocus += (refPos - refereeShotFocus) * std::min(1.f, dt / .25f);
+        refereeShotFocus += (refAhead - refereeShotFocus) * std::min(1.f, dt / .22f);
         const float k = refereeShot * refereeShot * (3.f - 2.f * refereeShot);
-        // 2027.39 cinematic card shot (owner: "like a film, close on the referee"): a low
-        // chest-height lens 4.3 m away that pushes in slowly and drifts around him while he
-        // whistles and holds the card up, instead of a 7.5 m shot from above.
-        if (refereeShotStart_ms == 0) {
+        const Player* offender = referee ? referee->GetCardOffender() : nullptr;
+        const bool arrived = refereeCardShot && offender && referee->GetCardSequence().Arrived();
+        // Two shots: a medium one that travels with him to the player, then - as he stops - a cut to
+        // the card itself, from a side where nobody stands in front of the lens.
+        if (refereeShotStart_ms == 0 || (arrived && !refereeShotArrived)) {
           refereeShotStart_ms = now;
-          Vector3 side = (cameraNodePosition - refereeShotFocus).Get2D();
-          refereeShotSide = side.GetNormalized(Vector3(0, -1, 0)).GetRotated2D(.55f);
+          refereeShotArrived = arrived;
+          if (arrived) {
+            std::vector<Player*> others;
+            GetActiveTeamPlayers(0, others);
+            GetActiveTeamPlayers(1, others);
+            refereeShotSide = PickCardShotSide(refPos, offender, others, cameraNodePosition);
+          } else {
+            const Vector3 side = (cameraNodePosition - refereeShotFocus).Get2D();
+            refereeShotSide = side.GetNormalized(Vector3(0, -1, 0)).GetRotated2D(.35f);
+          }
         }
         const float held = std::min(1.f, (now - refereeShotStart_ms) * .001f / 5.f);
-        const Vector3 focus = refereeShotFocus + Vector3(0, 0, 1.52f - .12f * held);
-        const Vector3 toCamera = refereeShotSide.GetRotated2D(-.38f * held);
-        const Vector3 eye = refereeShotFocus + toCamera * (4.3f - .9f * held) + Vector3(0, 0, 1.45f);
+        // Boots, face and the raised card (2.4 m) are all in the picture; it pushes in slowly.
+        Vector3 focus = refereeShotFocus + Vector3(0, 0, refereeShotArrived ? 1.30f : 1.15f);
+        if (refereeShotArrived && offender)
+          focus += (offender->GetPosition() - refPos).Get2D().GetNormalizedMax(2.5f) * .35f;
+        const Vector3 toCamera = refereeShotSide.GetRotated2D((refereeShotArrived ? .10f : -.20f) * held);
+        const Vector3 eye = refereeShotFocus +
+                            toCamera * (refereeShotArrived ? 6.0f - 1.2f * held : 8.5f - 1.5f * held) +
+                            Vector3(0, 0, refereeShotArrived ? 1.45f : 2.5f);
         const Vector3 delta = focus - eye;
         Quaternion closeTilt, closeYaw;
         closeTilt.SetAngleAxis(std::atan2(delta.Get2D().GetLength(), eye.coords[2] - focus.coords[2]),
@@ -1400,6 +1458,7 @@ void Match::UpdateIngameCamera() {
         cameraNearCap = .3f;
       } else {
         refereeShotStart_ms = 0;
+        refereeShotArrived = false;
       }
     }
     return; // No unused desktop camera-history work on the mobile path.
@@ -1822,15 +1881,12 @@ void Match::Process() {
     }
 
     bool refereeWanted = false;
-    if (GetReferee()->GetBuffer().active == true &&
-        (GetReferee()->GetCurrentFoulType() == 2 || GetReferee()->GetCurrentFoulType() == 3) &&
-        GetReferee()->GetBuffer().stopTime < GetActualTime_ms() - 1000) {
-      if (GetReferee()->GetBuffer().prepareTime > GetActualTime_ms()) {  // FOUL, film referee
-        refereeWanted = true;
-        if (officials->GetReferee()->GetCurrentFunctionType() == e_FunctionType_Special)
-          referee->AlterSetPiecePrepareTime(GetActualTime_ms() + 1000);
-      }
-    }
+    // 2027.53: film him for as long as the card sequence runs. (The restart time used to be pulled
+    // to one second away here as soon as the clip began, which broke the clip off.)
+    if (GetReferee() && officials && officials->GetReferee() &&
+        GetReferee()->GetCardSequence().Active() &&
+        GetReferee()->GetBuffer().stopTime + 1000 < GetActualTime_ms())
+      refereeWanted = true;
 #if defined(__ANDROID__) || defined(UFG_DESKTOP_MOBILE_CAMERA)
     refereeCardShot = refereeWanted;
 #else
@@ -2041,13 +2097,17 @@ void Match::Process() {
     // whistle, the assistant raises his flag and the camera cuts to him; then a replay of the
     // run slows down and freezes on the pass, and the lines appear on that frame (ReplayPage,
     // mobile_shadows.cpp).
-    const unsigned long nowMs = GetActualTime_ms(), callMs = ufg::offside::callTime_ms.load();
+    const auto call = ufg::offside::Current();
+    const unsigned long nowMs = GetActualTime_ms(), callMs = call.callTime_ms;
     const bool live = !mobileBreakCamera.load() && !ufg::training::IsTrainingActive() &&
-                      ufg::offside::Active(nowMs) && callMs && nowMs >= callMs;
+                      ufg::offside::Active(call, nowMs) && callMs && nowMs >= callMs;
     // The cut to the assistant lasts until the replay; once the replay has been shown (or
     // dropped) the pending time is cleared and play returns to the match camera.
-    if (live && nowMs >= callMs + 250 && ufg::offside::replayDue_ms.load() != 0) {
-      const int flag = ufg::offside::flagSide.load();
+    if (!live || ufg::offside::replayDue_ms.load() == 0)
+      offsideShotStart_ms = offsideFlagUp_ms = 0;
+    if (live && nowMs >= callMs + ufg::offside::kFlagCut_ms &&
+        ufg::offside::replayDue_ms.load() != 0) {
+      const int flag = call.flagSide;
       std::vector<PlayerBase*> officialPlayers;
       GetOfficialPlayers(officialPlayers);
       PlayerBase* assistant = nullptr;
@@ -2059,18 +2119,35 @@ void Match::Process() {
           assistant = official;
         }
       }
-      if (assistant) {
+      // Cut to him only with the flag already up: his clip starts raised, but the drawn pose
+      // follows the simulation by a frame or two, so it has to have run for a moment.
+      if (!assistant || assistant->GetCurrentFunctionType() != e_FunctionType_Special)
+        offsideFlagUp_ms = 0;
+      else if (offsideFlagUp_ms == 0)
+        offsideFlagUp_ms = nowMs;
+      if (assistant &&
+          (offsideShotStart_ms != 0 ||
+           (offsideFlagUp_ms != 0 && nowMs >= offsideFlagUp_ms + ufg::offside::kFlagSettle_ms) ||
+           nowMs >= callMs + ufg::offside::kFlagCutLatest_ms)) {
+        if (offsideShotStart_ms == 0)
+          offsideShotStart_ms = nowMs;
+        const auto shake = ufg::offside::ShakeAt((nowMs - offsideShotStart_ms) * .001f);
         const Vector3 p = assistant->GetPosition();
         const float side = p.coords[1] < 0 ? -1.f : 1.f, toward = p.coords[0] > 0 ? -1.f : 1.f;
-        const Vector3 eye(p.coords[0] + toward * 5.5f, p.coords[1] - side * 10.5f, 2.3f);
+        const Vector3 eye(p.coords[0] + toward * 4.2f, p.coords[1] - side * 8.0f, 1.9f);
+        // From the boots to the tip of the raised flag (about 2.9 m), with some air around.
         const Vector3 focus = p + Vector3(0, 0, 1.55f), delta = focus - eye;
         const float horizontal =
             std::sqrt(delta.coords[0] * delta.coords[0] + delta.coords[1] * delta.coords[1]);
-        cameraOrientation.SetAngleAxis(std::atan2(horizontal, eye.coords[2] - focus.coords[2]),
-                                       Vector3(1, 0, 0));
-        cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D() + 1.5f * pi, Vector3(0, 0, 1));
+        Quaternion roll;
+        roll.SetAngleAxis(shake.roll, Vector3(0, 0, 1));
+        cameraOrientation.SetAngleAxis(
+            std::atan2(horizontal, eye.coords[2] - focus.coords[2]) + shake.pitch, Vector3(1, 0, 0));
+        cameraOrientation = (cameraOrientation * roll).GetNormalized();
+        cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D() + 1.5f * pi + shake.yaw,
+                                           Vector3(0, 0, 1));
         cameraNodePosition = eye;
-        cameraFOV = 26.f;
+        cameraFOV = shake.fov;
         cameraNearCap = .5f;
       }
     }
@@ -2081,7 +2158,7 @@ void Match::Process() {
     } else if (due && nowMs >= due && !pause && !trailer.active) {
       ufg::offside::replayDue_ms.store(0);
       if (ufg::offside::ReplayWindow(ufg::FirstMobileReplayFrame(), ufg::LastMobileReplayFrame(),
-                                     ufg::offside::passTime_ms.load()).available) {
+                                     call.passTime_ms).available) {
         ufg::offside::replayStage.store(1);
         pause = true;
         sig_OnExtendedReplayMoment(this);
@@ -3607,7 +3684,8 @@ void Match::SetReplayCamera(int camType, const Vector3& target, float modifierVa
     case 4: {
       const float p = clamp(modifierValue, 0.f, 1.f), f = clamp(modifierValue - 1.f, 0.f, 1.f);
       const float k = p * p * (3.f - 2.f * p);
-      const float lx = ufg::offside::lineX.load(), ay = ufg::offside::attackerY.load();
+      const auto call = ufg::offside::Current();
+      const float lx = call.lineX, ay = call.attackerY;
       const float camX = target.coords[0] * (1.f - k) + lx * k;
       const float focusY = target.coords[1] * (1.f - k) + ay * .55f * k;
       const Vector3 eye(camX, -pitchHalfH - 11.f + 3.f * f, 15.f - 2.f * f);

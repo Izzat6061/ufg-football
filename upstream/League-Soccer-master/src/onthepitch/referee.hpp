@@ -1,7 +1,11 @@
 #ifndef _HPP_REFEREE
 #define _HPP_REFEREE
 
+#include <atomic>
+#include <deque>
+
 #include "../gamedefines.hpp"
+#include "cardsequence.hpp"
 #include "defines.hpp"
 #include "pendingcautions.hpp"
 #include "scene/objects/sound.hpp"
@@ -54,6 +58,14 @@ public:
 
   Player* GetCurrentFoulPlayer() { return foul.foulPlayer; }
   int GetCurrentFoulType() { return foul.foulType; }
+  // 2027.53: the card being shown (cardsequence.hpp). The simulation reads the sequence itself;
+  // the renderer only the colour in the referee's hand (0 none, 1 yellow, 2 red).
+  const ufg::CardSequence& GetCardSequence() const { return cards; }
+  Player* GetCardOffender() { return cards.Active() ? cardOffender : nullptr; }
+  bool CardShowPending() const { return cards.Active() || !cardJobs.empty(); }
+  int GetCardInHand() const { return cardInHand.load(); }
+  // The final whistle has gone and the score stands, although the result page is not up yet.
+  bool IsResultFinal() const;
   // 2027.44: the assistant on this touchline (sign of his y) has his flag up for an offside.
   bool OffsideFlagRaised(float touchlineY) const;
 
@@ -76,6 +88,23 @@ protected:
   unsigned long offsideFlagUntil_ms = 0;
   float offsidePassLineX = 0.f;           // 2027.52: defenders' line at the last pass
   unsigned long offsidePassTime_ms = 0;
+
+  static constexpr unsigned long kNever = ~0UL;
+  unsigned long preparedStop_ms = kNever;  // stopTime of the stoppage already prepared / started
+  unsigned long startedStop_ms = kNever;
+
+  struct CardJob {
+    Player* offender;
+    bool red;
+    bool secondYellow;
+  };
+  ufg::CardSequence cards;
+  Player* cardOffender = nullptr;
+  std::deque<CardJob> cardJobs;
+  std::atomic<int> cardInHand{0};
+  void QueueCard(Player* offender, bool red);
+  void BookCard(const CardJob& job, unsigned long effectiveTime_ms, bool banner);
+  void ProcessCards();
 
   void PreservePendingCaution();
   void IssuePendingCautions();

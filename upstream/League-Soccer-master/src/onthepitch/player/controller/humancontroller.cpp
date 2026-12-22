@@ -521,9 +521,12 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
 
     // interfere?
     bool byAnyMeans = false;
-    if (hid->GetButton(e_ButtonFunction_Pressure))
+    // 2027.53: a held Press stabs at the ball only when the stick does not lead away from it.
+    const Vector3 pressToBall = match->GetBall()->Predict(60).Get2D() - player->GetPosition().Get2D();
+    const bool pressHeld = hid->GetButton(e_ButtonFunction_Pressure);
+    if (pressHeld)
       byAnyMeans = true;
-    if(!containmentTarget) {
+    if(!containmentTarget && (!pressHeld || ufg::PressMayTackle(hid->GetDirection(), pressToBall))) {
       if(byAnyMeans)_InterfereCommand(commandQueue, true);
       else _InterfereCommand(commandQueue, false);
     }
@@ -557,39 +560,45 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
       extraHaste = true;
     }
   }
-  // 2027.10 press: holding Press runs straight at the ball carrier (a short lead on his run and
-  // half a metre goal-side), like eFootball. The to-ball magnet planned an interception path
-  // that swung out to one side and then came round behind him.
-  Player* pressTarget = nullptr;
+  // 2027.53 press: ufg::ResolveMobilePressMovement decides the run - the stick first, and the
+  // opponent it points at. Within a stride of the carrier the ball itself is played (below).
+  bool pressRun = false;
+  ufg::MobilePressMove press;
+  Vector3 pressLookAt;
   if (!containmentTarget && actionMode != 2 && hid->GetButton(e_ButtonFunction_Pressure) &&
       match->IsInPlay() && !match->IsInSetPiece()) {
     Player* carrier = match->GetDesignatedPossessionPlayer();
     if (carrier && carrier->GetTeamID() != team->GetID() && carrier->HasPossession() &&
-        (carrier->GetPosition() - player->GetPosition()).Get2D().GetLength() > 1.1f)
-      pressTarget = carrier;
+        (carrier->GetPosition() - player->GetPosition()).Get2D().GetLength() > 1.1f) {
+      std::vector<ufg::MobilePressOpponent> opponents;
+      std::vector<Player*> active;
+      match->GetActiveTeamPlayers(abs(team->GetID() - 1), active);
+      for (Player* opponent : active)
+        opponents.push_back(
+            {opponent->GetPosition(), opponent->GetMovement(), opponent == carrier});
+      press = ufg::ResolveMobilePressMovement(
+          player->GetPosition(), player->GetDirectionVec(), hid->GetDirection(),
+          hid->GetButton(e_ButtonFunction_Sprint), Vector3(pitchHalfW * team->GetSide(), 0, 0),
+          opponents.data(), opponents.size(), walkVelocity, CastPlayer()->GetMaxVelocity());
+      // He watches the man he runs at; a run of his own is watched along the way.
+      pressLookAt = press.target >= 0 ? opponents[press.target].position
+                                      : player->GetPosition() + press.direction * 10.f;
+      pressRun = true;
+    }
   }
   if(containmentTarget)_MobileContainmentCommand(commandQueue,containmentTarget);
-  else if (pressTarget) {
+  else if (pressRun) {
     mobileContainmentCarrier=-1;
-    const Vector3 at = player->GetPosition();
-    const Vector3 carrierPos = pressTarget->GetPosition();
-    const float gap = (carrierPos - at).Get2D().GetLength();
-    const Vector3 ownGoal(pitchHalfW * team->GetSide(), 0, 0);
-    Vector3 aim = carrierPos + pressTarget->GetMovement() * clamp(gap / 9.f, 0.f, .45f) +
-                  (ownGoal - carrierPos).Get2D().GetNormalized(Vector3(0)) * .55f;
-    aim.coords[2] = 0;
     PlayerCommand command;
     command.desiredFunctionType = e_FunctionType_Movement;
     command.useDesiredMovement = true;
-    command.desiredDirection = (aim - at).Get2D().GetNormalized(player->GetDirectionVec());
-    // 2027.45: the speed fell from a sprint to a walk at 2.2 m, so a carrier jogging away opened
-    // the gap again and the presser stuttered (sprint - walk - sprint) instead of staying on him.
-    // Now he matches the carrier's pace plus a margin that shrinks as he closes in.
-    command.desiredVelocityFloat = ufg::MobilePressSpeed(
-        gap, pressTarget->GetMovement().Get2D().GetLength(), walkVelocity, sprintVelocity);
-    command.strictMovement = e_StrictMovement_True;
+    command.desiredDirection = press.direction;
+    command.desiredVelocityFloat = press.velocity;
+    // Strict only on a committed run at an opponent, never against the stick.
+    command.strictMovement =
+        press.magnet > .5f ? e_StrictMovement_True : e_StrictMovement_Dynamic;
     command.useDesiredLookAt = true;
-    command.desiredLookAt = carrierPos;
+    command.desiredLookAt = pressLookAt;
     commandQueue.push_back(command);
   }
   else {mobileContainmentCarrier=-1;_MovementCommand(commandQueue, forceMagnet, extraHaste);}
@@ -904,7 +913,10 @@ void HumanController::_GetHidInput(Vector3& rawInputDirection, float& rawInputVe
   if(hid->GetDeviceType()==e_HIDeviceType_Touch&&AI_IsActivePressure(CastPlayer())){
     rawInputDirection=stickLen>deadzone?rawInputDirection.GetNormalized(CastPlayer()->GetDirectionVec()):
         (match->GetBall()->Predict(60).Get2D()-player->GetPosition().Get2D()).GetNormalized(CastPlayer()->GetDirectionVec());
-    rawInputVelocityFloat=CastPlayer()->GetMaxVelocity();
+    // 2027.53: the length of the stick counts while pressing too (it was always a full sprint).
+    rawInputVelocityFloat=stickLen>deadzone?
+        ufg::PressStickVelocity(stickLen,hid->GetButton(e_ButtonFunction_Sprint),walkVelocity,CastPlayer()->GetMaxVelocity()):
+        CastPlayer()->GetMaxVelocity();
     return;
   }
   if (stickLen <= deadzone) {

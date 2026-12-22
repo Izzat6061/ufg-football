@@ -16,7 +16,8 @@ int main(int argc, char** argv) {
   assert(SpecializeMobileMaterial(fragment, MaterialShader::Generic) == fragment);
   const MaterialShader kinds[] = {MaterialShader::Static, MaterialShader::Player,
                                   MaterialShader::Pitch, MaterialShader::Atlas,
-                                  MaterialShader::Vat, MaterialShader::Shadow};
+                                  MaterialShader::Vat, MaterialShader::Shadow,
+                                  MaterialShader::Cutout};
   for (auto k : kinds) {
     assert(MaterialShaderForName(MaterialShaderName(k)) == k);
     for (const auto& entry : {std::make_pair("vert", vertex), std::make_pair("frag", fragment)}) {
@@ -27,6 +28,14 @@ int main(int argc, char** argv) {
       assert(specialized.find("uniform float planarshadow;") == std::string::npos);
       assert((specialized.find("const float planarshadow=1.0;") != std::string::npos) ==
              (k == MaterialShader::Shadow));
+      // 2027.53: the opaque programs contain no discard at all; those with holes keep it.
+      if (std::string(entry.first) == "frag") {
+        const bool opaque = k == MaterialShader::Static || k == MaterialShader::Pitch ||
+                            k == MaterialShader::Shadow;
+        assert((specialized.find("discard;") == std::string::npos) == opaque);
+        assert((specialized.find("uniform float goalnet;") != std::string::npos) ==
+               (k == MaterialShader::Cutout));
+      }
       std::ofstream f(std::string(argv[1]) + "/" + MaterialShaderName(k) + "." + entry.first);
       assert(f);
       f << specialized;
@@ -36,6 +45,9 @@ int main(int argc, char** argv) {
   assert(MobileMaterialShader(false, true, false, false) == MaterialShader::Pitch);
   assert(MobileMaterialShader(false, false, true, false) == MaterialShader::Atlas);
   assert(MobileMaterialShader(false, false, false, true) == MaterialShader::Vat);
+  assert(MobileMaterialShader(false, false, false, false, true) == MaterialShader::Cutout);
+  assert(MobileMaterialShader(false, false, false, false, false) == MaterialShader::Static);
+  assert(MobileMaterialShader(true, false, false, false, true) == MaterialShader::Player);
   std::puts(
-      "PASS actual production material specialization: six complete vertex/fragment programs, generic unchanged, correct exclusive material dispatch");
+      "PASS actual production material specialization: seven complete vertex/fragment programs, generic unchanged, correct exclusive material dispatch");
 }

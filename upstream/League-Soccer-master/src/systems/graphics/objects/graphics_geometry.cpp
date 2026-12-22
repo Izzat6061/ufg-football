@@ -1,5 +1,7 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "mobile_metrics.hpp"
+#include <map>
+#include <mutex>
 // Copyright 2019 Google LLC & Bastiaan Konings
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -60,6 +62,26 @@ Quaternion GraphicsGeometry::GetRotation() const {
 GraphicsGeometry_GeometryInterpreter::GraphicsGeometry_GeometryInterpreter(GraphicsGeometry* caller)
     : caller(caller), usesIndices(false) {}
 
+// 2027.53: does the picture have holes (alpha below the shader's 0.12 test)? Looked at once, when its
+// texture is created; an unknown one counts as having them, which only costs speed.
+static std::mutex textureHolesMutex;
+static std::map<std::string, bool> textureHoles;
+static bool SurfaceHasHoles(SDL_Surface* image) {
+  if (!image || !SDL_ISPIXELFORMAT_ALPHA(image->format->format))
+    return false;
+  if (image->format->BytesPerPixel != 4 || !image->pixels || !image->format->Amask)
+    return true;
+  const Uint32 mask = image->format->Amask, shift = image->format->Ashift;
+  for (int y = 0; y < image->h; y++) {
+    const auto* row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(image->pixels) +
+                                                      size_t(y) * image->pitch);
+    for (int x = 0; x < image->w; x++)
+      if (((row[x] & mask) >> shift) < 31)
+        return true;
+  }
+  return false;
+}
+
 void LoadMaterials(Renderer3D* renderer3D, const Material* material,
                    Renderer3DMaterial& r3dMaterial,
                    boost::intrusive_ptr<Resource<Texture>> diffuseTexture,
@@ -91,6 +113,11 @@ void LoadMaterials(Renderer3D* renderer3D, const Material* material,
       // printf("%s\n", surface->GetIdentString().c_str());
       surface->resourceMutex.lock();
       SDL_Surface* image = surface->GetResource()->GetData();
+      {
+        const bool holes = SurfaceHasHoles(image);
+        std::lock_guard<std::mutex> lock(textureHolesMutex);
+        textureHoles[ident] = holes;
+      }
       diffuseTexture->GetResource()->SetRenderer3D(renderer3D);
       bool repeat = true;
       bool mipmaps = true;
@@ -103,6 +130,12 @@ void LoadMaterials(Renderer3D* renderer3D, const Material* material,
       diffuseTexture->GetResource()->UpdateTexture(image, alpha, true);
       surface->resourceMutex.unlock();
     }
+  }
+
+  if (material->diffuseTexture) {
+    std::lock_guard<std::mutex> lock(textureHolesMutex);
+    const auto known = textureHoles.find(material->diffuseTexture->GetIdentString());
+    r3dMaterial.cutout = known == textureHoles.end() || known->second;
   }
 
   if (material->normalTexture) {

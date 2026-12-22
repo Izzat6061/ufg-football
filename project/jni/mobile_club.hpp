@@ -26,7 +26,7 @@ class Store {
     char* e = nullptr;
     int rc = sqlite3_exec(db, sql, nullptr, nullptr, &e);
     if (rc != SQLITE_OK)
-      error = e ? e : "Klubni saqlash amalga oshmadi";
+      error = e ? e : "Не удалось сохранить клуб";
     sqlite3_free(e);
     return rc == SQLITE_OK;
   }
@@ -46,7 +46,7 @@ class Store {
       return true;
     exec("ROLLBACK");
     if (error.empty())
-      error = "Klub o'zgarishi saqlanmadi";
+      error = "Изменения клуба не сохранены";
     return false;
   }
   bool order(int team, const std::vector<int>& ids) {
@@ -95,7 +95,7 @@ public:
     if (sqlite3_open_v2(file.c_str(), &db,
                         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
                         nullptr) != SQLITE_OK) {
-      error = "Klub faylini ochib bo'lmadi";
+      error = "Не удалось открыть файл клуба";
       if (db)
         sqlite3_close(db);
       db = nullptr;
@@ -221,7 +221,7 @@ public:
     std::set<int> unique(initial.begin(), initial.end());
     if (team <= 0 || initial.size() < 11 || initial.size() > MaxSquad ||
         unique.size() != initial.size() || *unique.begin() <= 0) {
-      error = "Klub tarkibi to'liq emas";
+      error = "Неполный состав клуба";
       return false;
     }
     if (!begin())
@@ -243,7 +243,7 @@ public:
   }
   bool Buy(int team, int player, std::int64_t price) {
     if (player <= 0 || price <= 0 || price > 1000000000000LL) {
-      error = "Xarid ma'lumoti noto'g'ri";
+      error = "Некорректные данные покупки";
       return false;
     }
     if (!begin())
@@ -252,7 +252,7 @@ public:
     if (!p.ready() || p.roster.size() >= MaxSquad ||
         std::find(p.roster.begin(), p.roster.end(), player) != p.roster.end() ||
         p.balance < (-9000000000000000LL + price)) {
-      error = "Futbolchi allaqachon klubda yoki tarkib limiti to'lgan";
+      error = "Игрок уже в клубе или состав заполнен";
       return finish(false);
     }
     Query q(db, "INSERT INTO roster(club,player,slot,price) VALUES(?,?,?,?)");
@@ -346,7 +346,7 @@ public:
     std::sort(a.begin(), a.end());
     std::sort(b.begin(), b.end());
     if (!p.ready() || a != b) {
-      error = "Tarkib o'yinchilari mos emas";
+      error = "Игроки состава не совпадают";
       return finish(false);
     }
     return finish(order(team, ids));
@@ -355,7 +355,7 @@ public:
     auto p = Read(team);
     auto it = std::find(p.roster.begin(), p.roster.end(), player);
     if (!p.ready() || slot < 0 || slot >= 11 || it == p.roster.end()) {
-      error = "Asosiy tarkib joyi noto'g'ri";
+      error = "Некорректное место в основном составе";
       return false;
     }
     std::iter_swap(p.roster.begin() + slot, it);

@@ -64,11 +64,10 @@ void TouchGamepad::Process() {
   std::lock_guard<std::mutex> lock(mutex);
   previous = current;
   // Native fixed-tick response, independent of Android display refresh rate.
-  // Acceleration is smooth; release is deliberately faster to avoid input lag.
   const float dx = targetDirection.coords[0] - direction.coords[0];
   const float dy = targetDirection.coords[1] - direction.coords[1];
-  // The Canvas already filters the dead zone and thumb travel. Keep only a
-  // short native edge filter: full running intent reaches 97% in two ticks.
+  // The Canvas already filters the dead zone and thumb travel, so there is no filter here: with
+  // gain 1 the stick's position is used in full on the next tick, on push and on release.
   const float gain = 1.0f;
   direction.coords[0] += dx * gain;
   direction.coords[1] += dy * gain;
