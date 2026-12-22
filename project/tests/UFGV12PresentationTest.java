@@ -66,7 +66,7 @@ public final class UFGV12PresentationTest {
           scene.hits.stream().anyMatch(h -> h.id.equals("item:" + id)), "real career action " + id);
     m.section = "";
     m.kind = "playing";
-    m.actualMs = 6000;
+    m.actualMs = 2000;
     c = render(scene, m, assets, out, "UFG_27_Intro_No_Captions.png");
     check(c.words.contains("VS") && c.words.stream().noneMatch(t -> t.contains("БОЛЕЛЬЩИКИ")),
         "stadium team banner replaces fan shots");

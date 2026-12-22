@@ -83,27 +83,34 @@ final class UFGControlScene {
         break;
     }
   }
-  // 2027.39 long-shot gauge while "Удар" is pulled sideways: a bar above the button that
-  // follows the pull. Green - a placed, low strike; amber - a driven shot that rises with the
-  // power; the red end (UFGGestureState charge > .92, LongShotElevation's over-hit) - the ball
-  // is leaned back on and goes at or over the crossbar.
-  static final float SHOT_RED = .92f;
-  private static void shotGauge(UFGMobileScene.Surface s, float cx, float cy, float r0, float u, float p) {
-    // Right end over the button's right edge: the bar grows towards the pull (the screen edge
-    // is on the right).
-    float bw = r0 * 3.4f, bh = Math.max(7, u * .017f), bx = cx + r0 * 1.05f - bw, by = cy - bh / 2;
-    s.rect(bx - 4, by - 4, bw + 8, bh + 8, bh * .7f, 0xa0060d18);
-    s.rect(bx, by, bw * .45f, bh, bh / 2, 0x3348d17a);
-    s.rect(bx + bw * .45f, by, bw * (SHOT_RED - .45f), bh, 0, 0x33ffc24a);
-    s.rect(bx + bw * SHOT_RED, by, bw * (1 - SHOT_RED), bh, bh / 2, 0x40ff5a3c);
-    if (p > 0)
-      s.rect(bx, by, bw * p, bh, bh / 2,
-          p >= SHOT_RED ? 0xffff5a3c : p < .45f ? 0xff5ee08a : chargeColor(.58f + (p - .45f) * .5f));
-    s.rect(bx + bw * SHOT_RED - 1, by - bh * .45f, 2, bh * 1.9f, 0, 0xe6ffffff);
-    String label = p >= SHOT_RED ? "ПЕРЕБОР" : p >= .45f ? "МОЩНЫЙ" : "ТОЧНЫЙ";
-    float ts = Math.max(11, u * .022f);
-    s.text(label, bx + bw / 2 - s.measure(label, ts, true) / 2, by - ts * .55f, ts,
-        p >= SHOT_RED ? 0xffff8a70 : 0xf2ffffff, true);
+  // 2027.56 the gauge of the cannon ("Удар" pulled to the side, UFGGestureState.cannonCharge): ten
+  // slanted cells over the button that light up one after another from gold to red-hot, no zone to
+  // miss - the more, the harder. The full gauge glows.
+  private static final int CANNON_CELLS = 10;
+  static int cannonColor(float at) {
+    int g = Math.round(214 - 134 * at), b = Math.round(92 - 52 * at);
+    return 0xffff0000 | g << 8 | b;
+  }
+  private static void cannonGauge(UFGMobileScene.Surface s, float cx, float cy, float r0, float u, float p) {
+    float bw = r0 * 3.5f, bh = Math.max(11, u * .026f), bx = cx + r0 * 1.05f - bw, by = cy - bh / 2;
+    boolean full = p >= .995f;
+    float pad = bh * .42f, ts = Math.max(12, u * .025f), lean = bh * .38f;
+    s.rect(bx - pad * 1.6f, by - pad - ts * 1.25f, bw + pad * 3.2f, bh + pad * 2 + ts * 1.25f, bh * .55f, 0xb00a0f18);
+    if (full)
+      s.rect(bx - pad, by - pad * .6f, bw + pad * 2, bh + pad * 1.2f, bh * .5f, 0x50ff6a2a);
+    float gap = bw * .012f, cell = (bw - lean - gap * (CANNON_CELLS - 1)) / CANNON_CELLS;
+    for (int i = 0; i < CANNON_CELLS; i++) {
+      float x = bx + i * (cell + gap), lit = Math.max(0, Math.min(1, p * CANNON_CELLS - i));
+      float[] xs = {x + lean, x + lean + cell, x + cell, x}, ys = {by, by, by + bh, by + bh};
+      s.shade(xs, ys, 0x2effffff, 0x1affffff, false);
+      if (lit > 0) {
+        int c = cannonColor((i + .5f) / CANNON_CELLS), a = Math.round(255 * lit) << 24;
+        s.shade(xs, ys, a | c & 0xffffff, a | cannonColor(Math.min(1, (i + 2.2f) / CANNON_CELLS)) & 0xffffff, false);
+      }
+    }
+    s.text("ПУШКА", bx + lean, by - ts * .45f, ts, full ? 0xffffc9a0 : 0xffffffff, true);
+    String kick = full ? "МАКС" : Math.round(p * 100) + "%";
+    s.text(kick, bx + bw - s.measure(kick, ts, true), by - ts * .45f, ts, cannonColor(p), true);
   }
   private static int chargeColor(float power) {
     int from = power < .58f ? 0xffffffff : 0xffffc24a, to = power < .58f ? 0xffffc24a : 0xffff5a3c;
@@ -282,7 +289,10 @@ final class UFGControlScene {
       float r = r0 * squish;
       float lift = (1 - squish) * r0;  // how deep the capsule is pressed
       int rim = down ? 0xe01d4a26 : 0xc8285e32;
-      int body = blue ? 0xe03a7fb8 : (down ? 0xe02f6e3b : 0xbc4f9c5b);
+      boolean cannon = !defending && down && action == UFGGestureState.SHOT && state.shotDragging();
+      if (cannon)
+        rim = 0xe07a2e12;
+      int body = cannon ? 0xe0d8641f : blue ? 0xe03a7fb8 : (down ? 0xe02f6e3b : 0xbc4f9c5b);
       s.circle(x, y + r * .07f - lift * .3f, r * 1.05f, down ? 0x24000000 : 0x40000000);  // soft shadow
       s.circle(x, y, r, rim);
       s.circle(x, y, r * .90f, body);
@@ -307,8 +317,9 @@ final class UFGControlScene {
         chevron(s, x, y - r * .78f, r * .075f, -90, tick, weight * 1.5f);
         chevron(s, x, y + r * .78f, r * .075f, 90, tick, weight * 1.5f);
         if (!defending) {  // 2027.11: four swipe ticks, as on the eFootball buttons
-          chevron(s, x - r * .78f, y, r * .075f, 180, tick, weight * 1.5f);
-          chevron(s, x + r * .78f, y, r * .075f, 0, tick, weight * 1.5f);
+          int side = i == 1 && !clearance ? 0xf0ffc24a : tick;  // 2027.56: to the side = the cannon
+          chevron(s, x - r * .78f, y, r * .075f, 180, side, weight * 1.5f);
+          chevron(s, x + r * .78f, y, r * .075f, 0, side, weight * 1.5f);
         }
       }
       if (defending && i == 2) {  // swipe down = keeper rush
@@ -318,6 +329,8 @@ final class UFGControlScene {
             down && state.mode(action) == 2 ? 0xffffd66b : 0xc8ffffff, true);
       }
       String text = flick ? (clearance ? "Вынос" : "Навес") : (defending ? DEFENSE[i] : LABELS[i]);
+      if (cannon)
+        text = "Пушка";
       float size = Math.min(u * .028f, r * .38f);  // 2027.11: bolder captions
       String[] lines = text.length() > 9 && text.contains(" ")
           ? new String[] {text.substring(0, text.lastIndexOf(' ')), text.substring(text.lastIndexOf(' ') + 1)}
@@ -336,10 +349,10 @@ final class UFGControlScene {
               || action == UFGGestureState.THROUGH || action == UFGGestureState.PASS)) {
         float shown = Math.max(0, Math.min(1, now == 0 ? power : state.power(action, now)));
         s.arcFrom(x, y, r0 * 1.10f, 0, 360, 0x40000000, Math.max(3, u * .0075f));
-        s.arc(x, y, r0 * 1.10f, 360 * shown, blue ? 0xff7cc8ff : chargeColor(shown),
+        s.arc(x, y, r0 * 1.10f, 360 * shown, cannon ? cannonColor(shown) : blue ? 0xff7cc8ff : chargeColor(shown),
             Math.max(3, u * .0075f));
-        if (action == UFGGestureState.SHOT && state.shotDragging())
-          shotGauge(s, x, y - r0 * 1.62f, r0, u, shown);
+        if (cannon)
+          cannonGauge(s, x, y - r0 * 1.62f, r0, u, shown);
       }
     }
     // 2027.11 eFootball-style top-right buttons: light, translucent rounded tiles.

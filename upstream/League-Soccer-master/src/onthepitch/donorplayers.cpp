@@ -310,8 +310,8 @@ float DonorBootSoleTiltRad(const std::string& model) {
   if (model == "Izzatjon_Character" || model == "model") return 0.297f; // +17.0 deg
   if (model == "izzat") return 0.267f;               // +15.3 deg
   if (model == "ron" || model == "vratar") return 0.265f; // +15.2 deg
-  if (model == "squad_amir") return 0.157f;          // +9.0 deg
-  if (model == "squad_luka" || model == "squad_marcus") return 0.155f; // +8.9 deg
+  if (model == "squad_amir") return 0.170f;          // +9.7 deg (2027.56: 31 cm boot)
+  if (model == "squad_luka" || model == "squad_marcus") return 0.168f; // +9.6 deg
   if (model == "mbappe") return 0.241f;              // +13.8 deg
   return 0.239f;                                     // +13.7 deg (standard 13 models)
 }

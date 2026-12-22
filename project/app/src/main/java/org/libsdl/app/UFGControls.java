@@ -399,7 +399,7 @@ final class UFGControls extends View {
       for (int i = 0; i < event.getPointerCount(); i++) {
         int pointer = event.getPointerId(i);
         if (pointer != pausePointer)
-          state.move(pointer, event.getX(i) - left, event.getY(i) - top, layout.stickRadius);
+          state.move(pointer, event.getX(i) - left, event.getY(i) - top, layout.stickRadius, now);
       }
     }
     if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -456,7 +456,7 @@ final class UFGControls extends View {
         if (pointer == pausePointer)
           pauseHeld = pauseHeld && layout.pauseHit(px, py);
         else
-          state.move(pointer, px, py, layout.stickRadius);
+          state.move(pointer, px, py, layout.stickRadius, now);
       }
       // 2027.16: no vibration when a pass turns into a lofted one
     } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
@@ -471,7 +471,7 @@ final class UFGControls extends View {
           return true;
         }
       } else {
-        state.move(id, x, y, layout.stickRadius);
+        state.move(id, x, y, layout.stickRadius, now);
         state.up(id, now);
       }
       if (action == MotionEvent.ACTION_UP && getParent() != null)

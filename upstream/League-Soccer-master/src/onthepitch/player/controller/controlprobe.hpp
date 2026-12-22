@@ -17,7 +17,9 @@
 #include "../../../hid/ihidevice.hpp"
 #include "../../../hid/touchgamepad.hpp"
 #include "menu/menutask.hpp"
+#include <cstring>
 #include <random>
+#include "../../mobileactionflags.hpp"
 namespace ufg {
 // 2027.55 UFG_SHOT_DRILL=1: again and again the ball is put at the feet of the player under the thumb,
 // 12 to 26 m from the goal, and he shoots with a random stick and hold of the button.
@@ -59,7 +61,7 @@ public:
       fastest = 0.f;
       struck = 0;
       count++;
-      distance = u(12.f, 26.f);
+      distance = std::strchr(on, 'c') ? u(16.f, 36.f) : u(12.f, 26.f);
       y = u(-11.f, 11.f);
       charge = std::atof(on) > 1.5 ? .75f : u(0.f, 1.f);
       aim = u(-1.f, 1.f);
@@ -83,7 +85,7 @@ public:
       struck = now;
     const bool shoot = now - start > 350 && now - start < 450;
     // The stick is in screen axes for the left-to-right team; y is mirrored by TouchGamepad.
-    touch->SubmitSnapshot(side, now - start < 900 ? -aim * side : 0.f, shoot ? 2u : 0u, true, charge);
+    touch->SubmitSnapshot(side, now - start < 900 ? -aim * side : 0.f, shoot ? (std::strchr(on, 'c') ? 2u | ufg::MobilePowerShotFlag : 2u) : 0u, true, charge);
   }
 
 private:

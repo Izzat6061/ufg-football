@@ -51,6 +51,7 @@ public final class UFGActivity extends SDLActivity {
   };
   private UFGMobileView mobile;
   private UFGMenuMusic menuMusic;
+  private UFGTrailerMusic trailerMusic;
   private Runnable revealDone;
   boolean revealBusy() {
     return revealDone != null;
@@ -113,6 +114,10 @@ public final class UFGActivity extends SDLActivity {
       menuMusic.loaded();
       menuMusic.update(menu, volume, startupFinished());
     }
+  }
+  void trailerMusicState(int cue, long cueMs, float volume) {
+    if (trailerMusic != null)
+      trailerMusic.update(cue, cueMs, volume);
   }
   void menuMusicLoading() {
     if (menuMusic != null)
@@ -196,6 +201,7 @@ public final class UFGActivity extends SDLActivity {
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     UFGScreen.immersive(this);  // 2027.23: under the notch / punch hole on every phone
     menuMusic = new UFGMenuMusic(this);
+    trailerMusic = new UFGTrailerMusic(this);
     room = new UFGRoomController(this);
     controls = new UFGControls(this);
     mobile = new UFGMobileView(this, controls);
@@ -382,6 +388,8 @@ public final class UFGActivity extends SDLActivity {
   protected void onPause() {
     if (menuMusic != null)
       menuMusic.foreground(false);
+    if (trailerMusic != null)
+      trailerMusic.foreground(false);
     if (startup != null)
       startup.suspend();
     if (mobile != null)
@@ -396,6 +404,8 @@ public final class UFGActivity extends SDLActivity {
     super.onResume();
     if (menuMusic != null)
       menuMusic.foreground(true);
+    if (trailerMusic != null)
+      trailerMusic.foreground(true);
     if (controls != null)
       controls.resumeControls();
     if (mobile != null)
@@ -409,6 +419,8 @@ public final class UFGActivity extends SDLActivity {
       room.close();
     if (menuMusic != null)
       menuMusic.close();
+    if (trailerMusic != null)
+      trailerMusic.release();
     super.onDestroy();
   }
   @Override

@@ -2080,6 +2080,12 @@ void OpenGLRenderer3D::RenderVertexBuffer(
             if (vbIndex->material.pitchSurface)  // 2027.37 original / UFG turf
               SetUniformFloat(currentShader->first, "turforiginal", ufg::turfOriginal.load() ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "evening", ufg::eveningMatch.load() ? 1.0f : 0.0f);
+            SetUniformFloat(currentShader->first, "keylight", ufg::mobileKeyLight.load());
+            const bool ringing = vbIndex->material.goalNet || vbIndex->material.goalFrame;
+            SetUniformFloat(currentShader->first, "goalframe", ringing ? 1.0f : 0.0f);
+            if (ringing)
+              SetUniformFloat3(currentShader->first, "frameshake", ufg::frameShakeSide.load(),
+                               ufg::frameShakeStrength.load(), ufg::frameShakeStart.load());
             if (vbIndex->material.goalNet) {
               SetUniformFloat3(currentShader->first, "netimpact", ufg::netImpactX.load(),
                                ufg::netImpactY.load(), ufg::netImpactZ.load());

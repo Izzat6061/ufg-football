@@ -103,21 +103,22 @@ public final class UFGGestureStateTest {
     for (int dx : new int[] {-80, 80}) {
       s = swipe(UFGGestureState.SHOT, dx, 0);
       check(s.mode(1) == 3 && s.mask() == 0, "charged shot buffered");
-      // 2027.39: a sideways pull sets the long-shot gauge by distance, not by hold time.
-      float pulled = UFGGestureState.shotDragCharge(dx, 100);
-      check(Math.abs(s.power(1, 1230) - pulled) < .001f && Math.abs(s.power(1, 1790) - pulled) < .001f
-              && s.shotDragging(), "gauge follows the pull, not the hold");
+      // 2027.56 the cannon: the gauge fills by itself in about half a second, faster with the pull.
+      check(s.shotDragging(), "a pull to the side charges the cannon");
+      check(s.power(1, 1000) == UFGGestureState.cannonCharge(dx, 100, 0)
+              && s.power(1, 1000) > .35f && s.power(1, 1260) > s.power(1, 1100)
+              && s.power(1, 1520) == 1, "the gauge fills while the finger is held");
       float sign = Math.signum(dx);
-      s.move(1, 500 + sign * 220, 500, 100);
-      check(s.power(1, 1300) == 1, "a 2.2-radius pull fills the gauge");
-      s.move(1, 500 + sign * 120, 500, 100);
-      check(Math.abs(s.power(1, 1300) - UFGGestureState.shotDragCharge(120, 100)) < .001f
-              && s.power(1, 1300) < .5f, "pulling back lowers the gauge");
-      s.move(1, 500 + sign * 30, 500, 100);
-      check(s.power(1, 1300) == .08f, "a pull back to the button keeps a minimum placed shot");
-      s.move(1, 500 + sign * 240, 500, 100);
+      s.move(1, 500 + sign * 220, 500, 100, 1010);
+      check(s.power(1, 1020) == 1, "a 2.2-radius pull fills the gauge at once");
+      s.move(1, 500 + sign * 10, 500, 100, 1100);
+      check(!s.shotDragging() && Math.abs(s.power(1, 1300) - 300f / UFGGestureState.SHOT_FULL_MS) < .001f,
+          "back on the button it is an ordinary shot");
+      s.move(1, 500 + sign * 90, 500, 100, 1400);
+      check(s.shotDragging() && s.power(1, 1400) < .7f && s.power(1, 1700) > .7f, "and may be pulled again");
       s.up(1, 1800);
-      check(s.mask() == 2 && s.actionCharge == 1, "charged shot bounded");
+      check(s.mask() == (2 | UFGGestureState.CANNON_FLAG) && s.actionCharge > .84f && s.actionCharge <= 1,
+          "the cannon is sent with the shot");
       s.advance(1849);
       check(s.mask() == 0, "charged pulse ends");
     }

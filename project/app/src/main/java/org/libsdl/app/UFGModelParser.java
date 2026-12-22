@@ -47,7 +47,6 @@ final class UFGModelParser {
     m.pointsEarned = root.optInt("pointsEarned", -1);
     m.pointsBonus = root.optInt("pointsBonus");
     m.pointsTotal = root.optInt("pointsTotal");
-    m.introTifoMs = root.optInt("introTifoMs");
     m.heroId = root.optInt("heroId");
     m.heroSide = root.optInt("heroSide");
     m.heroMs = root.optInt("heroMs");
@@ -124,11 +123,18 @@ final class UFGModelParser {
     m.trainingDrill = root.optBoolean("trainingDrill");
     m.clearance = root.optBoolean("clearance");
     m.introMs = root.optInt("introMs", UFGMobileModel.INTRO_MS);
-    m.introBannerMs = root.optInt("introBannerMs");
+    m.introOut = root.optInt("introOut", -1);
+    JSONArray plan = root.optJSONArray("introPlan");
+    if (plan != null && plan.length() == m.introPlan.length)
+      for (int i = 0; i < plan.length(); i++)
+        m.introPlan[i] = plan.getInt(i);
     m.matchImportance = root.optInt("matchImportance");
     m.actualMs = root.optInt("actualMs", m.introMs);
     m.trailerBlack = (float) root.optDouble("trailerBlack", 1);
     m.trailerCard = root.optInt("trailerCard");
+    m.trailerName = root.optString("trailerName");
+    m.trailerMusic = root.optInt("trailerMusic");
+    m.trailerMusicMs = root.optLong("trailerMusicMs");
     m.trailerCardAlpha = (float) root.optDouble("trailerCardAlpha", 0);
     m.trailerBlackRate = (float) root.optDouble("trailerBlackRate", 0);
     m.trailerCardRate = (float) root.optDouble("trailerCardRate", 0);

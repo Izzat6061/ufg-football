@@ -1640,7 +1640,49 @@ void ApplyClubFormation(TeamData* team) {
   Log(e_Notice, "MobileLineup", "Formation",
       std::to_string(team->GetDatabaseID()) + " plays " + names[formation]);
 }
+// The trailer: the stars of the film play for the home side, for this match only (nothing is
+// written to the database). Each takes the place of a man of his own line.
+void ApplyTrailerSquad(TeamData* team) {
+  using namespace ufg::trailer;
+  const bool home = team->GetDatabaseID() == HomeTeam || team->GetDatabaseID() == FallbackHome;
+  auto known = [](int id) {
+    return !GetDB()->Query("select id from players where id=" + std::to_string(id))->data.empty();
+  };
+  std::vector<int> stars(StarIds, StarIds + StarCount), order;
+  if (!known(stars[Neymar]))
+    stars[Neymar] = NeymarFallback;
+  for (const auto& player : team->GetPlayerData())
+    if (StarOf(player->GetDatabaseID()) < 0)  // nobody plays for both sides
+      order.push_back(player->GetDatabaseID());
+  if (home) {
+    const e_PlayerRole roles[StarCount] = {e_PlayerRole_DM, e_PlayerRole_LM, e_PlayerRole_RM,
+                                           e_PlayerRole_AM, e_PlayerRole_CF};
+    std::vector<bool> taken(11, false);
+    for (int star = StarCount - 1; star >= 0; star--) {
+      if (!known(stars[star]) || order.size() < 11)
+        continue;
+      int place = -1;
+      for (int pass = 0; pass < 2 && place < 0; pass++)
+        for (int i = 10; i > 0 && place < 0; i--) {  // the front men are the last in the order
+          const auto role = team->GetFormationEntry(i).role;
+          if (!taken[i] && role != e_PlayerRole_GK && (pass || role == roles[star]))
+            place = i;
+        }
+      if (place < 0)
+        continue;
+      taken[place] = true;
+      order.push_back(order[place]);
+      order[place] = stars[star];
+    }
+  }
+  if (!team->ReplaceCareerRoster(order))
+    Log(e_Warning, "MobileLineup", "Trailer", "the squad of the film could not be put together");
+}
 void ApplyMobileLineup(TeamData* team) {
+  if (team && GetConfiguration()->GetBool("mobile_trailer", false)) {
+    ApplyTrailerSquad(team);
+    return;
+  }
   // UFG_ROOM_LINEUP_BEGIN
   const int user = GetConfiguration()->GetInt("mobile_custom_lineup_team", 0);
   // UFG 2027 coach career: his formation, tactics and best XI for his club only.
@@ -2126,7 +2168,7 @@ void Process(Gui2WindowManager* manager) {
       page->CreatePage(e_PageID_TeamSelect);
       continue;
     }
-    // UFG_TRAILER_START: a CPU-vs-CPU El Clasico that the match director turns into a film.
+    // UFG_TRAILER_START: a CPU-vs-CPU match that the director (mobiletrailer.hpp) turns into a film.
     if (command.id == "trailer" && (id == e_PageID_Settings || home) && !match) {
       CareerDatabase::GetInstance().ClearPendingFixture();
       LeagueClearPendingFixture();
@@ -2145,23 +2187,17 @@ void Process(Gui2WindowManager* manager) {
         setup.push_back(side);
       }
       GetMenuTask()->SetControllerSetup(setup);
-      // Cristiano Ronaldo's club at home, Lionel Messi's club away (the full database moves
-      // them around: Al Nassr - Inter Miami); Real Madrid - Barcelona if either is missing.
-      auto clubOf = [](int player) {
-        auto q = GetDB()->Query("select team_id from players where id=" + std::to_string(player));
-        return q->data.empty() ? 0 : std::atoi(q->data[0][0].c_str());
-      };
-      int trailerHome = clubOf(ufg::trailer::Ronaldo), trailerAway = clubOf(ufg::trailer::Messi);
-      if (!HasTeam(trailerHome))
-        trailerHome = ufg::trailer::RealMadrid;
-      if (!HasTeam(trailerAway) || trailerAway == trailerHome)
-        trailerAway = trailerHome == ufg::trailer::Barcelona ? ufg::trailer::RealMadrid
-                                                             : ufg::trailer::Barcelona;
+      // Uzbekistan - Spain; two clubs in a database without national teams.
+      int trailerHome = ufg::trailer::HomeTeam, trailerAway = ufg::trailer::AwayTeam;
+      if (!HasTeam(trailerHome) || !HasTeam(trailerAway)) {
+        trailerHome = ufg::trailer::FallbackHome;
+        trailerAway = ufg::trailer::FallbackAway;
+      }
       GetMenuTask()->SetTeamIDs(std::to_string(trailerHome), std::to_string(trailerAway));
       AssignMatchKits(trailerHome, trailerAway);
       GetConfiguration()->Set("match_duration_minutes", 10.f);
       GetConfiguration()->Set("match_weather", std::string("clear"));
-      GetConfiguration()->Set("match_lighting", std::string("day"));
+      GetConfiguration()->Set("match_lighting", std::string("night"));
       GetConfiguration()->Set("match_difficulty", .5f);
       GetConfiguration()->SetBool("mobile_knockout_match", false);
       GetConfiguration()->SetBool("mobile_custom_lineup_match", false);
@@ -2737,7 +2773,10 @@ void Publish(Gui2WindowManager* manager) {
   }
   if (broadcastPhase.load() == 5 && SDL_GetTicks() - broadcastStarted.load() >= 380)
     broadcastPhase = 0;
+  // 2027.56: the controls come when the picture has opened again after the presentation.
+  const long introOut = match ? match->GetIntroOut_ms() : -1;
   const bool interactive = playing && !match->IsMobilePreMatchPresentationActive() &&
+                           (introOut < 0 || introOut > long(kIntroFade_ms + kIntroBlack_ms + 350)) &&
                            !match->IsGoalScored() && broadcastPhase.load() == 0 &&
                            !match->IsTrailer();
   mobilePlaying = interactive && !matchTransition;
@@ -3122,8 +3161,13 @@ void Publish(Gui2WindowManager* manager) {
         << ",\"actualMs\":" << match->GetMobilePresentationTime_ms()
         << ",\"matchImportance\":" << match->GetMatchImportance()
         << ",\"introMs\":" << match->MobilePresentationDuration_ms()
-        << ",\"introBannerMs\":" << TifoShotStart_ms(crowdDetailColumns.load() > 0)
-        << ",\"introTifoMs\":" << (match->GetMatchImportance() > 0 ? kTifoShotLength_ms : 0ul);
+        << ",\"introOut\":" << match->GetIntroOut_ms();
+    if (match->IsMobilePreMatchPresentationActive()) {
+      const IntroPlan plan = match->GetIntroPlan();
+      out << ",\"introPlan\":[" << plan.cardStart << ',' << plan.cardEnd << ',' << plan.tifo << ','
+          << plan.heroes << ',' << plan.homeLineUp << ',' << plan.awayLineUp << ',' << plan.fade
+          << ']';
+    }
     {
       unsigned long heroTime = 0;
       int heroSide = 0;
@@ -3140,7 +3184,13 @@ void Publish(Gui2WindowManager* manager) {
           << ",\"trailerCard\":" << match->TrailerCard()
           << ",\"trailerCardAlpha\":" << match->TrailerCardAlpha()
           << ",\"trailerBlackRate\":" << match->TrailerBlackRate()
-          << ",\"trailerCardRate\":" << match->TrailerCardRate();
+          << ",\"trailerCardRate\":" << match->TrailerCardRate()
+          << ",\"trailerName\":" << Q(match->TrailerName())
+          << ",\"trailerMusic\":"
+          << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game
+                  ? match->TrailerMusic()
+                  : 0)
+          << ",\"trailerMusicMs\":" << (match->TrailerMusic() == 1 ? match->GetActualTime_ms() : 0);
     out << ",\"addedMinutes\":" << match->GetAddedMinutes()
         << ",\"periodEnd\":" << match->GetPeriodEnd_ms() / 1000
         << ",\"matchPhase\":" << int(match->GetMatchPhase());

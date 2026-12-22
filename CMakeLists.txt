@@ -115,4 +115,4 @@ endif()
 
 # Known failing after v20.16/v20.17 presentation changes; kept out of the
 # default run until their expectations are reviewed (see docs/ENGINEERING.md):
-#   UFGCinemaTest UFGMatchIntro17Test UFGMediaGoalTest UFGCompletionTest
+#   UFGCinemaTest UFGMediaGoalTest UFGCompletionTest

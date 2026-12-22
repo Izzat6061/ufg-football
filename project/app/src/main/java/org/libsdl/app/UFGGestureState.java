@@ -6,8 +6,9 @@ final class UFGGestureState {
   static final int PASS = 0, SHOT = 1, THROUGH = 2, SPRINT = 3, PRESS = 4, STICK = 5, SWITCH = 6,
                    DASH_PRESS = 7, MATCHUP = 8, CLEAR = 9;
   static final long PULSE_MS = 48;
-  static final int THROUGH_FLAG = 1024, CLEAR_FLAG = 2048, DRIVEN_FLAG = 4096, LOFT_FLAG = 16384;
-  private static final int PASS_FLAGS = THROUGH_FLAG | CLEAR_FLAG | DRIVEN_FLAG | LOFT_FLAG;
+  static final int THROUGH_FLAG = 1024, CLEAR_FLAG = 2048, DRIVEN_FLAG = 4096, LOFT_FLAG = 16384,
+                   CANNON_FLAG = 8192;
+  private static final int PASS_FLAGS = THROUGH_FLAG | CLEAR_FLAG | DRIVEN_FLAG | LOFT_FLAG | CANNON_FLAG;
   private static final int[] MASK = {1, 2, 4, 16, 512, 0, 32, 528, 128, 8};
   private static final class Finger {
     int id = -1, action, mask, mode;
@@ -17,6 +18,7 @@ final class UFGGestureState {
     // 2027.39 shot drag: how far the finger is pulled sideways from where it pressed, and the
     // button radius it is measured in.
     float dragX, dragRadius;
+    long pulledAt;  // when the pull began (2027.56)
   }
   private final Finger[] fingers = new Finger[32];
   private final long[] pulseUntil = new long[16];
@@ -50,22 +52,24 @@ final class UFGGestureState {
   private static float shotCharge(long held) {
     return Math.max(0, Math.min(1, held / SHOT_FULL_MS));
   }
-  // 2027.39 eFootball-style long shot: hold "Удар" and pull the finger left or right - the gauge
-  // follows the pull (0.42 button radii starts it, 2.2 radii is full), so the power is chosen by
-  // hand, not by guessing a hold time; pulling back lowers it again. The native shot maps the
-  // charge to power and, from range, to the height of the strike (LongShotElevation): an
-  // over-pulled gauge sends the ball high, as a real over-hit drive would.
-  static final float SHOT_DRAG_START = .42f, SHOT_DRAG_FULL = 2.2f;
-  static float shotDragCharge(float dragX, float radius) {
+  // 2027.56 the cannon ("Пушка"): "Удар" pulled left or right (0.42 button radii starts it). The
+  // gauge fills by itself in half a second, faster the further the finger is pulled; let go at any
+  // moment and he strikes with a full swing. A short flick is a cannon too, a full gauge is his
+  // hardest shot and has no "too much". Back on the button it is an ordinary shot again.
+  static final float SHOT_DRAG_START = .42f, SHOT_DRAG_BACK = .22f, SHOT_DRAG_FULL = 2.2f;
+  static final float CANNON_START = .35f, CANNON_FULL_MS = 520f;
+  static float cannonCharge(float dragX, float radius, long pulled) {
     if (radius <= 0)
       return 0;
-    float pulled = (Math.abs(dragX) / radius - SHOT_DRAG_START) / (SHOT_DRAG_FULL - SHOT_DRAG_START);
-    return Math.max(.08f, Math.min(1, pulled));
+    float far = (Math.abs(dragX) / radius - SHOT_DRAG_START) / (SHOT_DRAG_FULL - SHOT_DRAG_START);
+    float time = Math.max(0, pulled) / CANNON_FULL_MS;
+    return Math.min(1, CANNON_START + (1 - CANNON_START) * Math.max(0, Math.min(1, Math.max(far, time))));
   }
-  private static float shotCharge(Finger f, long held) {
-    return f.mode == 3 ? shotDragCharge(f.dragX, f.dragRadius) : shotCharge(held);
+  private static float shotCharge(Finger f, long now) {
+    return f.mode == 3 ? cannonCharge(f.dragX, f.dragRadius, now - f.pulledAt)
+                       : shotCharge(Math.max(0, now - f.downAt));
   }
-  /** 2027.39: true while the shot gauge follows a sideways pull. */
+  /** True while the shot button is pulled to the side: a cannon is being charged. */
   boolean shotDragging() {
     for (Finger f : fingers)
       if (f.id != -1 && f.action == SHOT)
@@ -189,6 +193,10 @@ final class UFGGestureState {
   }
   void move(int id, float px, float py, float radius) {
     Finger f = find(id);
+    move(id, px, py, radius, f == null ? 0 : f.downAt);
+  }
+  void move(int id, float px, float py, float radius, long now) {
+    Finger f = find(id);
     if (f == null || radius <= 0 || !finite(px) || !finite(py) || !finite(radius))
       return;
     if (f.action == STICK && id == stick) {
@@ -212,12 +220,15 @@ final class UFGGestureState {
       if (f.action == SHOT) {
         f.dragX = px - f.x;
         f.dragRadius = radius;
+        if (f.mode == 3 && Math.abs(f.dragX) < radius * SHOT_DRAG_BACK)
+          f.mode = 0;
       }
       if (f.mode != 0)
         return;
       float dx = px - f.x, dy = py - f.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) > radius * (quickPass(f.action) ? .65f : .42f)) {
         f.mode = Math.abs(dx) > Math.abs(dy) ? 3 : (dy < 0 ? 1 : 2);
+        f.pulledAt = now;
         if (quickPass(f.action))
           f.loft = f.mode == 1 || f.mode == 2 || f.mode == 3 && dx > 0;
         if (f.action == DASH_PRESS || f.action == PRESS) {
@@ -247,6 +258,8 @@ final class UFGGestureState {
           modifier = 32;
         else if (f.mode == 2)
           modifier = 128;
+        else if (f.mode == 3)
+          modifier = CANNON_FLAG;
       } else if (quickPass(f.action)) {
         if (f.loft) {
           base = 8;
@@ -261,7 +274,7 @@ final class UFGGestureState {
       long held = Math.max(0, now - f.downAt);
       actionCharge = f.action == THROUGH ? throughCharge(held, f.mode)
           : f.action == PASS             ? passCharge(held, f.mode)
-          : f.action == SHOT             ? shotCharge(f, held)
+          : f.action == SHOT             ? shotCharge(f, now)
                                          : Math.max(0, Math.min(1, held / 650f));
       // Deliver the already charged intent once. Replaying the hold here
       // caused a second delay and weak tap shots in the PC power gauge.
@@ -332,7 +345,7 @@ final class UFGGestureState {
       if (f.id != -1 && f.action == action)
         return action == THROUGH ? throughCharge(Math.max(0, now - f.downAt), f.mode)
             : action == PASS     ? passCharge(Math.max(0, now - f.downAt), f.mode)
-            : action == SHOT     ? shotCharge(f, Math.max(0, now - f.downAt))
+            : action == SHOT     ? shotCharge(f, now)
                                  : Math.max(0, Math.min(1, (now - f.downAt) / 650f));
     return 0;
   }

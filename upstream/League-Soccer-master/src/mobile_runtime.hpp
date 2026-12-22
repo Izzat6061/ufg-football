@@ -2,6 +2,8 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <cstdlib>
 #include <mutex>
 #include <cstdint>
 #include <string>
@@ -14,6 +16,7 @@ inline std::atomic<uint64_t> worldFrames{0};
 inline std::atomic<bool> mobilePlaying{false};
 // 2027: true while the pre-match presentation (close-up camera) runs: players keep full detail.
 inline std::atomic<bool> mobileCloseUps{false};
+inline std::atomic<float> mobileKeyLight{0};  // 2027.56 the lamp beside the lens (trailer), 0..1
 // Android menu Canvas completely covers the legacy 3D menu view.
 inline std::atomic<bool> mobileOpaqueMenu{false};
 // 2027.39: the match is paused under a menu (pause, squad, tactics): nothing moves, so after a
@@ -40,6 +43,42 @@ inline std::atomic<float> crowdExcitement{0};
 // and when (crowdTimeSeconds clock). Read by the net vertex shader.
 inline std::atomic<float> netImpactX{0}, netImpactY{0}, netImpactZ{0};
 inline std::atomic<float> netImpactStrength{0}, netImpactStart{-100.f};
+// 2027.56 the frame of a goal rings after a hard ball (post, bar or net): which goal (sign of x),
+// how hard (0..1), when.
+inline std::atomic<float> frameShakeSide{0}, frameShakeStrength{0}, frameShakeStart{-100.f};
+// 2027.56 a soft cut between two cameras: the 3D picture dips to black and opens again around the
+// moment of the cut (real time, so it also works while the match clock stands).
+inline std::atomic<long long> softCutAt_us{-1000000000LL};
+inline std::atomic<int> softCutHalf_ms{0};
+inline long long RealTime_us() {
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+inline void SoftCut(int inMs, int halfMs) {
+  softCutHalf_ms.store(halfMs);
+  softCutAt_us.store(RealTime_us() + inMs * 1000LL);
+}
+inline float SoftCutDip() {
+  const float half = softCutHalf_ms.load() * 1000.f;
+  const float away = float(std::llabs(RealTime_us() - softCutAt_us.load()));
+  if (half <= 0.f || away >= half)
+    return 0.f;
+  const float t = 1.f - away / half;
+  return t * t * (3.f - 2.f * t);
+}
+inline void ShakeGoalFrame(float x, float strength, float now) {
+  const float age = now - frameShakeStart.load();
+  if (age >= 0.f && age < .5f && strength < frameShakeStrength.load() * (1.f - age * 2.f))
+    return;  // still ringing louder
+  frameShakeSide.store(x < 0.f ? -1.f : 1.f);
+  frameShakeStrength.store(strength > 1.f ? 1.f : strength);
+  frameShakeStart.store(now);
+}
+// 2027.56 the cannon (strike.hpp), crowdTimeSeconds clock: the aim of the player winding up,
+// refreshed every tick (aimed point on the goal line), and when the last one left the foot.
+inline std::atomic<float> cannonToX{0}, cannonToY{0}, cannonToZ{0}, cannonAimStamp{-10.f},
+    cannonAimStart{-10.f}, cannonStruck{-10.f};
 // Evening match under floodlights (chosen per match; config "match_lighting").
 inline std::atomic<bool> eveningMatch{false};
 // 2027.54 stadium atmosphere (mobile_atmosphere.cpp). matchImportance: MatchImportance of

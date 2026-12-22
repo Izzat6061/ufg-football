@@ -323,6 +323,8 @@ BallSpatialInfo Ball::CalculatePrediction() {
                                GetConfiguration()->GetReal("audio_volume", 0.5f));
         goalpostsound->Poke(e_SystemType_Audio);
         match->AddExcitementBoost(0.85f, 3000);
+        ufg::ShakeGoalFrame(nextPos.coords[0], clamp(momentumPredict.GetLength() / 22.f, .15f, 1.f),
+                            match->GetActualTime_ms() * .001f);
 #ifdef __ANDROID__
         ufg::cameraimpact::Trigger(match->GetActualTime_ms(), clamp(momentumPredict.GetLength() * 0.045f, 0.35f, 0.90f), 260);
 #endif

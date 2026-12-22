@@ -120,6 +120,7 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
                              ufg::crowdTimeSeconds.load());
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
   ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::crowdTimeSeconds.load());
+  ufg::DrawMobileDip(ufg::SoftCutDip());
   renderer->SetViewport(0, 0, width, height);
   buffer.visibleGeometry.clear(); buffer.visibleLights.clear(); buffer.skyboxes.clear();
   if(profile){mark("forward");profiled=true;}
@@ -320,6 +321,7 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   ufg::DrawMobilePressureMarks(buffer.visibleGeometry,projectionMatrix,viewMatrix,view.gBuffer_DepthTexID);
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
   ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::crowdTimeSeconds.load());
+  ufg::DrawMobileDip(ufg::SoftCutDip());
   renderer->SetCullingMode(e_CullingMode_Off); // The following fullscreen HDR pass is two-sided.
 #endif
   // render accumulation buffer with some nice postprocessing effects

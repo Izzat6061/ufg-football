@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
                                 {20, 0, false, Vector3(40, 15, 0), 1.75f},
                                 {4, 1, false, Vector3(30, 0, 0), 1.85f}};
   auto scene = BuildGoalScene(1000, 0, 17, -1, actors, 55, 36);
-  CHECK(scene.ready && scene.actors[0].id == 17 && GoalActorCount == 4);
+  CHECK(scene.ready && scene.actors[0].id == 17 && GoalActorCount == 5);
   CHECK(ImportedGoalFrames == 300 && ImportedGoalDuration == 9967 &&
         GoalWipeStart > GoalClipFinish && GoalEnd == GoalWipeStart + 380);
   CHECK(!GoalReplayDue(GoalClipFinish, false, false) && !GoalReplayDue(GoalEnd - 1, false, false) &&

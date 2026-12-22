@@ -126,7 +126,6 @@ TEST(ImportantMatchTest, TheShotIsSlowAndTheRestOfThePresentationIsUnchanged) {
       const auto a = SampleMatchIntro(ms, fans, true),
                  b = SampleMatchIntro(ms - kTifoShotLength_ms, fans);
       EXPECT_LT((a.eye - b.eye).GetLength(), 1e-4f);
-      EXPECT_FLOAT_EQ(a.handoff, b.handoff);
     }
     MatchIntroFrame last = SampleMatchIntro(from, fans, true);
     for (unsigned long ms = from + 10; ms < to; ms += 10) {
@@ -134,7 +133,6 @@ TEST(ImportantMatchTest, TheShotIsSlowAndTheRestOfThePresentationIsUnchanged) {
       EXPECT_LT((f.eye - last.eye).GetLength(), .05f);       // below 5 m/s: a man walking
       EXPECT_LT((f.focus - last.focus).GetLength(), .05f);
       EXPECT_LT(std::fabs(f.fov - last.fov), .06f);
-      EXPECT_FLOAT_EQ(f.handoff, 0.f);
       EXPECT_GT(f.eye.coords[2], 1.5f);
       EXPECT_LT(std::fabs(f.eye.coords[0]), 50.f);
       last = f;
@@ -150,3 +148,39 @@ TEST(ImportantMatchTest, TheShotIsSlowAndTheRestOfThePresentationIsUnchanged) {
   }
 }
 }  // namespace
+
+// 2027.56: a short match card, nobody on the pitch, black while the teams take their places.
+TEST(PresentationTest, ThePlanIsShortAndEndsBehindBlack) {
+  for (bool fans : {false, true})
+    for (bool tifo : {false, true}) {
+      const IntroPlan p = PlanIntro(fans, tifo);
+      EXPECT_LE(p.cardEnd - p.cardStart, 3000ul);
+      EXPECT_LE(p.cardEnd, p.fans);
+      EXPECT_LE(p.fans, p.tifo);
+      EXPECT_LE(p.tifo, p.heroes);
+      EXPECT_LT(p.heroes, p.homeLineUp);
+      EXPECT_LT(p.homeLineUp, p.awayLineUp);
+      EXPECT_LT(p.awayLineUp, p.fade);
+      EXPECT_LT(p.end, tifo ? 33000ul : 23500ul);
+      // places taken, camera changed: both inside the black; the whistle after it has opened
+      EXPECT_GE(kIntroPlaces_ms, kIntroFade_ms);
+      EXPECT_LT(kIntroPlaces_ms, kIntroEnd_ms);
+      EXPECT_LT(kIntroEnd_ms, kIntroFade_ms + kIntroBlack_ms);
+      EXPECT_GT(kIntroWhistle_ms, kIntroOut_ms + 500);
+      unsigned long since = 0;
+      EXPECT_EQ(HeroShotAt(p.heroes - 10, fans, tifo, since), 0);
+      EXPECT_EQ(HeroShotAt(p.heroes, fans, tifo, since), 1);
+      EXPECT_EQ(HeroShotAt(p.homeLineUp - 10, fans, tifo, since), 2);
+      EXPECT_EQ(HeroShotAt(p.homeLineUp, fans, tifo, since), 0);
+      // inside each shot the camera never jumps
+      MatchIntroFrame last = SampleMatchIntro(p.homeLineUp, fans, tifo);
+      for (unsigned long ms = p.homeLineUp + 10; ms < p.end; ms += 10) {
+        const auto f = SampleMatchIntro(ms, fans, tifo);
+        EXPECT_LT((f.eye - last.eye).GetLength(), .06f);
+        last = f;
+      }
+    }
+  // the star stands outside the pitch (its half width is 36 m)
+  EXPECT_GT(HeroSpot(1).coords[1], 37.f);
+  EXPECT_GT(HeroSpot(2).coords[1], 37.f);
+}

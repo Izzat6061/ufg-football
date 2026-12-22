@@ -469,7 +469,105 @@ static bool DrawOffsideFreeze(const blunted::Matrix4& projection, const blunted:
   return true;
 }
 
+// 2027.56 the cannon: while he winds up, a thin golden line runs from the ball to the point he aims
+// at, with a small mark in the goal; once the ball is struck it pulls a short white-hot streak.
+// Two crossed ribbons each, so the line has a width from every camera.
+static void DrawCannon(const blunted::Matrix4& projection, const blunted::Matrix4& view) {
+  struct Seen {
+    float x, y, z, t;
+  };
+  static std::array<Seen, 48> path{};
+  static size_t head = 0, count = 0;
+  const float now = crowdTimeSeconds.load(), struck = cannonStruck.load();
+  const float bx = ballShownX.load(), by = ballShownY.load(), bz = ballShownZ.load();
+  static std::vector<float> v;
+  v.assign(4 * 6 * 160, 0.f);
+  size_t n = 0;
+  auto put = [&](const float* p) {
+    if (n + 4 <= v.size())
+      for (int i = 0; i < 4; ++i)
+        v[n++] = p[i];
+  };
+  // a and b: x, y, z, alpha; wa, wb: half widths there
+  auto beam = [&](const float* a, float wa, const float* b, float wb) {
+    const float dx = b[0] - a[0], dy = b[1] - a[1], l = std::sqrt(dx * dx + dy * dy);
+    if (l < 1e-3f)
+      return;
+    const float nx = -dy / l, ny = dx / l;
+    for (int side = 0; side < 2; ++side) {
+      const float ox = side ? 0.f : nx, oy = side ? 0.f : ny, oz = side ? 1.f : 0.f;
+      const float p[4][4] = {{a[0] + ox * wa, a[1] + oy * wa, a[2] + oz * wa, a[3]},
+                             {a[0] - ox * wa, a[1] - oy * wa, a[2] - oz * wa, a[3]},
+                             {b[0] - ox * wb, b[1] - oy * wb, b[2] - oz * wb, b[3]},
+                             {b[0] + ox * wb, b[1] + oy * wb, b[2] + oz * wb, b[3]}};
+      put(p[0]), put(p[1]), put(p[2]), put(p[0]), put(p[2]), put(p[3]);
+    }
+  };
+  if (now - cannonAimStamp.load() >= 0.f && now - cannonAimStamp.load() < .06f && bz > -.5f) {
+    const float grown = std::clamp((now - cannonAimStart.load()) / .16f, .05f, 1.f);
+    const float tx = cannonToX.load(), ty = cannonToY.load(), tz = cannonToZ.load();
+    constexpr int kSteps = 24;
+    const float rise = std::clamp(std::fabs(tx - bx) * .022f, .1f, .7f);
+    auto at = [&](float t, float* p) {
+      p[0] = bx + (tx - bx) * t;
+      p[1] = by + (ty - by) * t;
+      p[2] = bz + (tz - bz) * t + 4.f * rise * t * (1.f - t);
+      const float phase = t * 2.2f - now * 3.2f, wave = phase - std::floor(phase);
+      p[3] = (.34f + .5f * wave * wave) * std::min(1.f, t * 9.f);
+    };
+    for (int i = 0; i < kSteps; ++i) {
+      float a[4], b[4];
+      at(grown * i / kSteps, a);
+      at(grown * (i + 1) / kSteps, b);
+      beam(a, .035f, b, .035f);
+    }
+    if (grown >= 1.f) {
+      constexpr int kRing = 20;
+      const float gx = tx - (tx > 0.f ? .08f : -.08f), pulse = .24f + .03f * std::sin(now * 16.f);
+      for (int i = 0; i < kRing; ++i) {
+        const float a = 6.2831853f * i / kRing, b = 6.2831853f * (i + 1) / kRing;
+        const float in = pulse - .045f, out = pulse + .045f;
+        const float p[4][4] = {{gx, ty + std::cos(a) * in, tz + std::sin(a) * in, .9f},
+                               {gx, ty + std::cos(a) * out, tz + std::sin(a) * out, .9f},
+                               {gx, ty + std::cos(b) * out, tz + std::sin(b) * out, .9f},
+                               {gx, ty + std::cos(b) * in, tz + std::sin(b) * in, .9f}};
+        put(p[0]), put(p[1]), put(p[2]), put(p[0]), put(p[2]), put(p[3]);
+      }
+    }
+    DrawAlphaTriangles(v, n, 1.f, .80f, .30f, projection, view);
+    n = 0;
+  }
+  const float age = now - struck;
+  if (age < 0.f || age > 1.6f) {
+    count = 0;
+    return;
+  }
+  const Seen& last = path[(head + path.size() - 1) % path.size()];
+  if (!count || now - last.t > .008f) {
+    path[head] = {bx, by, bz, now};
+    head = (head + 1) % path.size();
+    count = std::min(count + 1, path.size());
+  }
+  constexpr float kLives = .26f;  // seconds of flight the streak is long
+  const float fade = 1.f - std::clamp((age - 1.1f) / .5f, 0.f, 1.f);
+  for (size_t i = 0; i + 1 < count; ++i) {
+    const Seen& a = path[(head + path.size() - 1 - i) % path.size()];
+    const Seen& b = path[(head + path.size() - 2 - i) % path.size()];
+    const float ka = 1.f - (now - a.t) / kLives, kb = 1.f - (now - b.t) / kLives;
+    const float step = std::hypot(a.x - b.x, a.y - b.y), dt = a.t - b.t;
+    if (kb <= 0.f || dt <= 0.f || step > 9.f)
+      break;
+    const float speed = std::clamp((step / dt - 11.f) / 12.f, 0.f, 1.f);
+    const float p[4] = {a.x, a.y, a.z, .46f * ka * ka * fade * speed};
+    const float q[4] = {b.x, b.y, b.z, .46f * kb * kb * fade * speed};
+    beam(p, .10f * ka, q, .10f * kb);
+  }
+  if (n)
+    DrawAlphaTriangles(v, n, 1.f, .95f, .84f, projection, view);
+}
+
 void DrawMobilePassLine(const blunted::Matrix4& projection, const blunted::Matrix4& view) {
+  DrawCannon(projection, view);
   if (DrawOffsideFreeze(projection, view))
     return;
   if (DrawSpotRing(projection, view) || DrawShotWave(projection, view))

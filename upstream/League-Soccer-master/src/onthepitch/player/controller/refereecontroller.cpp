@@ -1,5 +1,6 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football 2027, 2026-12-15; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "refereecontroller.hpp"
+#include "../../mobileoffside.hpp"
 
 #include "../../../main.hpp"
 #include "../../AIsupport/AIfunctions.hpp"
@@ -140,7 +141,13 @@ void RefereeController::RequestCommand(PlayerCommandQueue& commandQueue) {
         raise.useDesiredMovement = false;
         raise.useDesiredLookAt = false;
         raise.useSpecialVar1 = true;
-        raise.specialVar1 = 4;
+        // 2027.56: the whole signal - up, then pointed over the pitch at the offence.
+        const auto zone = ufg::offside::SignalZone(ufg::offside::Current().attackerY,
+                                                   player->GetPosition().coords[1] < 0 ? -1 : 1,
+                                                   pitchHalfH);
+        raise.specialVar1 = zone == ufg::offside::Zone::Near     ? 14
+                            : zone == ufg::offside::Zone::Middle ? 15
+                                                                 : 16;
         commandQueue.push_back(raise);
         break;
       }

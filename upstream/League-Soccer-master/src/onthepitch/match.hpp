@@ -16,9 +16,10 @@
 #include "mobilepowerplay.hpp"
 #include "mobilecareer.hpp"
 #include "mobiletrailer.hpp"
-#include "mobiletifo.hpp"
+#include "mobilematchintro.hpp"
 #include "cpuprofile.hpp"
 #include <map>
+#include <set>
 
 #include "../data/matchdata.hpp"
 #include "../menu/ingame/playerhud.hpp"
@@ -235,14 +236,17 @@ public:
   unsigned long GetIterations() const { return iterations.GetData(); }
   unsigned long GetMatchTime_ms() const { return matchTime_ms; }
   unsigned long GetActualTime_ms() const { return actualTime_ms; }
-  static constexpr unsigned int MobilePreMatchPresentationDuration_ms = 24000;  // 2026.21.6: was 20 s
-  // 2027.7: the trailer plays a longer, scripted presentation.
+  // 2027.56: the plan of this match's presentation (mobilematchintro.hpp). A skip only moves its
+  // end: the same fade to black and back follows.
+  ufg::IntroPlan GetIntroPlan() const;
   unsigned long MobilePresentationDuration_ms() const {
+    // 2027.7: the trailer plays a longer, scripted presentation.
     if (trailer.active) return ufg::trailer::PresentationDuration;
-    // 2027.54: an important match has one more shot, of the supporters' banner.
-    return static_cast<unsigned long>(MobilePreMatchPresentationDuration_ms) +
-           (matchImportance > 0 ? ufg::kTifoShotLength_ms : 0ul) + ufg::kHeroShots_ms;
+    const unsigned long end = GetIntroPlan().end;
+    return presentationCut_ms ? std::min(presentationCut_ms, end) : end;
   }
+  // Time since the picture began to go to black at the end of the presentation, -1: not now.
+  long GetIntroOut_ms() const;
   // 2027.55: the player in the close-up of the presentation now (null: none) and since when.
   Player* GetIntroHero(unsigned long& time_ms, int& side);
   Player* introHeroes[2] = {nullptr, nullptr};
@@ -266,7 +270,11 @@ public:
   // The scripted shot always beats the keeper (he still dives).
   bool TrailerForcesGoal() const { return trailer.active && trailer.stage >= 2; }
   float TrailerBlack() const { return trailer.black; }
-  int TrailerCard() const { return trailer.card; }  // 0 none, 1 title, 2 end card
+  int TrailerCard() const { return trailer.card; }  // mobiletrailer.hpp, CardAt
+  float TrailerDive(const PlayerBase* player, float& side) const;  // 0..1 of the film's dive
+  bool TrailerEyes(const PlayerBase* player, Vector3& target) const;  // whom a star looks at now
+  std::string TrailerName() const;                  // of the star on the screen
+  int TrailerMusic() const { return trailer.music; }  // 0 none, 1 opening, 2 the move, 3 the goal
   float TrailerCardAlpha() const { return trailer.cardAlpha; }
   float TrailerBlackRate() const { return trailer.blackRate; }  // per game ms
   float TrailerCardRate() const { return trailer.cardRate; }
@@ -409,29 +417,38 @@ protected:
   // UFG_TRAILER_STATE_BEGIN
   struct TrailerState {
     bool active = false, finished = false;
-    int stage = 0;  // 0 presentation, 1 kickoff under black, 2 attack, 3 goal, 4 end card
-    int phase = 0;  // attack: 0 dribble, 1 cut, 2 wind-up/kick, 3 flight, 4 dive, 5 net
-    unsigned long liveSince = 0, attackStart = 0, cutTime = 0, shotCommand = 0, shotTouch = 0;
-    unsigned long phaseStart = 0, endStart = 0, lastTick = 0;
-    Player* ronaldo = nullptr;
-    Player* defender = nullptr;
+    int stage = 0;  // 0 opening, 1 kick-off behind the black, 2 attack, 3 goal, 4 end card
+    int leg = 0;    // of the attack (ufg::trailer::Legs); LegCount: the shot is in the air
+    int phase = 0;  // of a leg: 0 with the ball, 1 the kick, 2 the ball on its way
+    unsigned long attackStart = 0, phaseStart = 0, kickAt = 0, arriveAt = 0, shotTouch = 0, diveAt = 0;
+    unsigned long goalAt = 0, endStart = 0, lastTick = 0, cutDone = 0;
+    Player* star[ufg::trailer::StarCount] = {};
     Player* keeper = nullptr;
-    float attack = 1.f;  // +1: Real Madrid attack towards +x
-    Vector3 corner, cutFrom, cutDirection;
-    std::map<int, std::pair<Vector3, float>> targets;  // other players: run target, velocity
+    std::vector<Player*> column[2];  // the walk-out, the first man first
+    float attack = 1.f;              // +1: the home side attacks towards +x
+    Vector3 corner;
+    std::map<int, Vector3> base;  // where the others belong
     float black = 1.f, cardAlpha = 0.f, blackRate = 0.f, cardRate = 0.f;
-    int card = 1;
+    int card = 0, music = 0;
+    ufg::GoalScene scene;  // the celebrations of the film
+    unsigned long sceneStart = 0, sceneFrom = 0, sceneTime = 0;
     bool camValid = false;
-    Vector3 camEye, camFocus;
+    Vector3 camEye, camFocus, camWay;
     float camFov = 40.f;
     int lastShot = -1;
-    bool ballCut = false;
-    unsigned long shotStart = 0;
+    std::set<int> hidden;  // left out of the shot: in front of the lens
   };
   TrailerState trailer;
   bool trailerWalkRendered = false;
+  void CastTrailer();
   void ProcessTrailer();
   void StartTrailerAttack();
+  void PlayTrailerAttack();
+  void BuildTrailerScene(int hero, int style);
+  void SendTrailerBall(const Vector3& target, float seconds);
+  void AimTrailerShot(float speed);
+  void KeepTrailerBall(Player* p, float reach = 1.15f);
+  Vector3 TrailerPlace(Player* p, const Vector3& base, bool opponent);
   bool TrailerCamera();  // true: the trailer owns the camera this tick
   void PutTrailerWalkout(unsigned long putTime_ms);
   // UFG_TRAILER_STATE_END
@@ -494,6 +511,7 @@ protected:
 
   bool pause{};
   bool preMatchPresentationSkipped{};
+  unsigned long presentationCut_ms = 0;  // 2027.56: its end after a skip
   e_MatchPhase matchPhase{e_MatchPhase_PreMatch};  // 0 - first half; 1 - second half; 2 - 1st extra time; 3 - 2nd extra
                             // time; 4 - penalties
   bool inPlay{};

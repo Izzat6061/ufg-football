@@ -9,4 +9,6 @@ void DrawMobileSky(const blunted::Matrix4& projection, const blunted::Matrix4& v
                    float timeSeconds);
 // 2026.21.13: falling rain streaks over the finished 3D frame (intensity 0..1).
 void DrawMobileRain(float intensity, float timeSeconds);
+// 2027.56: the finished 3D frame darkened (0..1): soft cuts between cameras (SoftCutDip).
+void DrawMobileDip(float amount);
 }

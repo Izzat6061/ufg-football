@@ -252,4 +252,53 @@ void DrawMobileRain(float intensity, float timeSeconds) {
   glDepthFunc(GL_LESS);
   glDepthMask(GL_TRUE);
 }
+void DrawMobileDip(float amount) {
+  static GLuint program = 0, vao = 0;
+  static GLint location = -1;
+  static bool failed = false;
+  if (amount <= .004f || failed)
+    return;
+  if (!program) {
+    const char* fragment = "#version 300 es\nprecision mediump float;\nuniform float amount;\nout vec4 "
+                           "color;\nvoid main(){color=vec4(0.0,0.0,0.0,amount);}";
+    GLuint a = Compile(GL_VERTEX_SHADER, kVertex), b = Compile(GL_FRAGMENT_SHADER, fragment);
+    GLint ok = 0;
+    if (a && b) {
+      program = glCreateProgram();
+      glAttachShader(program, a);
+      glAttachShader(program, b);
+      glLinkProgram(program);
+      glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    }
+    if (a)
+      glDeleteShader(a);
+    if (b)
+      glDeleteShader(b);
+    if (!ok) {
+      if (program)
+        glDeleteProgram(program);
+      program = 0;
+      failed = true;
+      return;
+    }
+    location = glGetUniformLocation(program, "amount");
+    glGenVertexArrays(1, &vao);
+  }
+  glUseProgram(program);
+  glUniform1f(location, amount > 1.f ? 1.f : amount);
+  glDisable(GL_DEPTH_TEST);
+  glDepthMask(GL_FALSE);
+  glDisable(GL_CULL_FACE);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glBindVertexArray(vao);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindVertexArray(0);
+  glUseProgram(0);
+  glDisable(GL_BLEND);
+  glEnable(GL_CULL_FACE);
+  glEnable(GL_DEPTH_TEST);
+  glDepthFunc(GL_LESS);
+  glDepthMask(GL_TRUE);
+}
 }  // namespace ufg

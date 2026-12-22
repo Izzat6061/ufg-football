@@ -374,6 +374,11 @@ void Humanoid::Process() {
                                          : 1.0f;  // more smoothing for mid-anim requeues
       if (currentAnim->functionType == e_FunctionType_Shot)
         animApplyBuffer.smoothFactor = 0.8f;
+      animApplyBuffer.kickForce = currentAnim->functionType == e_FunctionType_Shot &&
+                                          (currentAnim->originatingCommand.modifier &
+                                           e_PlayerCommandModifier_PowerShot)
+                                      ? 1.65f
+                                      : 1.f;
       if (currentAnim->functionType == e_FunctionType_ShortPass ||
           currentAnim->functionType == e_FunctionType_HighPass)
         animApplyBuffer.smoothFactor = 0.8f;
@@ -907,6 +912,16 @@ void Humanoid::Process() {
           }
         }
 #endif
+        const bool cannon =
+            currentAnim->originatingCommand.modifier & e_PlayerCommandModifier_PowerShot;
+        if (cannon) {
+          ufg::cannonStruck.store(match->GetActualTime_ms() * .001f);
+          ufg::cannonAimStamp.store(-10.f);
+#ifdef __ANDROID__
+          ufg::cameraimpact::Trigger(match->GetActualTime_ms(), .85f, 240);
+#endif
+          match->AddExcitementBoost(.6f, 2200);
+        }
         match->GetBall()->Touch(touchVec);
         bool placed = false;
 #ifdef __ANDROID__
@@ -925,7 +940,7 @@ void Humanoid::Process() {
         if (ufg::shotstats::Enabled())
           ufg::shotstats::Add(touchVec.GetLength());
         match->GetBall()->TriggerBallTouchSound(
-            pow(NormalizedClamp(touchVec.GetLength(), 4.0f, 40.0f), 0.7f));
+            cannon ? 1.5f : pow(NormalizedClamp(touchVec.GetLength(), 4.0f, 40.0f), 0.7f));
 
         team->SetLastTouchPlayer(
             CastPlayer(),
@@ -1283,6 +1298,7 @@ void Humanoid::Process() {
   // next frame
 
   animApplyBuffer.frameNum = currentAnim->frameNum;
+  ShowCannonAim();
   animApplyBuffer.entryFrame = currentAnim->entryFrame;
 
   if (currentAnim->positions.size() > (unsigned int)currentAnim->frameNum) {
@@ -1324,6 +1340,32 @@ float Humanoid::TurnTempo() const {
   return ufg::TurnTempo(anim->GetOutgoingAngle(), MobileDirectTouch(),
                         match->GetCpuProfile(team->GetID()).drive);
 }
+// 2027.56: from the first frame of the back-swing to the kick the line of a cannon is on the screen
+// (mobile_shadows.cpp); the stick still moves it.
+void Humanoid::ShowCannonAim() const {
+  const auto& command = currentAnim->originatingCommand;
+  if (currentAnim->functionType != e_FunctionType_Shot ||
+      !(command.modifier & e_PlayerCommandModifier_PowerShot) || currentAnim->touchFrame < 0 ||
+      currentAnim->frameNum >= currentAnim->touchFrame || !AI_IsTouchPlayer(CastPlayer()))
+    return;
+  Vector3 stick = CastPlayer()->GetExternalController()->GetDirection();
+  if (stick.GetLength() < .3f)
+    stick = command.touchInfo.inputDirection;
+  const Vector3 aim = AI_GetShotDirection(CastPlayer(), stick, command.touchInfo.autoDirectionBias);
+  const Vector3 ball = match->GetBall()->Predict(0);
+  const float goalX = pitchHalfW * -team->GetSide(), forward = aim.coords[0] * -team->GetSide();
+  const float along = std::fabs(goalX - ball.coords[0]);
+  if (forward < .2f || along < 2.f || along > ufg::CannonRange)
+    return;
+  const float now = match->GetActualTime_ms() * .001f;
+  if (now - ufg::cannonAimStamp.load() > .1f)
+    ufg::cannonAimStart.store(now);
+  ufg::cannonToX.store(goalX);
+  ufg::cannonToY.store(ball.coords[1] + aim.coords[1] * along / forward);
+  ufg::cannonToZ.store((.95f + .95f * ufg::ChargeFromCannon(command.touchInfo.desiredPower)) *
+                       clamp(along / 16.f, .55f, 1.f));
+  ufg::cannonAimStamp.store(now);
+}
 // 2027.55: whether the human with the ball at his feet keeps it when this opponent plays at it.
 // Every touch asks, whatever clip it comes with: the chance used to protect him only from the
 // "interfere" clip, but most balls were taken by a plain dribble touch or after a bump.
@@ -1339,7 +1381,9 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   const Vector3 aim = command.touchInfo.desiredDirection.Get2D().GetNormalized(Vector3(0));
   const float forward = aim.coords[0] * -team->GetSide();
   // A free kick keeps the flight solved over the wall (GetShotVector).
-  if (style == ShotStyle::Chip || forward < .2f || along < 2.f || along > 42.f ||
+  const bool cannon = command.modifier & e_PlayerCommandModifier_PowerShot;
+  if (style == ShotStyle::Chip || forward < .2f || along < 2.f ||
+      along > (cannon ? ufg::CannonRange : 42.f) ||
       (match->IsInSetPiece() && along > 14.f))
     return false;
   ufg::StrikeInput in;
@@ -1348,7 +1392,10 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
     return false;
   const auto bell = [] { return (random(-1.f, 1.f) + random(-1.f, 1.f)) * .7f; };
   const float power = command.touchInfo.desiredPower;
-  in.hold = computer ? clamp((power - .45f) / .6f, 0.f, 1.f) : ufg::HoldFromPower(power);
+  in.cannon = cannon;
+  in.hold = cannon     ? ufg::ChargeFromCannon(power)
+            : computer ? clamp((power - .45f) / .6f, 0.f, 1.f)
+                       : ufg::HoldFromPower(power);
   in.distance = (Vector3(goalX, 0, 0) - origin.Get2D()).GetLength();
   in.finishing = player->GetStat("technical_shot");
   in.shotPower = player->GetStat("physical_shotpower");
@@ -1489,7 +1536,7 @@ bool Humanoid::MobileDirectTouch() const {
 // turn of the body; the pose blends in from the run (Animation::Apply, entryFrame).
 int Humanoid::MobileKickEntry(Animation* anim, e_FunctionType type, int touchFrame) const {
   if((type!=e_FunctionType_ShortPass&&type!=e_FunctionType_LongPass&&type!=e_FunctionType_HighPass&&
-      type!=e_FunctionType_Shot)||!MobileDirectTouch())return 0;
+      type!=e_FunctionType_Shot)||fullSwing||!MobileDirectTouch())return 0;
   int entry=ufg::MobileKickEntryFrame(touchFrame);
   if(entry<=0||anim->GetVariable("touch_bodypart").find("foot")==std::string::npos)return 0;
   Quaternion rotation;Vector3 position;radian x,y,first,z;
@@ -2096,6 +2143,9 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
 
   assert(command.desiredLookAt.coords[2] == 0.0f);
 
+  fullSwing = command.desiredFunctionType == e_FunctionType_Shot &&
+              (command.modifier & e_PlayerCommandModifier_PowerShot);
+
   // CREATE A CRUDE SET OF POTENTIAL ANIMATIONS
 
   CrudeSelectionQuery query;
@@ -2660,6 +2710,11 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
       std::stable_sort(dataSet.begin(), weak,
                        [&beyond](int a, int b) { return beyond(a) < beyond(b); });
     }
+    // 2027.56 a cannon wants the whole swing: the clips with the long back-swing first.
+    if (fullSwing)
+      std::stable_partition(dataSet.begin(), weak, [this](int id) {
+        return atoi(anims->GetAnim(id)->GetVariable("touchframe").c_str()) >= 22;
+      });
   }
 
   /*

@@ -7049,12 +7049,6 @@
       "sha256": "fb8da9ca494335c7fad3f55d0e989d3c787edc95b71109328fc3c2b49cac577b"
     },
     {
-      "file": "project/tests/UFGMatchIntro17Test.cpp",
-      "status": "added",
-      "referenceSHA256": null,
-      "sha256": "7f470901ec7da5bf9f8ccad3d2f45d858a1318ed645492c99b9727879e389244"
-    },
-    {
       "file": "project/tests/UFGMaterialShaderTest.cpp",
       "status": "added",
       "referenceSHA256": null,
@@ -7598,12 +7592,6 @@
       "status": "added",
       "referenceSHA256": null,
       "sha256": "2b55eb2dad4cc226d90dc3232a94cbffc97d94639a5561c21b7847d7d592579c"
-    },
-    {
-      "file": "project/tests/verify_intro17.js",
-      "status": "added",
-      "referenceSHA256": null,
-      "sha256": "2ba9be915f361105c3d49c6674c9f299a6c5eccaa08a15a9d946cb773006c653"
     },
     {
       "file": "project/tests/verify_locale.ps1",

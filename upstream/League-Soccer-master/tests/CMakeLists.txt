@@ -27,6 +27,7 @@ add_executable(gameplayfootball_math_tests
   onthepitch/goal_celebration_test.cpp
   onthepitch/matchday_feel_test.cpp
   onthepitch/shot_and_levels_test.cpp
+  onthepitch/trailer_test.cpp
   onthepitch/pitch_sampling_test.cpp
   onthepitch/foot_ik_test.cpp
 )

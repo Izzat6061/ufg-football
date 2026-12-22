@@ -41,6 +41,8 @@ protected:
   bool MobileTouchRetarget() const;
   bool MobileDirectTouch() const;
   int MobileKickEntry(Animation* anim, e_FunctionType type, int touchFrame) const;
+  bool fullSwing = false;  // 2027.56: the kick being chosen is a cannon
+  void ShowCannonAim() const;
   float GetHasteFactor(bool considerOpponentProximity = true) const;
   virtual bool SelectAnim(
       const PlayerCommand& command, e_InterruptAnim localInterruptAnim,

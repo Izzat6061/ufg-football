@@ -14,6 +14,7 @@
 #include <cstdlib>
 #endif
 #include "../../mobilecontrol.hpp"
+#include "../../strike.hpp"
 #include "../../mobilepassassist.hpp"
 #include "mobile_runtime.hpp"
 #include "../../mobilevectors.hpp"
@@ -301,6 +302,11 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
             CastPlayer(), command.touchInfo.inputDirection, command.touchInfo.autoDirectionBias);
         command.touchInfo.desiredPower = clamp(pow(gaugeFactor, 0.6f), 0.01f, 1.0f);
         if (mobileAction) command.touchInfo.desiredPower = ufg::MobileShotPower(gaugeFactor);
+        // 2027.56 the shot button pulled left or right: a cannon.
+        if (mobileAction && (mobileActionFlags & ufg::MobilePowerShotFlag)) {
+          command.modifier = e_PlayerCommandModifier_PowerShot;
+          command.touchInfo.desiredPower = ufg::CannonPower(mobileActionCharge);
+        }
 
         commandQueue.push_back(command);
       }

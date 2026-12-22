@@ -30,6 +30,9 @@ uniform vec2 crowdparams;
 uniform float goalnet;
 uniform vec3 netimpact;
 uniform vec2 netimpactparams;
+// 2027.56 the woodwork: 1 for its material; (side, strength, start) of the last knock.
+uniform float goalframe;
+uniform vec3 frameshake;
 uniform float crowdenergy;
 // highp: the pictures of the supporters hold 16-bit positions; with the default (lowp) precision
 // a driver may compute with half floats and the figure collapses.
@@ -247,7 +250,8 @@ void main(void) {
     worldPosition.z=center.z-.04+bob+(1.0-texcoord.y)*2.4*tall;
   }
   if(goalnet>.5){
-    float behind=abs(worldPosition.x)-52.5;
+    // 2027.56: the goal line is at 55 m (it said 52.5, the whole net moved off its posts).
+    float behind=abs(worldPosition.x)-55.05;
     float anchor=smoothstep(0.02,0.50,behind);
     if(anchor>0.001){
       // Always-alive subtle stadium breeze rippling the loose braided netting.
@@ -272,7 +276,7 @@ void main(void) {
           // Deep initial punch + outward traveling wave ring + damped elastic whip-back.
           float mainWave=exp(-age*1.85)*(0.66*cos(age*14.5-dist*2.8)+0.34);
           float tremor=exp(-age*3.2)*0.18*sin(age*26.0-dist*5.2)*ringEnv;
-          float rest=clamp(abs(netimpact.x)-52.5,0.0,1.6)*0.42*exp(-d2/0.55);
+          float rest=clamp(abs(netimpact.x)-55.3,0.0,1.6)*0.42*exp(-d2/0.55);
           float push=(netimpactparams.x*(1.05*mainWave*pocket+0.32*mainWave*ringEnv+tremor)+rest)*anchor;
           worldPosition.x+=sign(worldPosition.x)*push;
           // Side netting whips outward laterally; roof net lifts/billows vertically.
@@ -280,6 +284,17 @@ void main(void) {
           worldPosition.z+=roofMask*push*0.42-0.22*push*pocket;
         }
       }
+    }
+  }
+  if(goalframe>.5&&frameshake.y>0.0&&worldPosition.x*frameshake.x>54.0&&worldPosition.x*frameshake.x<58.5
+     &&abs(worldPosition.y)<4.0&&worldPosition.z<2.8){
+    // 2027.56 the posts stand in the ground, the bar rings: 9 Hz, gone in a second.
+    float age=crowdparams.y-frameshake.z;
+    if(age>=0.0&&age<1.6){
+      float ring=frameshake.y*exp(-age*3.1)*worldPosition.z/2.5;
+      worldPosition.x+=frameshake.x*ring*.085*sin(age*57.0);
+      worldPosition.y+=ring*.030*sin(age*71.0+.6);
+      worldPosition.z+=ring*.022*sin(age*83.0)*(1.0-abs(worldPosition.y)/4.2);
     }
   }
   if(planarshadow>.5){

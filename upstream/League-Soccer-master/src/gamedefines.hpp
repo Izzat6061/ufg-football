@@ -121,7 +121,8 @@ enum e_PlayerCommandModifier {
   e_PlayerCommandModifier_MobileShotVector = 1 << 5,
   e_PlayerCommandModifier_MobileLoftVector = 1 << 6,
   e_PlayerCommandModifier_MobileGesturePass = 1 << 7,
-  e_PlayerCommandModifier_MobileOneTouch = 1 << 8
+  e_PlayerCommandModifier_MobileOneTouch = 1 << 8,
+  e_PlayerCommandModifier_PowerShot = 1 << 9  // 2027.56 the "cannon" (strike.hpp)
 };
 
 class IController;

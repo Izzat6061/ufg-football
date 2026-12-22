@@ -46,12 +46,16 @@ inline float TifoRaise(float seconds) {
 }
 // At the left end (seen by the presentation camera); in a semi-final and a final at both ends.
 inline bool TifoAtBothEnds(int importance) { return importance >= kSemiFinal; }
-// The shot of the banner in the presentation: when the flight over the ground is over (it is
-// shorter when the supporters' close-up follows), ten seconds long.
+// 2027.56 the presentation: the flight over the empty ground (with the match card), the two fan
+// clubs, the banner of an important match, the star of each team at the touchline, the line-ups.
+constexpr unsigned long kDescent_ms = 4600, kLongDescent_ms = 7000;  // without / with no 3D fans
+constexpr unsigned long kFanShots_ms = 3800, kHomeFanShot_ms = 2000;
 constexpr unsigned long kTifoShotLength_ms = 10000;
-// 2027.55 close-ups of the best player of each team, right after the descent (or after the banner).
-constexpr unsigned long kHeroShot_ms = 2900, kHeroShots_ms = 2 * kHeroShot_ms;
-inline unsigned long TifoShotStart_ms(bool fans) { return fans ? 5600 : 10000; }
+constexpr unsigned long kHeroShot_ms = 2500, kHeroShots_ms = 2 * kHeroShot_ms;
+constexpr unsigned long kLineUp_ms = 4000;  // each of the two line-ups
+inline unsigned long TifoShotStart_ms(bool fans) {
+  return fans ? kDescent_ms + kFanShots_ms : kLongDescent_ms;
+}
 // on the match clock: the banner has just left the rows when the shot begins
 inline float TifoStartSeconds(bool fans) { return TifoShotStart_ms(fans) * .001f - .6f; }
 

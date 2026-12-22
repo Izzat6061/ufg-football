@@ -519,6 +519,10 @@ void HumanoidBase::UpdateFullbodyNodes() {
   Vector3 previousFullbodyOffset = fullbodyOffset;
   fullbodyOffset = humanoidNode->GetPosition().Get2D();
   fullbodyNode->SetPosition(fullbodyOffset);
+  if (bodyTurned) {
+    fullbodyNode->SetRotation(Quaternion(QUATERNION_IDENTITY));
+    bodyTurned = false;
+  }
 
   for (unsigned int i = 0; i < joints.size(); i++) {
     joints[i].orientation = joints[i].node->GetDerivedRotation();
@@ -1006,6 +1010,7 @@ void HumanoidBase::Put() {
   ApplyHeadLook();
   ApplyFootIK();
   ApplyStrikeIK();
+  ApplyTrailerDive();
   ApplyKeeperHandIK();
 
   UpdateFullbodyNodes();
@@ -1209,7 +1214,11 @@ void HumanoidBase::ApplyKickShape() {
   if (!anim)
     return;
   // Motion-captured kicks (tools/mocap) already have a real backswing and follow-through.
-  if (anim->GetVariable("ufg_mocap") == "1") {
+  // Only a cannon (2027.56) adds a bigger swing to them.
+  const bool recorded = anim->GetVariable("ufg_mocap") == "1";
+  const float force =
+      fetchedbuf_animApplyBuffer.kickForce - (recorded ? 1.f : 0.f);
+  if (force < .01f) {
     kickAnim = nullptr;
     return;
   }
@@ -1225,6 +1234,10 @@ void HumanoidBase::ApplyKickShape() {
     kickAnim = nullptr;
     return;
   }
+  back *= force;
+  knee *= std::min(force, 1.35f);
+  follow *= force;
+  arm *= std::min(force, 1.4f);
   if (anim != kickAnim) {
     kickAnim = anim;
     kickSide = -1;
@@ -1343,10 +1356,10 @@ void HumanoidBase::ApplyBodyLife() {
     if (beforeKickOff && match->GetIntroHero(heroTime, heroSide) == player) {
       const float t = heroTime * .001f;
       const float w = .92f * ufg::IdleSmooth((t - .55f) / .75f);
-      const float lens = (heroSide == 0 ? 1.f : -1.f) * (.72f - .34f * t / 2.9f);
+      const float lens = (heroSide == 0 ? 1.f : -1.f) * (.72f - .34f * t / (ufg::kHeroShot_ms * .001f));
       idle.headYaw += (lens * .88f - idle.headYaw) * w;
       idle.headPitch += (-.02f + .05f * ufg::IdleSmooth((t - 1.9f) / .35f) *
-                                      ufg::IdleSmooth((2.7f - t) / .4f) - idle.headPitch) * w;
+                                      ufg::IdleSmooth((2.45f - t) / .4f) - idle.headPitch) * w;
       idle.headRoll *= 1.f - .8f * w;
     }
 #endif
@@ -1422,7 +1435,10 @@ void HumanoidBase::ApplyBodyLife() {
 void HumanoidBase::ApplyHeadLook() {
   // 2026.21.5: off by default - with the ball at the feet the neck pitched fully down.
   static const bool enabled = GetConfiguration()->GetBool("look_at_ball", false);
-  if (!enabled)
+  // The trailer: the stars look at the man they are about to find.
+  Vector3 trailerTarget;
+  const bool directed = match->IsTrailer() && match->TrailerEyes(player, trailerTarget);
+  if (!enabled && !match->IsTrailer())
     return;
   if (!lookNeck) {
     auto found = nodeMap.find("neck");
@@ -1443,9 +1459,9 @@ void HumanoidBase::ApplyHeadLook() {
 
   const Quaternion neckWorld = lookNeck->GetDerivedRotation();
   const Vector3 head = lookNeck->GetDerivedPosition() + Vector3(0, 0, 0.12f);
-  Vector3 toBall = match->GetBall()->Predict(0) - head;
+  Vector3 toBall = (directed ? trailerTarget : match->GetBall()->Predict(0)) - head;
   Quaternion target(QUATERNION_IDENTITY);
-  if (allowed && toBall.GetLength() > 0.5f) {
+  if (allowed && (enabled || directed) && toBall.GetLength() > 0.5f) {
     // Models face -y in local space.
     const Vector3 forward = neckWorld * Vector3(0, -1, 0);
     Quaternion swing = ufg::footik::RotationBetween(forward, toBall.GetNormalized());
@@ -1510,12 +1526,15 @@ void HumanoidBase::ApplyFootIK() {
       footSlideReport.plants += lock.plants - plantsBefore;
       footSlideReport.driftReleases += lock.driftReleases - driftBefore;
     }
-    if ((target - ankle).GetLength() < 0.001f)
+    Vector3 safeTarget = target;
+    // Boots stay above the turf. 2027.56: also when the foot is not locked - between two clips the
+    // hips sank up to 7 cm lower than the legs were bent, and a boot disappeared in the grass.
+    if (footIkAnimAllowed || (target - ankle).GetLength() >= 0.001f)
+      safeTarget.coords[2] = std::max(safeTarget.coords[2], 0.085f);
+    if ((safeTarget - ankle).GetLength() < 0.001f)
       continue;
 
     const Vector3 forward = Quaternion(nodes[0]->GetDerivedRotation()) * Vector3(0, -1, 0);
-    Vector3 safeTarget = target;
-    if (safeTarget.coords[2] < 0.085f) safeTarget.coords[2] = 0.085f;  // prevent boot clipping under turf
     const auto solved = ufg::footik::SolveTwoBone(hip, knee, ankle, safeTarget, forward);
     const Quaternion thighWorld = nodes[0]->GetDerivedRotation();
     const Quaternion kneeWorld = nodes[1]->GetDerivedRotation();
@@ -1803,6 +1822,21 @@ HandReachReport handReachReport;
 // ~25 cm), so the ball turned back before reaching the glove or hit the keeper's belly. Around
 // the touch, the arm(s) the clip saves with are bent (two-bone IK, shoulder and elbow) by the
 // remaining offset between the real ball and the clip's ball. Render-only, like ApplyStrikeIK.
+// 2027.56 the film: the authored dive is carried further - the body turns flatter in the air, higher
+// and nearer to the corner. Drawing only; the ball and the save logic know nothing of it.
+void HumanoidBase::ApplyTrailerDive() {
+  float side = 0;
+  const float k = match->IsTrailer() ? match->TrailerDive(player, side) : 0.f;
+  if (k <= .001f)
+    return;
+  const Vector3 root = humanoidNode->GetDerivedPosition();
+  Quaternion lean;
+  lean.SetAngleAxis(-side * ufg::trailer::DiveLean * k, Vector3(1, 0, 0));
+  humanoidNode->SetRotation((lean * humanoidNode->GetDerivedRotation()).GetNormalized(), false);
+  humanoidNode->SetPosition(root + Vector3(0, side * ufg::trailer::DiveAcross, ufg::trailer::DiveLift) * k, false);
+  humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+}
+
 void HumanoidBase::ApplyKeeperHandIK() {
   static const bool enabled = GetConfiguration()->GetBool("keeper_hand_ik", true);
   Animation* anim = fetchedbuf_animApplyBuffer.anim;

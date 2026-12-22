@@ -225,7 +225,20 @@ void Officials::Put() {
       tiltX.SetAngleAxis(aboutX, Vector3(1, 0, 0));
       tiltY.SetAngleAxis(aboutY, Vector3(0, 1, 0));
       flags[i]->SetPosition(hand);
-      flags[i]->SetRotation((elbow->second->GetDerivedRotation() * tiltX * tiltY).GetNormalized());
+      Quaternion held = (elbow->second->GetDerivedRotation() * tiltX * tiltY).GetNormalized();
+      // 2027.56: with the stick lowered over the pitch the cloth hangs from it, it does not stand out.
+      const Vector3 stick = held * Vector3(0, 0, 1), cloth = held * Vector3(1, 0, 0);
+      const float level = std::sqrt(std::max(0.f, 1.f - float(stick.coords[2] * stick.coords[2])));
+      Vector3 hang = Vector3(0, 0, -1) + stick * float(stick.coords[2]);
+      if (level > .3f && linesman->GetCurrentFunctionType() == e_FunctionType_Special) {
+        hang.Normalize(cloth);
+        const float angle = std::atan2(float(stick.GetDotProduct(cloth.GetCrossProduct(hang))),
+                                       float(cloth.GetDotProduct(hang)));
+        Quaternion roll;
+        roll.SetAngleAxis(angle * std::clamp((level - .3f) / .4f, 0.f, 1.f) * .9f, stick);
+        held = (roll * held).GetNormalized();
+      }
+      flags[i]->SetRotation(held);
       if (!still)
         WaveFlag(i, linesman->GetFloatVelocity(), flagTime[i]);
     }

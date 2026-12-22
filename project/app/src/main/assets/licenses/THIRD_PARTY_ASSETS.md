@@ -88,6 +88,7 @@ Changes: decimated meshes, man_player got knitted socks on the shins (generated 
 Ball: "SoccerBall" (Sports Balls Set) — HighPSI Studios, CC0 1.0, user-supplied pack `soccer-ball-free-game-ready-pbr-3-lods.zip` (SHA-256 `e1dc9278c91065728cee7d47c240c79f0f4f38724ecec903523e1b954e6e729b`). Converted by `tools/models/ball_to_ase.py` to `media/objects/balls/hps.ase` + `ball_hps.jpg` (LOD0, axes changed, drawn 15 % larger, base colour × AO). `generic.object` points to it; the old `generic.ase`/`ball.jpg` stay in the package unused.
 
 Whistle: `whistle2.wav`, `whistle3.wav` are synthesized by `tools/audio/make_sounds.py` (no recording, no third-party rights); they replace the BigSoundBank-derived whistles. No GitHub repository with a clear licence and a usable recording was found (candidates had no licence, broken files or Git LFS pointers only).
+Trailer music: `media/trailer/trailer_opening.ogg`, `trailer_attack.ogg`, `trailer_goal.ogg` are composed and synthesized by `tools/audio/make_trailer_music.py` (no recording, no samples, no third-party rights).
 
 Crowd: `crowd01.wav`, `crowd02.wav` are still derived from Gregor Quendel's CC BY 4.0 recordings (section "Stadium crowd" above); 2027.16 changes: four detuned/time-shifted layers mixed, EQ, synthetic stadium reverb, 0.4 s loop crossfade (`tools/audio/make_sounds.py`). Hashes in `licenses/audio_sources.json`.
 

@@ -3,6 +3,7 @@
 
 #include "onthepitch/cpuprofile.hpp"
 #include "onthepitch/keeperthrow.hpp"
+#include "onthepitch/mobileactionflags.hpp"
 #include "onthepitch/mobilecrowd.hpp"
 #include "onthepitch/mobiledribble.hpp"
 #include "onthepitch/player/humanoid/playeridle.hpp"
@@ -196,4 +197,62 @@ TEST(Supporters, StandOnTheStepAndLookAtThePitch) {
         EXPECT_NEAR(p.z, kFirstFloor + row * kRowRise, 1e-4f);
         EXPECT_LT(std::fabs(p.yaw), .6f);  // the mesh looks at the pitch
       }
+}
+
+// ---- 2027.56 the cannon ("Пушка"): the shot button pulled to the side ----------------------------
+TEST(Cannon, ChargeSurvivesTheWayThroughTheCommand) {
+  for (int i = 0; i <= 10; ++i) {
+    const float charge = i * .1f;
+    EXPECT_NEAR(ChargeFromCannon(CannonPower(charge)), charge, 1e-4f);
+    EXPECT_LE(CannonPower(charge), 1.f);
+  }
+  EXPECT_FLOAT_EQ(ChargeFromCannon(.3f), 0.f);  // an ordinary power is no charge
+}
+
+TEST(Cannon, HasItsOwnFlag) {
+  for (unsigned other : {MobileThroughFlag, MobileClearFlag, MobileDrivenFlag, MobileLoftFlag, MobileSwipeShotFlag})
+    EXPECT_EQ(MobilePowerShotFlag & other, 0u);
+  EXPECT_NE(MobilePassFlags & MobilePowerShotFlag, 0u);  // released with the other modifiers
+}
+
+TEST(Cannon, IsHarderThanAnyOrdinaryShotOfTheSamePlayer) {
+  for (float power : {.4f, .7f, .95f}) {
+    StrikeInput in;
+    in.shotPower = power;
+    in.distance = 26.f;
+    in.hold = 1.f;
+    const float ordinary = PlanStrike(in).speed;
+    in.cannon = true;
+    const Strike full = PlanStrike(in);
+    EXPECT_GT(full.speed, ordinary) << power;
+    EXPECT_LT(full.speed * 3.6f, 145.f) << power;  // a man, not a machine
+    in.hold = 0.f;                                 // a short flick is a cannon too
+    EXPECT_GT(PlanStrike(in).speed * 3.6f, 105.f) << power;
+    EXPECT_LT(PlanStrike(in).z, full.z) << power;
+  }
+}
+
+TEST(Cannon, AFullGaugeStaysUnderTheBarWhenItIsStruckClean) {
+  StrikeInput in;
+  in.cannon = true;
+  in.hold = 1.f;
+  for (float distance : {8.f, 16.f, 25.f, 35.f}) {
+    in.distance = distance;
+    EXPECT_LT(PlanStrike(in).z, 2.44f - .11f) << distance;
+    EXPECT_GT(PlanStrike(in).z, .2f) << distance;
+  }
+}
+
+TEST(Cannon, IsNoSaferThanAPlacedBall) {
+  StrikeInput in;
+  in.errorY = in.errorZ = 1.f;
+  in.distance = 32.f;
+  in.finishing = in.shotPower = .8f;
+  in.hold = .5f;
+  const float placed = PlanStrike(in).y;
+  in.cannon = true;
+  EXPECT_GT(PlanStrike(in).y, placed);
+  const float strong = PlanStrike(in).y;
+  in.shotPower = .4f;  // who cannot strike a ball misses with it
+  EXPECT_GT(PlanStrike(in).y, strong);
 }

@@ -147,6 +147,7 @@ struct AnimApplyBuffer {
     snapshotTime_ms = src.snapshotTime_ms;
     smooth = src.smooth;
     smoothFactor = src.smoothFactor;
+    kickForce = src.kickForce;
     noPos = src.noPos;
     position = src.position;
     orientation = src.orientation;
@@ -159,6 +160,7 @@ struct AnimApplyBuffer {
   unsigned long snapshotTime_ms;
   bool smooth;
   float smoothFactor;
+  float kickForce = 1.f;  // 2027.56: > 1 a full swing (ApplyKickShape)
   bool noPos;
   Vector3 position;
   radian orientation;
@@ -240,6 +242,15 @@ public:
   // 2027.31: render-only - the drawn body moved out of sight (result screen); the next Put
   // puts it back.
   void HideMobileBody() { fullbodyNode->SetPosition(Vector3(0, 0, -1000)); }
+  // 2027.56: render-only - the drawn body stands at another place and looks along `ahead`.
+  void ShowMobileBodyAt(const Vector3& place, const Vector3& ahead) {
+    const Vector3 from = spatialState.bodyDirectionVec.Get2D().GetNormalized(Vector3(0, -1, 0));
+    Quaternion turn;
+    turn.SetAngleAxis(ahead.GetAngle2D() - from.GetAngle2D(), Vector3(0, 0, 1));
+    fullbodyNode->SetPosition(place);
+    fullbodyNode->SetRotation(turn);
+    bodyTurned = true;
+  }
   bool NeedsModelUpdate();
   void UpdateFullbodyModel(bool updateSrc = false);
   void PrepareMobileSkin(); // UFG_RENDER_SKIN
@@ -386,6 +397,7 @@ protected:
   radian ForceIntoPreferredDirectionAngle(radian angle) const;
 
   boost::intrusive_ptr<Node> fullbodyNode;
+  bool bodyTurned = false;  // ShowMobileBodyAt turned it
   std::vector<FloatArray> uniqueFullbodyMesh;
   std::vector<std::vector<WeightedVertex>> weightedVerticesVec;  // < subgeoms < vertices > >
   unsigned int fullbodySubgeomCount;
@@ -480,6 +492,7 @@ protected:
   // 2027.30 keeper hand IK (render-only): around the touch of a save clip the saving hand(s)
   // reach the real ball instead of the point the clip expected it at.
   void ApplyKeeperHandIK();
+  void ApplyTrailerDive();
   boost::intrusive_ptr<Node> handIkNodes[2][2];  // [left/right][shoulder, elbow]
   const Animation* handIkAnim = nullptr;
   int handIkTouch = -1;

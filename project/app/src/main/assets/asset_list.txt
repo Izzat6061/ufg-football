@@ -505,6 +505,9 @@ media/animations/sliding/sprint/000_ballside.anim
 media/animations/sliding/walk/000.anim
 media/animations/special/000_showcard.anim
 media/animations/special/001_linesman_offside.anim
+media/animations/special/002_linesman_offside_near.anim
+media/animations/special/003_linesman_offside_middle.anim
+media/animations/special/004_linesman_offside_far.anim
 media/animations/straight.anim.util
 media/animations/templates/dribbleD000.anim
 media/animations/templates/dribbleD045.anim
@@ -1412,6 +1415,9 @@ media/textures/stadium/goalnetting.png
 media/textures/stadium/greenish_floor.png
 media/textures/ufg/ufg_tifo.jpg
 media/textures/white.png
+media/trailer/trailer_attack.ogg
+media/trailer/trailer_goal.ogg
+media/trailer/trailer_opening.ogg
 media/trailer/ufg_cmu_walk_cycle.anim
 media/ui/logo.png
 media/ui/menu_career.jpg

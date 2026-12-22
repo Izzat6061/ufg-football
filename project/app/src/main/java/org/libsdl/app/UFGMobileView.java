@@ -41,6 +41,7 @@ final class UFGMobileView extends View {
   private long startingAt;
   private float scale = 1, downX, downY, previousY;
   private final Paint trailerPaint = new Paint();
+  private final UFGFilmMode film = new UFGFilmMode();  // 2027.56 the trailer is drawn sharper
   private int downPointer = -1;
   private UFGMobileScene.Hit downHit;
   private boolean lineupDragging;
@@ -126,6 +127,7 @@ final class UFGMobileView extends View {
         return;
       if (!startingMatch)
         activity.menuMusicState(model.menuMusic, model.musicVolume);
+      activity.trailerMusicState(model.trailerMusic, model.trailerMusicMs, model.musicVolume);
       try {
         String json = UFGActivity.nativeUiState();
         if (activity.room != null)
@@ -171,6 +173,8 @@ final class UFGMobileView extends View {
       return;
     }
     startingMatch = false;
+    if (film.screen(next.kind, SystemClock.uptimeMillis()))
+      applyGraphics();
     scene.trainingReturn(next);
     if (("playing".equals(next.kind) || "trailer".equals(next.kind))
         && !"playing".equals(model.kind) && !"trailer".equals(model.kind))
@@ -233,7 +237,7 @@ final class UFGMobileView extends View {
     controls.setRadarColors(model.homeColor, model.awayColor);
     // 2027.19: also as soon as the native match takes input (the intro can end before 24 s).
     controls.setPlaying("playing".equals(model.kind)
-        && (!model.introRunning() || UFGActivity.nativeGameplay())
+        && (!model.introRunning() || model.introOver() && UFGActivity.nativeGameplay())
         && !model.transition && model.careerLive != 2);  // the coach watches: no player controls
     controls.refreshContext();
     if (redraw)
@@ -255,6 +259,8 @@ final class UFGMobileView extends View {
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
     if ("team".equals(id) && value.isEmpty())
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
+    if ("trailer".equals(id) && film.start(SystemClock.uptimeMillis()))
+      applyGraphics();
     // Quick Match selection must never overwrite the user's primary club.
     UFGActivity.nativeUiCommand(model.epoch, id, value);
     final boolean careerStart = "career_play".equals(id) && "career".equals(model.kind)
@@ -392,8 +398,8 @@ final class UFGMobileView extends View {
     post(poll);
   }
   private void applyGraphics() {
-    UFGActivity.nativeGraphics(scene.fps, scene.quality);
-    activity.updateSurfaceQuality(scene.quality, scene.fps);
+    UFGActivity.nativeGraphics(scene.fps, film.engine(scene.quality));
+    activity.updateSurfaceQuality(film.surface(scene.quality), scene.fps);
   }
   private void saveGraphics() {
     activity.getSharedPreferences("ufg_mobile", 0)
@@ -465,6 +471,11 @@ final class UFGMobileView extends View {
     scene.kit.calm = scene.quality == 0;
     scene.render(surface, model, width / scale, height / scale);
     canvas.restore();
+    final float introBlack = scene.introBlack(model);
+    if (introBlack > .002f) {
+      trailerPaint.setColor((int) (introBlack * 255) << 24);
+      canvas.drawRect(0, 0, getWidth(), getHeight(), trailerPaint);
+    }
     if (active && (scene.revealPlayer != null || scene.kit.moving() && !UFGUiRefresh.live(model)))
       postInvalidateOnAnimation();
     else if (active

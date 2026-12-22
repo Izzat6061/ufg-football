@@ -40,6 +40,7 @@ struct Renderer3DMaterial {
   bool adBoardAtlas = false;  // 2027.28: all adverts in one atlas, cycled by mobile.frag
   bool cutout = true;   // 2027.53: the diffuse texture has holes (alpha < 0.12), alpha test needed
   bool goalNet = false;  // goalnetting.png: billows when the ball hits it
+  bool goalFrame = false;  // 2027.56 the white posts and bar
 };
 
 struct VertexBufferIndex {

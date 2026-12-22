@@ -21,7 +21,7 @@ int main() {
         const float v = s.lineX;
         assert(s.attackerX == v + 1.f && s.attackerY == v + 2.f);
         assert(s.callTime_ms == (unsigned long)(v) + 1 && s.passTime_ms == s.callTime_ms + 5);
-        assert(s.activeUntil_ms == s.callTime_ms + 5000);
+        assert(s.activeUntil_ms == s.callTime_ms + off::kLive_ms);
         assert(s.attackerName == std::string(40, char('a' + int(v) % 26)));
         ++seen;
       }
@@ -37,13 +37,22 @@ int main() {
     b.join();
     assert(seen >= 500);
   }
-  // Timing: the replay is due about a second after the call.
-  static_assert(off::kReplayDelay_ms >= 950 && off::kReplayDelay_ms <= 1200);
-  static_assert(off::kFlagCutLatest_ms + 500 < off::kReplayDelay_ms);
+  // Timing (2027.56): the assistant is on the screen for four to five seconds, his flag stays out
+  // longer than that, and the free kick is not set up before the picture has left him.
+  static_assert(off::kReplayDelay_ms - off::kFlagCutLatest_ms - off::kCutIn_ms >= 4000);
+  static_assert(off::kReplayDelay_ms <= 5000 && off::kFlagUp_ms > off::kReplayDelay_ms);
+  static_assert(off::kRestart_ms > off::kReplayDelay_ms && off::kLive_ms > off::kRestart_ms);
+  // Where he points: his own side, the middle, the far side of the pitch - for both assistants.
+  for (int side : {-1, 1}) {
+    assert(off::SignalZone(side * 30.f, side, 36.f) == off::Zone::Near);
+    assert(off::SignalZone(0.f, side, 36.f) == off::Zone::Middle);
+    assert(off::SignalZone(side * 11.f, side, 36.f) == off::Zone::Middle);
+    assert(off::SignalZone(-side * 20.f, side, 36.f) == off::Zone::Far);
+  }
   off::Record(10000, 8800, 20.f, 21.4f, -3.f, 1, -1, "A");
   assert(off::replayDue_ms.load() == 10000 + off::kReplayDelay_ms);
   assert(std::fabs(off::Current().distanceM - 1.4f) < 1e-4f && off::Current().flagSide == -1);
-  assert(off::Active(10000) && off::Active(14999) && !off::Active(15000));
+  assert(off::Active(10000) && off::Active(10000 + off::kLive_ms - 1) && !off::Active(10000 + off::kLive_ms));
   // A clock that started again (a new match): the old call is not live (2027.52).
   assert(!off::Active(100) && !off::Active(0));
   // What Match::Match does.

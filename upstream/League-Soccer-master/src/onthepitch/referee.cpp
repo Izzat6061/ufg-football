@@ -22,13 +22,21 @@ Referee::Referee(Match* match) : match(match) {
    buffer.teamID = 0;
    buffer.stopTime = 0;
 #ifdef __ANDROID__
-   // The native mobile broadcast opening owns the first 20 seconds. Prepare
-   // players near the end, then hand off to the normal kickoff whistle exactly once.
-   buffer.prepareTime = ufg::training::IsTrainingActive() ? 100 : (match->MobilePresentationDuration_ms() - 2000);
+   // The presentation comes first. Its picture goes to black, the teams take their places
+   // (2027.56), it opens again and the normal kick-off whistle follows exactly once.
+   buffer.prepareTime = ufg::training::IsTrainingActive() ? 100 :
+       match->IsTrailer() ? ufg::trailer::PreparePlaces :
+       match->GetIntroPlan().fade + ufg::kIntroPlaces_ms;
 #else
    buffer.prepareTime = 0;
 #endif
    buffer.startTime = buffer.prepareTime + 2000;
+#ifdef __ANDROID__
+   if (match->IsTrailer())
+     buffer.startTime = ufg::trailer::PresentationDuration;
+   else if (!ufg::training::IsTrainingActive())
+     buffer.startTime = match->GetIntroPlan().fade + ufg::kIntroWhistle_ms;
+#endif
    buffer.restartPos = Vector3(0, 0, 0);
    buffer.taker = nullptr;
    buffer.endPhase = true;
@@ -228,7 +236,8 @@ void Referee::Process() {
           buffer.stopTime = match->GetActualTime_ms();
 #ifdef __ANDROID__
           // Preserve the full goal broadcast until its replay handoff.
-          buffer.prepareTime = match->GetActualTime_ms() + match->GetGoalPresentationEnd_ms();
+          buffer.prepareTime = match->GetActualTime_ms() +
+                               (match->IsTrailer() ? 60000 : match->GetGoalPresentationEnd_ms());
 #else
           buffer.prepareTime = match->GetActualTime_ms() + 6000;
 #endif
@@ -439,19 +448,21 @@ void Referee::PrepareSetPiece(e_SetPiece setPiece) {
   buffer.taker = match->GetTeam(buffer.teamID)->GetController()->GetPieceTaker();
 }
 
-void Referee::AlterSetPiecePrepareTime(unsigned long newTime_ms) {
+void Referee::AlterSetPiecePrepareTime(unsigned long newTime_ms, unsigned long whistle_ms) {
   if (buffer.active) {
     // 2027.53: a card being shown is never cut short by an early restart.
     if (CardShowPending())
       newTime_ms = std::max(newTime_ms, match->GetActualTime_ms() + 1000);
     buffer.prepareTime = newTime_ms;
-    buffer.startTime = buffer.prepareTime + 2000;
+    buffer.startTime = buffer.prepareTime + whistle_ms;
   }
 }
 
 static bool relaxTestActive() { return std::getenv("UFG_OFFSIDE_RELAX") != nullptr; }
 
 void Referee::BallTouched() {
+  if (match->IsTrailer())  // the film is directed: nobody is offside in it
+    return;
   // check for offside player receiving the ball
   if (ufg::training::IsDrill()) {  // 2027.47: no offside in training drills
     offsidePlayers.clear();
@@ -473,7 +484,7 @@ void Referee::BallTouched() {
           match->StopPlay();
           buffer.desiredSetPiece = e_SetPiece_FreeKick;
           buffer.stopTime = match->GetActualTime_ms();
-          buffer.prepareTime = match->GetActualTime_ms() + 2000;
+          buffer.prepareTime = match->GetActualTime_ms() + ufg::offside::kRestart_ms;
           buffer.startTime = buffer.prepareTime + 2000;
           buffer.restartPos = playerIter->second;
           buffer.teamID = abs(lastTouchTeamID - 1);
@@ -482,7 +493,7 @@ void Referee::BallTouched() {
           // 2027.44: the assistant who watches the defending team's line raises his flag (the
           // linesman at y < 0 follows team 1's line, the one at y > 0 team 0's - RefereeController).
           offsideFlagSide = abs(lastTouchTeamID - 1) == 1 ? -1 : 1;
-          offsideFlagUntil_ms = match->GetActualTime_ms() + 3200;
+          offsideFlagUntil_ms = match->GetActualTime_ms() + ufg::offside::kFlagUp_ms;
           // 2027.28: who was offside (the bare word looked like a random banner).
           // 2027.52: the line is the defenders' line at the moment of the pass, stored with the
           // attacker positions (it was measured at the call, when the defence had moved on).

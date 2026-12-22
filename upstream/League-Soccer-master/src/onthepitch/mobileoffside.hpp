@@ -32,12 +32,26 @@ inline std::atomic<unsigned long> replayDue_ms{0};  // match time of the replay 
 inline std::atomic<int> replayStage{0};    // 0 none, 1 slow-motion run, 2 freeze frame
 inline std::atomic<float> lineReveal{0.f};  // 0..1 grow-in of the lines on the freeze frame
 
-// Time from the call to the replay: whistle (+300 ms) and a short live shot of the assistant, whose
-// flag is already up. 2027.53: 1750 -> 1150.
-constexpr unsigned long kReplayDelay_ms = 1150;
+// Time from the call to the replay: whistle (+300 ms) and the live shot of the assistant. 2027.56: he is
+// shown for four and a half seconds with his whole signal - the flag straight up until the whistle,
+// then pointed over the pitch where the offence was (SignalZone) - it was under a second.
+constexpr unsigned long kReplayDelay_ms = 4900;
+constexpr unsigned long kFlagUp_ms = 5600;    // his clip; longer than the shot
+constexpr unsigned long kRestart_ms = 5700;   // the free kick is set up when he has been seen
+constexpr unsigned long kLive_ms = 9000;      // the whole call
+// IFAB, practical guidelines for match officials: once the referee has stopped play the assistant
+// points the flag 45 degrees down for an offence on his near side, level for the middle, 45 degrees up
+// for the far side.
+enum class Zone { Near, Middle, Far };
+inline Zone SignalZone(float offenceY, int flagSide, float halfWidth) {
+  const float across = (halfWidth - offenceY * float(flagSide)) / (2.f * halfWidth);
+  return across < 1.f / 3.f ? Zone::Near : across < 2.f / 3.f ? Zone::Middle : Zone::Far;
+}
 // The cut to him comes kFlagSettle_ms after his flag clip began (the pose fades in over 160 ms); kFlagCutLatest_ms is the latest
 // moment (if the clip should not start at all).
 constexpr unsigned long kFlagCut_ms = 60, kFlagSettle_ms = 180, kFlagCutLatest_ms = 450;
+// The cuts to him and from him to the replay go through a short dip of the picture (ufg::SoftCut).
+constexpr int kCutIn_ms = 110, kCutOut_ms = 240;
 
 inline Snapshot Current() {
   std::lock_guard<std::mutex> lock(callMutex);
@@ -47,7 +61,7 @@ inline Snapshot Current() {
 inline void Record(unsigned long now_ms, unsigned long pass_ms, float offsideLineX, float playerX,
                    float playerY, int attTeamID, int side, const std::string& name) {
   Snapshot next;
-  next.activeUntil_ms = now_ms + 5000;
+  next.activeUntil_ms = now_ms + kLive_ms;
   next.lineX = offsideLineX;
   next.attackerX = playerX;
   next.attackerY = playerY;
@@ -75,8 +89,8 @@ inline void Reset() {
 }
 
 inline bool Active(const Snapshot& snapshot, unsigned long now_ms) {
-  // A call is live for 5 s; anything further ahead is a stale clock (2027.52).
-  return snapshot.activeUntil_ms > now_ms && snapshot.activeUntil_ms - now_ms <= 6000;
+  // A call is live for kLive_ms; anything further ahead is a stale clock (2027.52).
+  return snapshot.activeUntil_ms > now_ms && snapshot.activeUntil_ms - now_ms <= kLive_ms + 1000;
 }
 inline bool Active(unsigned long now_ms) { return Active(Current(), now_ms); }
 

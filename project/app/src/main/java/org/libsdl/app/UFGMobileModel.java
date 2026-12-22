@@ -7,11 +7,17 @@ import java.util.List;
 final class UFGMobileModel {
   String kind = "boot", title = "UFG Football 2027", notice = "", homeName = "UFG", awayName = "CPU";
   String homeTitle = "", awayTitle = "", homeLogo = "", awayLogo = "", playerName = "";
-  /** Length of the native pre-match presentation (Match::MobilePreMatchPresentationDuration_ms). */
-  static final int INTRO_MS = 24000;
-  /** 2027.54: the presentation of this match; an important one is longer by the banner's shot. */
-  int introMs = INTRO_MS, introBannerMs, matchImportance, nextImportance;
-  boolean introRunning() { return actualMs < introMs; }
+  /** Length of an ordinary presentation (native IntroPlan, mobilematchintro.hpp). */
+  static final int INTRO_MS = 22300;
+  int introMs = INTRO_MS, matchImportance, nextImportance;
+  /** 2027.56 its parts, ms: match card from / to, banner, stars, home and away line-up, fade. */
+  int[] introPlan = {500, 3300, 8400, 8400, 13400, 17400, 21400};
+  /** Time since the picture began to go to black at its end, -1: not now. */
+  int introOut = -1;
+  static final int INTRO_FADE = 750, INTRO_BLACK = 450, INTRO_OPEN = 950;
+  boolean introRunning() { return actualMs < introMs || introOut >= 0; }
+  /** The match itself is behind the black already. */
+  boolean introOver() { return actualMs >= introMs; }
   /** What is at stake (native MatchImportance), "" for an ordinary match. */
   static String importanceTitle(int importance) {
     switch (importance) {
@@ -39,8 +45,8 @@ final class UFGMobileModel {
   int pointsEarned = -1, pointsBonus, pointsTotal;
   // Goals of the running match: side ("0" home, "1" away), minute as text, name, "1" = own goal.
   final List<String[]> goals = new ArrayList<>();
-  // 2027.55 presentation: length of the banner shot and the player shown after it.
-  int introTifoMs, heroId, heroSide, heroMs, heroLength;
+  // 2027.55 presentation: the player in close-up.
+  int heroId, heroSide, heroMs, heroLength;
   // The player's own record: points, played, w, d, l, gf, ga, trophies, streak.
   int[] manager;
   /** Division actually played this season (second tier after a relegation). */
@@ -89,8 +95,11 @@ final class UFGMobileModel {
   final Career career = new Career();
   int careerLive;
   // 2027.7 trailer: black overlay (1 = black), title card (1 opening, 2 ending) and its alpha.
+  // 2027.56: 3 the match, 4 a line on black, 10.. a star (trailerName); the music cue and its age.
   float trailerBlack = 1, trailerCardAlpha, trailerBlackRate, trailerCardRate;  // rates per ms
-  int trailerCard;
+  int trailerCard, trailerMusic;
+  long trailerMusicMs;
+  String trailerName = "";
   static final class Career {
     int mode, club, season = 1, day = 1, daysToMatch, energy, morale, trust, sessions, maxSessions = 2;
     String clubName = "", league = "", name = "", role = "CF", avg = "—";

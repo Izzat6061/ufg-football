@@ -18,8 +18,8 @@ namespace ufg {
 using blunted::Vector3;
 using blunted::Quaternion;
 constexpr float GoalPi = 3.14159265358979323846f;
-// 2027.54: the scorer and up to three team mates who run in after him.
-constexpr int GoalActorCount = 4;
+// 2027.54: the scorer and the team mates who run in after him (2027.56: up to four).
+constexpr int GoalActorCount = 5;
 constexpr unsigned long GoalStart = 600, GoalClipStart = 950;
 constexpr unsigned long GoalClipFinish = GoalClipStart + ImportedGoalDuration;
 constexpr unsigned long GoalWipeStart = GoalClipFinish + 100, GoalEnd = GoalWipeStart + 380;
@@ -135,6 +135,7 @@ struct GoalScene {
   bool ready = false;
   std::array<GoalActor, GoalActorCount> actors{};
   Vector3 landing = Vector3(0), run = Vector3(1, 0, 0);
+  bool film = false;  // the trailer: its last camera stands in front of them, not behind
 };
 inline GoalScene BuildGoalScene(unsigned long serial, int scoringTeam, int heroID, int scoringSide,
                                 const std::vector<GoalActor>& players, float halfLength = 52.5f,
@@ -307,8 +308,10 @@ struct GoalMateCue {
   int clip;
   float offset;
 };
+inline constexpr GoalMateCue GoalFilmMate = {1.90f, 1.35f, 2350, 0, 500.f};  // the fourth one there
 inline constexpr GoalMateCue GoalMates[GoalActorCount - 1] = {
-    {-1.45f, .95f, 900, 1, 300.f}, {1.95f, .05f, 1500, 1, 2300.f}, {-.45f, 2.05f, 2050, 0, 1500.f}};
+    {-1.45f, .95f, 900, 1, 300.f}, {1.95f, .05f, 1500, 1, 2300.f}, {-.45f, 2.05f, 2050, 0, 1500.f},
+    {1.30f, 1.75f, 2500, 0, 500.f}};
 // Which side the cameras work from; changes from goal to goal.
 inline float GoalCameraSide(const GoalScene& s) {
   return s.serial / 100 % 2 ? 1.f : -1.f;
@@ -318,7 +321,7 @@ inline GoalPose SampleGoalMate(const GoalScene& s, int actor, unsigned long ms) 
   const int style = s.actors[0].clip;
   if (style <= 0 || s.actors[actor].id < 0 || !GoalShot(ms, style))
     return p;
-  const GoalMateCue& cue = GoalMates[actor - 1];
+  const GoalMateCue& cue = s.film && actor == 4 ? GoalFilmMate : GoalMates[actor - 1];
   const Vector3 forward = s.run, left(-s.run.coords[1], s.run.coords[0], 0);
   const Vector3 spot = s.landing + left * (cue.aside * GoalCameraSide(s)) - forward * cue.behind;
   // He runs straight at the scorer and stops at his own distance.

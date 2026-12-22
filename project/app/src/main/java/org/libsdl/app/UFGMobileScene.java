@@ -266,7 +266,7 @@ final class UFGMobileScene {
     if ("playing".equals(data.kind)) {
       if (data.trainingDrill)
         return;  // 2027.47: a training drill has no teams, score or clock (UFGTrainingOverlay)
-      if (data.introRunning())
+      if (data.introRunning() && !data.introOver())
         presentation();
       else {
         score();
@@ -3052,43 +3052,72 @@ final class UFGMobileScene {
       s.rect(w / 2 - 140 * a, cy + 44, 280 * a, 2, 1, alpha(gold, a));
       center("F O O T B A L L   2 7", w / 2, cy + 84, 24, alpha(gold, a), true, w * .8f);
       center("Android  ·  2027", w / 2, cy + 128, 17, alpha(0xffbfbfc2, a), false, w * .8f);
+    } else if (model.trailerCard == 3 && a > 0.01f) {
+      // The match, low on the left while the camera comes down into the bowl.
+      float x = w * .07f - 22 * (1 - a), y = h * .775f;
+      s.rect(x, y - 82, 5, 92 * a, 1, alpha(gold, a));
+      txt("В Е Ч Е Р   Ф И Н А Л А", x + 24, y - 60, 20, alpha(gold, a), true);
+      txt("УЗБЕКИСТАН — ИСПАНИЯ", x + 24, y, 50, alpha(WHITE, a), true);
+    } else if (model.trailerCard == 4 && a > 0.01f) {
+      // On black, before the move: five men touch the ball, one of them last.
+      center("ПЯТЬ КАСАНИЙ.  ОДИН МОМЕНТ.", w / 2, h / 2 + 14, 42 + 2 * a, alpha(WHITE, a), true, w * .86f);
+      s.rect(w / 2 - 90 * a, h / 2 + 44, 180 * a, 2, 1, alpha(gold, a));
+    } else if (model.trailerCard >= 10 && a > 0.01f && !model.trailerName.isEmpty()) {
+      trailerStar(model.trailerCard - 10, model.trailerName, a);
     }
-    // No buttons or captions on screen: the trailer is recorded as a clean film.
+    // No buttons on screen: the trailer is recorded as a clean film.
+  }
+  private static final String[] TRAILER_WORDS = {"Т Е М П", "С К О Р О С Т Ь", "М А Г И Я", "Г Е Н И Й", "С И Л А"};
+  /** 2027.56 one of the five in close-up: his word, his name, a line that runs out under it. */
+  private void trailerStar(int star, String name, float a) {
+    final float x = w * .07f - 26 * (1 - a), y = h * .775f, size = 60;
+    final String shown = trim(name.toUpperCase(java.util.Locale.ROOT), size, true, w * .55f);
+    if (star >= 0 && star < TRAILER_WORDS.length)
+      txt(TRAILER_WORDS[star], x, y - 66, 20, alpha(0xffffc24a, a), true);
+    // A soft shade keeps the letters readable on a light shirt or a lit lawn.
+    txt(shown, x + 3, y + 3, size, alpha(0xff000000, a * .55f), true);
+    txt(shown, x, y, size, alpha(WHITE, a), true);
+    s.rect(x, y + 18, s.measure(shown, size, true) * a, 4, 2, alpha(0xffe11c38, a));
+  }
+  /** 2027.56 black (0..1) over the whole view at the end of the presentation: the picture goes,
+   *  the teams take their places behind it, it opens again. UFGMobileView draws it. */
+  float introBlack(UFGMobileModel m) {
+    if (!"playing".equals(m.kind) || !m.introRunning() || m.trainingDrill)
+      return 0;
+    float since = m.snapshotTime == 0 ? 0 : Math.max(0, Math.min(400, timeMs - m.snapshotTime));
+    // black opens at the start; a slow phone may show the first frames late
+    float open = 1 - UFGIntroState.smooth((m.actualMs + since - 150) / 1000f);
+    if (m.introOut < 0)
+      return Math.max(open, UFGIntroState.smooth((m.actualMs + since - m.introPlan[6]) / UFGMobileModel.INTRO_FADE));
+    float out = m.introOut + since;
+    return Math.min(UFGIntroState.smooth(out / UFGMobileModel.INTRO_FADE),
+        1 - UFGIntroState.smooth((out - UFGMobileModel.INTRO_FADE - UFGMobileModel.INTRO_BLACK)
+                / UFGMobileModel.INTRO_OPEN));
   }
   private void presentation() {
-    float ms = Math.min(model.introMs,
+    final float ms = Math.min(model.introMs,
         model.actualMs + (model.snapshotTime == 0 ? 0 : Math.max(0, timeMs - model.snapshotTime)));
-    // 2027.54: the shot of the supporters' banner is inserted into the usual 24 seconds; nothing
-    // lies over the banner but a small caption with the stage.
-    final int extra = model.introMs - UFGMobileModel.INTRO_MS;
-    float bannerShot = 0;
-    if (extra > 0 && ms >= model.introBannerMs) {
-      float in = ms - model.introBannerMs;
-      // 2027.55: the banner of the supporters first, then one player in close-up with their name.
-      float tifo = model.introTifoMs > 0 || model.heroLength > 0 ? model.introTifoMs : extra;
-      if (in < tifo)
-        bannerShot = UFGIntroState.smooth((in - 700) / 900f) * UFGIntroState.smooth((tifo - in) / 700f);
-      else if (in < extra)
-        heroCaption(in - tifo, extra - tifo);
-      ms = Math.max(model.introBannerMs, ms - extra);
-    }
-    // 2026.21.6 cinematic entry: slow fade from black (2 s), 2.39:1 letterbox bars that
-    // retract over the last 2.5 s, a longer match card and unhurried line-up slates.
-    // 2027.31: no letterbox bars - they covered the top and bottom of the screen during the
-    // line-up slates (user report); the fade from black stays.
-    float reveal = UFGIntroState.smooth(ms / 2000f);
-    s.rect(0, 0, w, h, 0, ((int) ((1 - reveal) * 255) << 24) | 0x000c0c0e);
-    float banner =
-        UFGIntroState.smooth((ms - 1800) / 1100f) * UFGIntroState.smooth((6900 - ms) / 900f);
-    if (banner > 0)
-      matchCard(banner, (1 - banner) * w * .22f, h * .27f, ms < 3600);
-    stageCaption(Math.max(banner, bannerShot), bannerShot > 0 ? h - 92 : h * .27f - 62);
-    int side = ms < 15500 ? 0 : 1;
-    float start = side == 0 ? 10300 : 15600, end = side == 0 ? 15300 : 20800;
-    float slate =
-        UFGIntroState.smooth((ms - start) / 700f) * UFGIntroState.smooth((end - ms) / 700f);
+    final int[] plan = model.introPlan;
+    // 2027.56: the match card is short and lies over the flight above the empty ground; then the
+    // supporters, the banner of an important match, the star of each team, the two line-ups.
+    float card = UFGIntroState.smooth((ms - plan[0]) / 500f) * UFGIntroState.smooth((plan[1] - ms) / 450f);
+    if (card > 0)
+      matchCard(card, (1 - card) * w * .22f, h * .27f, ms < (plan[0] + plan[1]) / 2f);
+    // Nothing lies over the banner but a small caption with the stage.
+    float banner = plan[3] > plan[2]
+        ? UFGIntroState.smooth((ms - plan[2] - 700) / 900f) * UFGIntroState.smooth((plan[3] - ms) / 700f)
+        : 0;
+    stageCaption(Math.max(card, banner), banner > 0 ? h - 92 : h * .27f - 62);
+    if (ms >= plan[3] && ms < plan[4] && model.heroLength > 0)
+      heroCaption((ms - plan[3]) % model.heroLength, model.heroLength);
+    int side = ms < plan[5] ? 0 : 1;
+    float start = plan[4 + side], end = plan[5 + side];
+    float slate = UFGIntroState.smooth((ms - start - 60) / 450f)
+        * (side == 1 ? 1 : UFGIntroState.smooth((end - ms) / 350f));
     if (slate > 0)
       introLineup(side, slate, ms - start);
+    if (model.introOut >= 0)
+      return;  // skipped: going to the match
     skipMark(w - 184, 38, "ПРОПУСТИТЬ");
     hit("presentation_skip", "", w - 200, 36, 172, 44);
   }
@@ -3105,7 +3134,7 @@ final class UFGMobileScene {
   }
   /** Name of the player shown in close-up before the line-ups. */
   private void heroCaption(float in, float length) {
-    float a = UFGIntroState.smooth((in - 500) / 600f) * UFGIntroState.smooth((length - 300 - in) / 500f);
+    float a = UFGIntroState.smooth((in - 250) / 450f) * UFGIntroState.smooth((length - 80 - in) / 350f);
     if (a <= 0 || model.heroId == 0)
       return;
     boolean home = model.heroSide == 0;
@@ -3209,7 +3238,7 @@ final class UFGMobileScene {
     float listTop = py + 158, rowH = Math.min(30, (ph - 172) / Math.max(1, n));
     for (int k = 0; k < n; k++) {
       UFGMobileModel.PlayerCard p = cards.get(order[k]);
-      float t = ease((elapsed - 150 - 70 * k) / 260f) * a, y = listTop + k * rowH;
+      float t = ease((elapsed - 150 - 55 * k) / 260f) * a, y = listTop + k * rowH;
       if (t <= 0)
         continue;
       float x = px + 18 + (1 - t) * 30;
@@ -3267,7 +3296,7 @@ final class UFGMobileScene {
     for (int k = 0; k < n; k++) {
       int i = order[k];
       UFGMobileModel.PlayerCard p = cards.get(i);
-      float t = ease((elapsed - 300 - 70 * k) / 300f) * a;
+      float t = ease((elapsed - 250 - 55 * k) / 300f) * a;
       if (t <= 0)
         continue;
       float r = tokenR * (.6f + .4f * t), x = cardX[i], y = cardY[i];

@@ -9,7 +9,7 @@ public final class UFGV19UiTest {
     out.mkdirs();
     UFGMobileModel m = UFGMobilePreview.model();
     m.kind = "playing";
-    for (int time : new int[] {2000, 6000, 12000, 18000}) {
+    for (int time : new int[] {1500, 2000, 15500, 19500}) {
       m.actualMs = time;
       UFGMobileScene scene = new UFGMobileScene();
       StringBuilder text = new StringBuilder();
@@ -25,11 +25,11 @@ public final class UFGV19UiTest {
       g.dispose();
       javax.imageio.ImageIO.write(b, "png", new File(out, "intro_" + time + ".png"));
       UFGMobilePreview.check(text.toString().contains("ПРОПУСТИТЬ"), "Russian skip visible");
-      if (time == 6000)
+      if (time == 2000)
         UFGMobilePreview.check(
             text.toString().contains("VS") && !text.toString().contains("БОЛЕЛЬЩИКИ"),
             "team banner replaces fan sector shots");
-      if (time == 12000)
+      if (time == 15500)
         UFGMobilePreview.check(
             text.toString().contains("Стартовый состав"), "starting XI slate over corner camera");
       UFGMobilePreview.check(
@@ -38,6 +38,29 @@ public final class UFGV19UiTest {
       UFGMobilePreview.check(scene.hits.stream().anyMatch(h -> h.id.equals("presentation_skip")),
           "skip remains actionable");
     }
+    // 2027.56: at its end the picture goes to black, stays, and opens on the ready teams.
+    UFGMobileScene fade = new UFGMobileScene();
+    m.actualMs = 10000;
+    UFGMobilePreview.check(fade.introBlack(m) == 0, "no black in the middle of the presentation");
+    float before = 0;
+    for (int past = 0; past <= UFGMobileModel.INTRO_FADE + UFGMobileModel.INTRO_BLACK; past += 50) {
+      m.introOut = past;
+      m.actualMs = Math.min(m.introMs, m.introPlan[6] + past);
+      float black = fade.introBlack(m);
+      UFGMobilePreview.check(black >= before, "goes to black without a jump back");
+      before = black;
+    }
+    UFGMobilePreview.check(before == 1 && m.introOver() && m.introRunning(),
+        "fully black while the teams take their places");
+    for (int past = UFGMobileModel.INTRO_FADE + UFGMobileModel.INTRO_BLACK;
+        past < UFGMobileModel.INTRO_FADE + UFGMobileModel.INTRO_BLACK + UFGMobileModel.INTRO_OPEN; past += 50) {
+      m.introOut = past;
+      float black = fade.introBlack(m);
+      UFGMobilePreview.check(black <= before && before - black < .12f, "opens smoothly");
+      before = black;
+    }
+    m.introOut = -1;
+    UFGMobilePreview.check(before < .03f && fade.introBlack(m) == 0 && !m.introRunning(), "the match is live");
     for (int hold : new int[] {50, 100, 120, 400, 1000})
       for (int action : new int[] {UFGGestureState.PASS, UFGGestureState.THROUGH})
         for (int dy : new int[] {-80, 80}) {

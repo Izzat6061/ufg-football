@@ -95,6 +95,8 @@ void LoadMaterials(Renderer3D* renderer3D, const Material* material,
     r3dMaterial.crowdAtlas = surface->GetIdentString().find("crowd01.png") != std::string::npos;
     r3dMaterial.crowdVAT = surface->GetIdentString().find("crowd_donor") != std::string::npos;
     r3dMaterial.goalNet = surface->GetIdentString().find("goalnetting.png") != std::string::npos;
+    r3dMaterial.goalFrame = surface->GetIdentString() == "white.png" ||
+                            surface->GetIdentString().find("stadiums/white.png") != std::string::npos;
     // 2027.28: the ident is the bare file name ("ad_skill.png"), not the path, so the
     // "textures/adboards/" test of 2026.21.9 never matched and the LED effect never ran.
     // Pitch-side adverts are the "ad_*" textures that replaced the stadium's placeholder.

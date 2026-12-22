@@ -162,20 +162,20 @@ public final class UFGPresentation17Test {
     check(m.introHome.size() == 11 && m.introAway.size() == 11, "two actual catalogue XIs");
     int frames = 0;
     for (int[] size : new int[][] {{1280, 720}, {2400, 1080}, {1024, 768}, {1600, 1000}})
-      for (int time : new int[] {3500, 10000, 14500, 19000}) {
+      for (int time : new int[] {1900, 10000, 15500, 19500}) {
         UFGMobileScene scene = new UFGMobileScene();
         Capture c = draw(scene, m, assets, out, size[0], size[1], time);
         check(scene.hits.size() == 1 && scene.hits.get(0).id.equals("presentation_skip"),
             "intro only exposes skip, never lineup/market actions");
         check(c.words.stream().noneMatch(t -> t.contains("БОЛЕЛЬЩИКИ")), "no fan-shot slate");
-        if (time == 3500)
+        if (time == 1900)
           check(c.words.contains("VS") && c.words.contains("REAL MADRID")
                   && c.words.contains("ARSENAL"),
               "logos/names/VS banner");
-        if (time == 14500 || time == 19000) {
+        if (time == 15500 || time == 19500) {
           // 2026.21 slate: XI list beside a tactical pitch with a token per player.
           int named = 0;
-          for (UFGMobileModel.PlayerCard p : time < 15500 ? m.introHome : m.introAway) {
+          for (UFGMobileModel.PlayerCard p : time < 17400 ? m.introHome : m.introAway) {
             String last = p.name.trim().substring(p.name.trim().lastIndexOf(' ') + 1);
             if (c.words.stream().anyMatch(word -> word.contains(last)))
               named++;

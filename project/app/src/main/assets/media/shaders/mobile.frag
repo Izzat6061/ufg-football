@@ -23,6 +23,7 @@ uniform float origsunradius,origfogscale;
 uniform vec2 origviewport;
 uniform float adboard; // 2026.21.9 LED advertising boards
 uniform float rain;    // 2026.21.13 0..1 rain intensity
+uniform float keylight; // 2027.56 the film (trailer): a lamp beside the lens for the players near it
 uniform float evening; // 1 = evening match under floodlights (2026.21.3)
 uniform mat4 viewMatrix;
 uniform sampler2D map_pitchdetail;
@@ -468,6 +469,16 @@ void main() {
     float head=smoothstep(1.38,1.58,frag_local_height);
     // 2027.48: .26 -> .07 - with the sun on top it pushed every face past white.
     light+=.07*head*max(dot(normal,toEye),0.0);
+    if(keylight>0.0){
+      // 2027.56: soft, from above the lens, only a few metres deep; warm like a film lamp. The
+      // floodlights behind a player used to leave his face in the dark.
+      float near=1.0-smoothstep(6.0,17.0,length(frag_position.xyz));
+      float lamp=clamp(dot(normal,normalize(toEye+vec3(0.0,0.0,.55)))*.8+.2,0.0,1.0);
+      // Dark skin and kits need it most; a pale face must not burn out.
+      float pale=dot(base.rgb,vec3(.2126,.7152,.0722));
+      light+=keylight*near*lamp*mix(.30,.52,head)*(1.0-.62*smoothstep(.12,.62,pale));
+      playerTint*=mix(vec3(1.0),vec3(1.05,1.0,.93),keylight*near*.8);
+    }
   }
   // Offline hemisphere AO on the two static concrete tribunes. Tagged spare
   // UV.z carries a neutral scalar; no dynamic crowd shadows or extra texture.

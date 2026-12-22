@@ -48,7 +48,8 @@ public:
 
   const RefereeBuffer& GetBuffer() { return buffer; };
 
-  void AlterSetPiecePrepareTime(unsigned long newTime_ms);
+  // `whistle_ms`: from the teams taking their places to the whistle.
+  void AlterSetPiecePrepareTime(unsigned long newTime_ms, unsigned long whistle_ms = 2000);
 
   void BallTouched();
   void TripNotice(Player* tripee, Player* tripper,
