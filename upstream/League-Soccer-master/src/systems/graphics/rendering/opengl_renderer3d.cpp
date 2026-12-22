@@ -12,7 +12,7 @@
 #include "../../../../../../project/vendor/meshoptimizer/simplifier.cpp"
 #ifdef __ANDROID__
 #include "mobile_pacing.hpp"
-#include "mobile_film.hpp"
+#include "mobile_studio.hpp"
 #endif
 #include "systems/graphics/mobile_render_policy.hpp"
 // Copyright 2019 Google LLC & Bastiaan Konings
@@ -208,14 +208,20 @@ static void DumpFilm(SDL_Window* window) {
   if (!command || !ufg::filmRecording.load())
     return;
   static int first = 0, last = 1 << 30, step = 1;
+  static const int parts = ufg::studio::Subframes();
   static FILE* const pipe = [&] {
     if (const char* frames = std::getenv("UFG_FILM_FRAMES"))
       std::sscanf(frames, "%d:%d:%d", &first, &last, &step);
-    ufg::filmWritten.store(first);
+    ufg::filmWritten.store(first * parts);
     return popen(command, "w");
   }();
   if (!pipe || ufg::filmFrame.load() != ufg::filmWritten.load())
     return;
+  if (!ufg::studio::Develop()) {  // the shutter is still open
+    if (ufg::filmFrame.load() % parts != parts - 1)
+      ufg::filmWritten.fetch_add(1);
+    return;
+  }
   int w = 0, h = 0;
   SDL_GL_GetDrawableSize(window, &w, &h);
   static std::vector<unsigned char> pixels;
@@ -224,8 +230,8 @@ static void DumpFilm(SDL_Window* window) {
   glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
   for (int y = h - 1; y >= 0; y--)
     std::fwrite(pixels.data() + size_t(y) * w * 4, 4, size_t(w), pipe);
-  ufg::filmWritten.fetch_add(step);
-  if (ufg::filmWritten.load() > last) {
+  ufg::filmWritten.store((ufg::filmFrame.load() / parts + step) * parts);
+  if (ufg::filmWritten.load() / parts > last) {
     pclose(pipe);
     std::_Exit(0);
   }
@@ -237,9 +243,7 @@ void OpenGLRenderer3D::SwapBuffers() {
 #ifdef __ANDROID__
   ufg::DrawControlCanvas(context_width,context_height);
   _cache_activeTextureUnit=-1; // Direct GLES overlay ends on texture unit zero.
-#if defined(__aarch64__) || defined(__arm__)
-  ufg::RecordFilmFrame(window);  // the trailer goes into a video
-#else
+#if !defined(__aarch64__) && !defined(__arm__)
   DumpFilm(window);
 #endif
 #endif
@@ -730,6 +734,9 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   GLint encoding=GL_LINEAR;
   glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_BACK,GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING,&encoding);
   mobileManualGamma=glGetError()!=GL_NO_ERROR||encoding!=GL_SRGB;
+#if UFG_STUDIO_BUILD
+  if(ufg::studio::On())mobileManualGamma=false;  // the film is lit in linear light
+#endif
   ufg::surfaceNeedsEncoding.store(mobileManualGamma);
   Log(e_Notice,"OpenGLRenderer3D","ColourOutput",mobileManualGamma?"Linear EGL surface: shader sRGB encoding":"sRGB EGL surface: hardware encoding");
 
@@ -874,6 +881,10 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   if (SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic"))
     mapping.glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &largest_supported_anisotropy);
   // largest_supported_anisotropy = clamp(largest_supported_anisotropy, 0, 8); // don't overdo it
+#if UFG_STUDIO_BUILD
+  if (ufg::studio::On())  // the studio takes many samples of a pixel; the PC has no GPU to waste
+    largest_supported_anisotropy = std::getenv("UFG_STUDIO_ANISO") ? float(std::atof(std::getenv("UFG_STUDIO_ANISO"))) : 1.f;
+#endif
 
   // GLfloat color[4] = { 0, 0, 0, 0 };
   // mapping.glMaterialfv(GL_FRONT, GL_SPECULAR, color);
@@ -1687,6 +1698,30 @@ void OpenGLRenderer3D::RenderMobilePlanarShadows() {
   // where limbs or two players overlap a pixel is darkened once; anything standing on the turf
   // in front of it hides it. Far LOD indices (40% of the triangles) are enough for a shadow.
   // Off on the lowest graphics setting (bodies hidden on the result page cast nothing).
+#if UFG_STUDIO_BUILD
+  if(const auto* places=ufg::studio::DrawingCasters()){
+    // into the shadow map of a bank of lamps (project/jni/mobile_studio.cpp)
+    for(const auto& chunk:mobileShadowChunks){
+      const auto& c=chunk.entry->mobileSkinColumns;  // the first bone: the pelvis
+      const Vector3 at=chunk.entry->position+Vector3(c[6]+c[9],c[7]+c[10],0);
+      if(std::hypot(at.coords[0]-places->x,at.coords[1]-places->y)>places->reach)continue;
+      mapping.glBindVertexArray(chunk.boundVao);
+      Matrix4 transform;
+      transform.Construct(chunk.entry->position,ufg::MobilePlayerVisualScale(true),chunk.entry->rotation);
+      transform=transform.GetTransposed();
+      glUniformMatrix4fv(places->model,1,GL_FALSE,(const float*)transform.elements);
+      glUniform3fv(places->columns,52,chunk.entry->mobileSkinColumns.data());
+      const auto lod=mobileSkinLods.find(std::make_tuple(chunk.buffer->GetVaoID(),chunk.start*4+2,chunk.count));
+      if(lod!=mobileSkinLods.end()&&lod->second.buffer&&places->reach>14.f){
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,lod->second.buffer);
+        glDrawElements(GL_TRIANGLES,lod->second.count,GL_UNSIGNED_INT,nullptr);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,chunk.buffer->GetElementID());
+      }else DrawBufferChunk(chunk.start,chunk.count);
+    }
+    mapping.glBindVertexArray(0);
+    return;
+  }
+#endif
   if(mobileShadowChunks.empty()||ufg::graphicsQuality.load()<1){
     mobileShadowChunks.clear();
     return;
@@ -2126,6 +2161,12 @@ void OpenGLRenderer3D::RenderVertexBuffer(
               SetUniformFloat(currentShader->first, "turforiginal", ufg::turfOriginal.load() ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "evening", ufg::eveningMatch.load() ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "keylight", ufg::mobileKeyLight.load());
+#if UFG_STUDIO_BUILD
+            if (ufg::studio::On() && queueEntry->mobileSkinned) {
+              SetUniformFloat(currentShader->first, "studiokit", float(vbIndex->material.bodyPart));
+              SetUniformFloat(currentShader->first, "studioperson", float(queueEntry->mobilePlayerID % 23));
+            }
+#endif
             const bool ringing = vbIndex->material.goalNet || vbIndex->material.goalFrame;
             SetUniformFloat(currentShader->first, "goalframe", ringing ? 1.0f : 0.0f);
             if (ringing)
@@ -2917,6 +2958,9 @@ void LoadGLShader(GLuint shaderID, const std::string& filename, ufg::MaterialSha
   glsl += "precision highp sampler2DShadow;\n";
   if (mobilePackedBuffers) glsl += "#define UFG_PACKED_BUFFERS 1\n";
   if (mobileManualGamma) glsl += "#define UFG_LINEAR_OUTPUT 1\n";
+#if UFG_STUDIO_BUILD
+  if (ufg::studio::On()) glsl += "#define UFG_STUDIO 1\n";
+#endif
   glsl += "#define texture2D texture\n";
 
   size_t vpos = source_flat.find("#version");

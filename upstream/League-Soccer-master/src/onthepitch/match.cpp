@@ -39,6 +39,7 @@
 // UFG_MOBILE_LINEUP_BEGIN
 #ifdef __ANDROID__
 #include "mobile_runtime.hpp"
+#include "mobile_studio.hpp"
 #include "mobile_broadcast.hpp"
 #include "systems/graphics/mobile_player_visual.hpp"
 #include "mobilecrowd.hpp"
@@ -526,6 +527,18 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   crowd02->Poke(e_SystemType_Audio);
   GetScene3D()->AddObject(crowd02);
 
+  // 2027.58: "siiii-uuuu!", when the scorer of the leap comes down.
+  soundBufferRes = ResourceManagerPool::GetInstance()
+                       .GetManager<SoundBuffer>(e_ResourceType_SoundBuffer)
+                       ->Fetch("media/sounds/stand_call.wav", true, true);
+  standCall = boost::static_pointer_cast<Sound>(
+      ObjectFactory::GetInstance().CreateObject("standcallsound", e_ObjectType_Sound));
+  GetScene3D()->CreateSystemObjects(standCall);
+  standCall->SetSoundBuffer(soundBufferRes);
+  standCall->SetGain(0.0f);
+  standCall->SetLoop(false);
+  GetScene3D()->AddObject(standCall);
+
   // match params
 
   matchTime_ms = 0;
@@ -912,6 +925,7 @@ void Match::Exit() {
 
   scene3D->DeleteObject(crowd01);
   scene3D->DeleteObject(crowd02);
+  scene3D->DeleteObject(standCall);
 
   radar->Exit();
   radar.reset();
@@ -1499,6 +1513,13 @@ void Match::UpdateIngameCamera() {
       mobileGoalScene=ufg::BuildGoalScene(GetGoalReplayTime_ms(),GetLastGoalTeamID(),lastGoalScorer?lastGoalScorer->GetID():-1,teams[GetLastGoalTeamID()]->GetSide(),joy,cast,pitchHalfW,pitchHalfH);
       mobileGoalScene.ready=mobileGoalScene.ready&&goalReels[joy].Loaded();
     }
+    if(mobileGoalScene.ready&&mobileGoalScene.joy==ufg::JoyLeap&&!pause&&goalScoredTimer>=ufg::GoalCallTime&&standCallSerial!=mobileGoalScene.serial){
+      standCallSerial=mobileGoalScene.serial;  // once for a goal
+      if(!ufg::training::IsCrowdDisabled()){
+        standCall->SetGain(.62f*clamp(GetConfiguration()->GetReal("audio_volume",.5f),0.f,1.f));
+        standCall->Poke(e_SystemType_Audio);
+      }
+    }
     if(ufg::GoalReplayDue(goalScoredTimer,GetGoalPresentationEnd_ms(),mobileGoalSkipRequested,pause)){mobileGoalSkipRequested=false;pause=true;sig_OnExtendedReplayMoment(this);}
     return;
   }
@@ -1957,15 +1978,20 @@ void Match::Process() {
 #if defined(__ANDROID__) && !defined(__aarch64__)
     // 2027.54, PC preview only: UFG_GOAL_TEST=<seconds of play> puts the ball over the line for the
     // team that kicked it last, so celebrations can be looked at without waiting for a goal
-    // (UFG_GOAL_TEAM=0|1: only when that team did).
+    // (UFG_GOAL_TEAM=0|1: only when that team did; UFG_GOAL_BY=<database id>: the goal is his).
     static const char* goalTest = std::getenv("UFG_GOAL_TEST");
     static const char* goalTeam = std::getenv("UFG_GOAL_TEAM");
+    static const char* goalBy = std::getenv("UFG_GOAL_BY");
     static long goalTestPlayed_ms = 0;
     if (goalTest && IsInPlay() && !IsInSetPiece() &&
         (goalTestPlayed_ms += 10) > std::atof(goalTest) * 1000) {
       const int kicker = GetLastTouchTeamID(e_TouchType_Intentional_Kicked);
       if (kicker >= 0 && kicker == GetLastTouchTeamID() &&  // not an own goal
           (!goalTeam || std::atoi(goalTeam) == kicker)) {
+        if (goalBy)
+          for (const auto& entry : teams[kicker]->GetAllPlayers())
+            if (entry->IsActive() && entry->GetPlayerData()->GetDatabaseID() == std::atoi(goalBy))
+              teams[kicker]->SetLastTouchPlayer(entry.get());
         const float side = -teams[kicker]->GetSide();
         ball->SetPosition(Vector3((pitchHalfW - .4f) * side, 2.6f, .6f));
         ball->SetMomentum(Vector3(18.f * side, .3f, 1.f));
@@ -2397,6 +2423,10 @@ void Match::Process() {
       if(index==-1&&!squad.empty())index=int(EnvironmentManager::GetInstance().GetTime_ms()/2500%squad.size());  // -1: each in turn
       if(index>=0&&index<int(squad.size()))officialPlayers.push_back(squad[index]);
       if(index==-2){static PlayerBase* taker=nullptr;if(GetBallRetainer())taker=GetBallRetainer();if(taker)officialPlayers.push_back(taker);}  // who last held the ball in his hands
+      if(index==-3){  // 2027.58 the man who made the last feint
+        static PlayerBase* feinter=nullptr;
+        for(int t=0;t<2;t++)for(const auto& p:teams[t]->GetAllPlayers())if(p->IsActive()&&p->CastHumanoid()->Feinting())feinter=p.get();
+        if(feinter)officialPlayers.push_back(feinter);}
       static int shownIndex=-2;
       if(index!=shownIndex&&index>=0&&index<int(squad.size())){shownIndex=index;auto* d=squad[index]->GetPlayerData();
         std::printf("[focus] %d: %s %s id %d\n",index,d->GetFirstName().c_str(),d->GetLastName().c_str(),d->GetDatabaseID());std::fflush(stdout);}

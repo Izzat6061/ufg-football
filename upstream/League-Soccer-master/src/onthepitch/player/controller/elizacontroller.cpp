@@ -1014,6 +1014,7 @@ Vector3 ElizaController::GetSupportPosition_ForceField(const MentalImage* mental
 }
 
 void ElizaController::Reset() {
+  nextFeintLook_ms = 0;
   mobileTactics.Clear();mobileTacticsEnabled=false;mobileTacticPossession=mobileTacticRole=-1;
   lastDesiredDirection = Vector3(0);
   lastDesiredVelocity = 0;
@@ -1137,6 +1138,45 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
       ufg::shotstats::carrierDecisions++;
       if (decision == 1) ufg::shotstats::carryDecisions++;
       if (decision == 2) ufg::shotstats::takeOns++;
+    }
+    // 2027.58: he takes a man on with a feint, the better a dribbler the more often (feint.hpp).
+    // Only with a low ball that he reaches in time (kFeintAsk_ms): while he waits for it he neither
+    // passes nor shoots.
+    const Vector3 toBall = match->GetBall()->Predict(0) - player->GetPosition();
+    if (computer && decision == 2 && match->GetActualTime_ms() >= nextFeintLook_ms &&
+        toBall.coords[2] < .5f && toBall.Get2D().GetLength() < 3.0f) {
+      nextFeintLook_ms = match->GetActualTime_ms() + 260;
+      const float dribble = CastPlayer()->GetStat("technical_dribble");
+      // UFG_FEINT_TEST on the PC preview: at every chance
+      static const char* test = std::getenv("UFG_FEINT_TEST");
+      if (test ? ahead > 1.6f : random(0.0f, 1.0f) < ufg::CpuFeintChance(dribble, drive, ahead)) {
+        // away from the man in front of him, but not over the touchline
+        const Vector3 way = player->GetDirectionVec().Get2D().GetNormalized(forward);
+        const Vector3 left(-way.coords[1], way.coords[0], 0);
+        float beside = 0.0f, near = 1e9f, closest = 1e9f;  // the man in front; whoever may poke it
+        for (const auto& opponent : match->GetTeam(1 - team->GetID())->GetAllPlayers()) {
+          if (!opponent->IsActive())
+            continue;  // no body on the bench
+          const Vector3 rel = opponent->GetPosition().Get2D() - me;
+          if (rel.GetDotProduct(way) > -.3f * rel.GetLength())
+            closest = std::min(closest, rel.GetLength());
+          if (rel.GetLength() < near && rel.GetDotProduct(way) > 0.0f) {
+            near = rel.GetLength();
+            beside = rel.GetDotProduct(left);
+          }
+        }
+        int side = beside > 0.0f ? -1 : 1;
+        if (std::fabs(me.coords[1] + left.coords[1] * side * 6.0f) > pitchHalfH - 1.0f)
+          side = -side;
+        const bool flick = dribble > .7f && near > 2.0f && random(0.0f, 1.0f) < .1f;
+        // no feint with a man already at the ball, and only the short one when he is close
+        if (test || closest > 1.6f)
+          CastPlayer()->CastHumanoid()->AskFeint(
+              flick              ? ufg::Feint::Rainbow
+              : closest < 2.7f   ? ufg::Feint::Step
+                                 : ufg::SidewaysFeint(dribble, player->GetPlayerData()->IsLeftFooted(), near),
+              side);
+      }
     }
     if (decision != 0) {
       carrying = true;
@@ -1277,9 +1317,12 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
     }  // !self
   }
 
+  // he is about to feint: no pass and no shot in the same breath
+  const bool feinting = computer && CastPlayer()->CastHumanoid()->FeintAsked();
+
   // panic
   float mindSet = AI_GetMindSet(CastPlayer()->GetDynamicFormationEntry().role);
-  if (mindSet < 0.25f) {
+  if (mindSet < 0.25f && !feinting) {
     float panicProneness = 1.0f - mindSet * 2.0f;
     float goalCloseness =
         1.0f - NormalizedClamp((CastPlayer()->GetPosition() -
@@ -1301,7 +1344,7 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
     }
   }
 
-  if (bestMateRating.player != 0) {
+  if (bestMateRating.player != 0 && !feinting) {
     _AddPass(commandQueue, bestMateRating.player, bestMateRating.passType);
   }
 
@@ -1366,7 +1409,7 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
     const float shotNoise = 0.14f + (1.0f - aiDiff) * 0.22f;
     const bool wideByline = std::fabs(player->GetPosition().coords[1]) > 10.5f &&
                             (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).Get2D().GetLength() < 12.0f;
-    if (!wideByline && odds + random(0.0f, shotNoise) > shotThreshold) {
+    if (!feinting && !wideByline && odds + random(0.0f, shotNoise) > shotThreshold) {
       PlayerCommand command;
       const float miss = ufg::ShotSpread(
           clamp(player->GetStat("technical_shot"), 0.0f, 1.0f), aiDiff,

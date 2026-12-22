@@ -131,7 +131,7 @@ final class UFGMobileView extends View {
         activity.menuMusicState(model.menuMusic, model.musicVolume);
       final boolean trailer = "trailer".equals(model.kind);
       final long since = SystemClock.uptimeMillis() - model.snapshotTime;
-      activity.trailerMusicState(trailer && !model.trailerRecording, model.trailerRuns,
+      activity.trailerMusicState(trailer, model.trailerRuns,
           model.trailerMs + (model.trailerRuns ? Math.min(400, since) : 0), model.musicVolume);
       try {
         String json = UFGActivity.nativeUiState();
@@ -264,7 +264,7 @@ final class UFGMobileView extends View {
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
     if ("team".equals(id) && value.isEmpty())
       value = Integer.toString(scene.primaryTeam > 0 ? scene.primaryTeam : scene.home);
-    if ("trailer".equals(id) && film.start(SystemClock.uptimeMillis(), "record".equals(value)))
+    if ("trailer".equals(id) && film.start(SystemClock.uptimeMillis()))
       applyGraphics();
     // Quick Match selection must never overwrite the user's primary club.
     UFGActivity.nativeUiCommand(model.epoch, id, value);
@@ -403,8 +403,8 @@ final class UFGMobileView extends View {
     post(poll);
   }
   private void applyGraphics() {
-    UFGActivity.nativeGraphics(film.fps(scene.fps), film.engine(scene.quality));
-    activity.updateSurfaceQuality(film.surface(scene.quality), film.fps(scene.fps));
+    UFGActivity.nativeGraphics(film.fps(scene.fps), scene.quality);
+    activity.updateSurfaceQuality(scene.quality, film.fps(scene.fps));
   }
   private void saveGraphics() {
     activity.getSharedPreferences("ufg_mobile", 0)
@@ -435,12 +435,12 @@ final class UFGMobileView extends View {
     if (scale <= 0)
       return;
     scene.timeMs = SystemClock.uptimeMillis();
-    // 2027.57: titles, curtains and scope bars of the trailer cover the whole view, beside a camera
-    // cutout as well; the video gets them from the same function (UFGFilmRecorder).
+    // 2027.57: titles and scope bars of the live trailer cover the whole view, beside a camera
+    // cutout as well; the video has them in its picture, from the same function (tools/film).
     final boolean trailer = "trailer".equals(model.kind);
     float filmMs = -1;
     if (trailer) {
-      filmMs = filmClock.tick(scene.timeMs, model.trailerMs, model.snapshotTime, model.trailerRuns && !model.trailerRecording);
+      filmMs = filmClock.tick(scene.timeMs, model.trailerMs, model.snapshotTime, model.trailerRuns);
       titles.set(model.trailerPlan, model.trailerNames);
       final float unit = getHeight() / UFGMobileScene.BASE_HEIGHT;
       canvas.save();
@@ -495,7 +495,7 @@ final class UFGMobileView extends View {
   // 2026.21.13 control tips during the first three matches: one short hint at a time.
   private long playStart;
   private boolean tipsThisMatch;
-  private static final String[] TIPS = {"Свайп по «Рывку» в сторону — финт",
+  private static final String[] TIPS = {"Свайп по «Рывку» в сторону — финт, вверх — «радуга» через соперника",
       "Потяните «Рывок и прессинг» вверх — партнёр тоже идёт в отбор",
       "Свайп по «Пасу» вверх или вниз — навес",
       "Угловой и штрафной: джойстик двигает прицел, «Пас» — навес"};
@@ -572,7 +572,6 @@ final class UFGMobileView extends View {
       return;
     }
     if ("trailer".equals(model.kind)) {  // the film returns to the menu by itself, or now
-      UFGFilmRecorder.cancel(model.trailerRecording ? "Запись остановлена, видео не сохранено." : null);
       command("trailer_skip", "");
       return;
     }
@@ -930,19 +929,15 @@ final class UFGMobileView extends View {
       case "local.help":
         scene.help = true;
         break;
-      case "trailer":  // 2027.57: record a video or just watch
+      case "trailer":  // watch it or have it in the gallery
         scene.trailerAsk = true;
         break;
       case "local.trailer":
         scene.trailerAsk = false;
-        if ("record".equals(hit.value))
-          recordTrailer(true);
+        if ("save".equals(hit.value))
+          saveTrailer(true);
         else if ("watch".equals(hit.value))
-          command("trailer", "");
-        break;
-      case "local.trailerStop":
-        UFGFilmRecorder.cancel("Запись остановлена, видео не сохранено.");
-        command("trailer_skip", "");
+          activity.watchFilm();
         break;
       case "local.graphics":
         scene.graphics = true;
@@ -1088,8 +1083,15 @@ final class UFGMobileView extends View {
     }
     postInvalidateOnAnimation();
   }
-  /** 2027.57: the trailer as a video. Old Androids ask for the storage permission first. */
-  void recordTrailer(boolean mayAsk) {
+  /** The phone could not play the video: the game shows the trailer itself, from the main menu. */
+  void liveTrailer() {
+    if (model.showAbout)
+      command("trailer", "");
+    else
+      showMessage("Видео не открылось. Трейлер можно посмотреть из главного меню: Настройки → Трейлер.");
+  }
+  /** 2027.58: the finished film into the gallery. Old Androids ask for the storage permission first. */
+  void saveTrailer(boolean mayAsk) {
     if (android.os.Build.VERSION.SDK_INT < 29
         && activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -1097,15 +1099,11 @@ final class UFGMobileView extends View {
         activity.requestPermissions(
             new String[] {android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, UFGActivity.STORAGE_REQUEST);
       else
-        showMessage("Без доступа к памяти видео не сохранить. Трейлер можно посмотреть без записи.");
+        showMessage("Без доступа к памяти видео не сохранить. Трейлер можно посмотреть в игре.");
       return;
     }
-    final String problem = UFGFilmRecorder.begin(activity, titles, this::trailerSaved);
-    if (problem != null) {
-      showMessage(problem);
-      return;
-    }
-    command("trailer", "record");
+    if (UFGFilmCopy.start(activity, this::trailerSaved))
+      android.widget.Toast.makeText(activity, "Сохраняю видео в галерею…", android.widget.Toast.LENGTH_SHORT).show();
   }
   private void trailerSaved(final android.net.Uri video, String error) {
     if (!isAttachedToWindow() || activity.isFinishing())
@@ -1114,13 +1112,11 @@ final class UFGMobileView extends View {
       showMessage(error);
       return;
     }
-    if (video == null)
-      return;
     AlertDialog.Builder saved = new AlertDialog.Builder(activity)
         .setTitle("Трейлер сохранён")
         .setMessage("Видео лежит в галерее, альбом «UFG Football 27».")
         .setPositiveButton("Готово", null);
-    if ("content".equals(video.getScheme()))
+    if (video != null)
       saved.setNeutralButton("Смотреть", (d, b) -> {
         try {
           activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)

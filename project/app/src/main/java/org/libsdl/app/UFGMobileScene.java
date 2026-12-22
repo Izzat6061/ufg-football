@@ -265,10 +265,8 @@ final class UFGMobileScene {
       broadcast();
       return;
     }
-    if ("trailer".equals(data.kind)) {
-      trailer();
-      return;
-    }
+    if ("trailer".equals(data.kind))
+      return;  // the live trailer: UFGTrailerFilm draws its titles
     if ("playing".equals(data.kind)) {
       if (data.trainingDrill)
         return;  // 2027.47: a training drill has no teams, score or clock (UFGTrainingOverlay)
@@ -3035,34 +3033,18 @@ final class UFGMobileScene {
     s.line(0, h * .72f, w, h * .72f, 0x45a1a1a4, 1);
     s.stroke(w * .35f, h * .79f, w * .30f, h * .13f, h * .065f, 0x30a1a1a4, 1);
   }
-  // --- the trailer (2027.57) ------------------------------------------------------------------
-  /** 1: the question before the trailer - record a video or just watch. */
+  // --- the trailer ------------------------------------------------------------------------------
+  /** The question before the trailer: watch it or keep it as a video. */
   boolean trailerAsk;
-  /** The film itself carries no buttons; while it is recorded, how far it is and a way out. */
-  private void trailer() {
-    if (!model.trailerRecording || model.trailerPlan == null)
-      return;
-    final float done = Math.max(0, Math.min(1, model.trailerMs / (float) model.trailerPlan[UFGTrailerFilm.END]));
-    final float bw = Math.min(w - 48, 760), bh = 58, x = (w - bw) / 2, y = h - bh - 14;
-    s.gradient(x, y, bw, bh, 8, 0xf0191922, 0xf00c0c11, true);
-    s.circle(x + 26, y + bh / 2, 7, alpha(0xffff3048, .55f + .45f * (float) Math.sin(timeMs / 260.0)));
-    kit.headline("ЗАПИСЬ ВИДЕО  " + Math.round(done * 100) + "%", x + 46, y + 28, 24, WHITE, bw - 210);
-    txt("Не сворачивайте игру — видео само сохранится в галерею", x + 46, y + 47, 12.5f, MUTED, false);
-    s.rect(x, y + bh - 4, bw, 4, 0, 0x30ffffff);
-    s.rect(x, y + bh - 4, bw * done, 4, 0, UFGMenuKit.RED);
-    navButton("local.trailerStop", "Отмена", x + bw - 146, y + 8, 134, 40, false);
-  }
-  /** "Record a video?" over the settings. */
   private void trailerQuestion() {
     hits.clear();
     s.rect(0, 0, w, h, 0, 0xc4060608);
     final float dw = Math.min(w * .72f, 720), dh = 356, dx = (w - dw) / 2, dy = Math.max(10, (h - dh) / 2);
     s.gradient(dx, dy, dw, dh, 6, 0xff1d1d24, 0xff0d0d11, true);
     s.rect(dx, dy, dw, 5, 0, UFGMenuKit.RED);
-    kit.headline("ЗАПИСАТЬ ВИДЕО?", dx + 34, dy + 62, 44, WHITE, dw - 68);
-    txt("Трейлер от начала до конца, со звуком: Full HD, 60 кадров в секунду", dx + 36, dy + 92, 15, MUTED, false);
-    String[][] options = {{"record", "ЗАПИСАТЬ И СОХРАНИТЬ", "В галерею, 2–6 минут"},
-        {"watch", "ПРОСТО ПОСМОТРЕТЬ", "Без записи"}};
+    kit.headline("ТРЕЙЛЕР", dx + 34, dy + 62, 44, WHITE, dw - 68);
+    txt("Узбекистан — Испания. 1 минута 20 секунд, 60 кадров в секунду, со звуком", dx + 36, dy + 92, 15, MUTED, false);
+    String[][] options = {{"watch", "СМОТРЕТЬ", "На весь экран"}, {"save", "СОХРАНИТЬ В ГАЛЕРЕЮ", "Готовое видео, сразу"}};
     for (int i = 0; i < options.length; i++) {
       final float y = dy + 112 + i * 76, rh = 68, d = rh * UFGMenuKit.LEAN / 2, x = dx + 30 + d, bw = dw - 60 - 2 * d;
       final boolean down = "local.trailer".equals(pressedId) && options[i][0].equals(pressedValue);
@@ -3547,7 +3529,7 @@ final class UFGMobileScene {
         tiles.add(new String[] {"save_copy", "СОХРАНИТЬ КОПИЮ", "Прогресс — в отдельный файл"});
         tiles.add(new String[] {"save_restore", "ЗАГРУЗИТЬ КОПИЮ", "Вернуть прогресс из файла"});
       }
-      tiles.add(new String[] {"trailer", "ТРЕЙЛЕР", "Смотреть или записать видео"});
+      tiles.add(new String[] {"trailer", "ТРЕЙЛЕР", "Смотреть или сохранить видео"});
     }
     if (model.showAbout) {
       tiles.add(new String[] {"credits", "О ПРОГРАММЕ", "Авторы и лицензии"});
@@ -3902,7 +3884,7 @@ final class UFGMobileScene {
         {"ПАС / НАВЕС", "Касание — низом. Свайп вверх/вниз — высокий пас."},
         {"СИЛА", "Удержание в сторону — заряд. Отпустить — удар/пас."},
         {"УДАР", "Свайп вверх — подсечка. Вниз — кручёный удар."},
-        {"РЫВОК", "Удержание — бег. 3 нажатия — проброс. Свайп — финт."},
+        {"РЫВОК", "Удержание — бег. 3 нажатия — проброс. Свайп вбок — финт, вверх — «радуга»."},
         {"ПРЕССИНГ", "Удержание — активный отбор. Свайп вбок — опека."},
         {"ПОДКАТ", "Касание — подкат за мячом."},
         {"СМЕНА ИГРОКА", "Касание — переключение на ближайшего игрока."},

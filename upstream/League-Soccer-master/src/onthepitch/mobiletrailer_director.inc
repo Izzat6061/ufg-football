@@ -129,7 +129,7 @@ bool Match::StartTrailer() {
 
 std::vector<unsigned long> Match::TrailerPlan() const {
   const auto& p = trailer.plan;
-  return {TitleEnd, WalkSideEnd, StarShot, WalkEnd, AttackStart, p.strike, p.net, p.last, p.end};
+  return {TitleEnd, WalkSideEnd, StarShot, AttackStart, p.strike, p.net, p.last, p.end};
 }
 std::string Match::TrailerName(int star) const {
   return star >= 0 && star < StarCount && trailer.star[star]
@@ -161,6 +161,15 @@ static Shot TrailerOpening(float ms, Player* const* star) {
                       star[i]->GetPlayerData()->GetHeight(), (at - float(i * StarShot)) * .001f);
 }
 
+#if UFG_STUDIO_BUILD
+static Vector3 TrailerStarHead(float ms, Player* const* star) {
+  const float at = std::min(ms, float(WalkEnd - 1)) - float(WalkSideEnd);
+  const int i = std::clamp(int(at / float(StarShot)), 0, int(StarCount) - 1);
+  const auto place = WalkoutPlace(0, WalkOrder(i), TrailerSeed(star[i]));
+  return place.position + Vector3(0, WalkDistance((WalkSideEnd - WalkStart) * .001f + at * .001f),
+                                  star[i]->GetPlayerData()->GetHeight() * .92f);
+}
+#endif
 void Match::PutTrailer() {
 #ifdef __ANDROID__
   auto& T = trailer;
@@ -172,7 +181,11 @@ void Match::PutTrailer() {
     const int written = ufg::filmWritten.load();
     if (written > T.frame)
       T.frame = written;
+#if UFG_STUDIO_BUILD
+    T.clock.shown = T.clock.real = ufg::studio::TimeOf(T.frame);
+#else
     T.clock.shown = T.clock.real = double(T.frame) * 1000. / ufg::kFilmRate;
+#endif
     T.clock.before = -1;
     ufg::filmFrame.store(T.frame);
   } else {
@@ -190,7 +203,8 @@ void Match::PutTrailer() {
   if (ms < AttackStart) {
     shot = TrailerOpening(ms, T.star);
     id = ms < StadiumEnd ? 1 : ms < HomeFansEnd ? 2 : ms < AwayFansEnd ? 3 : ms < BannerEnd ? 4
-         : ms < WalkFrontEnd ? 5 : ms < WalkSideEnd ? 6 : 10 + int((ms - WalkSideEnd) / StarShot);
+         : ms < WalkFrontEnd ? 5 : ms < WalkSideEnd ? 6
+         : 10 + std::min(int((ms - WalkSideEnd) / StarShot), int(StarCount) - 1);
   } else {
     ufg::film::Lens lens;
     // After the last recorded moment the picture stays where it ended, under the emblem.
@@ -276,16 +290,37 @@ void Match::PutTrailer() {
     ufg::netImpactY.store(T.hit.coords[1]);
     ufg::netImpactZ.store(T.hit.coords[2]);
     ufg::netImpactStrength.store(.42f);
-    ufg::netImpactStart.store(stands - (scene - NetLine));  // it ripples at the pace of the shot
+    // from the moment the ball is at the cords, not from the line; it ripples at the pace of the shot
+    float touch = NetLine;
+    ufg::film::Pose there;
+    while (touch < NetLine + .5f && T.reel.Body(T.ball, touch, there) &&
+           std::fabs(there.root.coords[0]) < std::fabs(T.hit.coords[0]) - .3f)
+      touch += .005f;
+    ufg::netImpactStart.store(stands - (scene - touch));
     ufg::frameShakeSide.store(at.coords[0] < 0.f ? -1.f : 1.f);
     ufg::frameShakeStrength.store(.7f);
     ufg::frameShakeStart.store(stands - (scene - NetLine));
-  } else if (!played) {
+  } else if (!played || scene < NetLine) {
+    // (the goal is seen twice: before the second look at it the net hangs still again)
     ufg::netImpactStrength.store(0.f);
     ufg::netImpactStart.store(-100.f);
     ufg::frameShakeStart.store(-100.f);
   }
   UpdateGoalNetting(inNet);
+#if UFG_STUDIO_BUILD
+  ufg::studio::Lens lens;
+  for (int i = 0; i < 3; i++)
+    lens.eye[i] = shot.eye.coords[i], lens.focus[i] = shot.focus.coords[i], lens.ball[i] = at.coords[i];
+  lens.shot = id;
+  lens.ms = ms;
+  if (id >= 10 && id < 15) {
+    // the close-ups of the walk-out: on the face of the star
+    const Vector3 to = TrailerStarHead(ms, T.star) - shot.eye, ahead = (shot.focus - shot.eye).GetNormalized();
+    lens.sharp = to.GetDotProduct(ahead) - .06f;
+    lens.blur = 1.25f;
+  }
+  ufg::studio::SetLens(lens);
+#endif
   // --- the stands
   ufg::crowdTimeSeconds.store(stands);
   ufg::filmStandsSeconds.store(stands);

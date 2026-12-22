@@ -9,7 +9,7 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- the recorded trailer on Android 7-9; newer systems need no permission for own videos -->
+    <!-- the trailer in the gallery on Android 7-9; newer systems need no permission for own videos -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -41,6 +41,14 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@style/AppTheme"
             android:exported="${ufgTestUi}" />
+
+        <!-- 2027.58: the player of the trailer; the game stands still behind it -->
+        <activity android:name="org.libsdl.app.UFGFilmActivity"
+            android:maxAspectRatio="3.0"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@style/AppTheme"
+            android:exported="false" />
 
         <activity
             android:name="org.libsdl.app.UFGActivity"

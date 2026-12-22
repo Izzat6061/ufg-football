@@ -43,13 +43,14 @@ constexpr unsigned long WalkStart = BannerEnd;
 constexpr unsigned long WalkFrontEnd = WalkStart + 2550;    // both teams, from the front
 constexpr unsigned long WalkSideEnd = WalkFrontEnd + 2550;  // along the columns and up over them
 constexpr unsigned long StarShot = 1700;                    // each of the five close-ups
-constexpr unsigned long WalkEnd = WalkSideEnd + StarCount * StarShot;
-constexpr unsigned long AttackStart = WalkEnd + 1400;  // the emblem between the two halves
+constexpr unsigned long LastStarStays = 400;                // the last of them a little longer
+constexpr unsigned long WalkEnd = WalkSideEnd + StarCount * StarShot + LastStarStays;
+constexpr unsigned long AttackStart = WalkEnd;  // a plain cut to the kick-off, on the drum
 constexpr unsigned long EndCard = 5600;                // the last emblem, then back to the menu
 // The match never kicks off behind the film (an hour: a recording runs slower than real time).
 constexpr unsigned long PresentationDuration = 3600000, PreparePlaces = PresentationDuration - 700;
 constexpr float BannerLead = 1.5f;  // seconds the banner is already moving when its shot begins
-constexpr float NetLine = 12.55f;   // the second of the scene the ball crosses the line at
+constexpr float NetLine = 20.15f;   // the second of the scene the ball crosses the line at
 
 inline float Smooth(float x) {
   x = std::clamp(x, 0.f, 1.f);
@@ -126,7 +127,7 @@ struct Plan {
 inline float Noise(const Plan& plan, float ms) {
   if (ms < float(AttackStart))
     return 1.f;
-  const float attack = .58f + .22f * Smooth((ms - float(AttackStart) - 8000.f) / 4000.f);
+  const float attack = .58f + .22f * Smooth((ms - float(plan.strike) + 9000.f) / 6000.f);
   return attack + (1.f - attack) * Smooth((ms - float(plan.net)) / 260.f);
 }
 struct Shot {

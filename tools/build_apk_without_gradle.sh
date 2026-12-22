@@ -64,7 +64,7 @@ sed -e 's/\${ufgAppLabel}/@string\/app_name/g' -e 's/\${ufgTestUi}/false/g' \
 (cd "$main/assets" && find . -type f ! -name asset_list.txt | sed 's#^\./##' | LC_ALL=C sort &&
   echo asset_list.txt) >"$main/assets/asset_list.txt"
 assets="$main/assets"
-store=(-0 sqlite -0 anim -0 ase -0 wav -0 mp3 -0 ogg)  # app/build.gradle noCompress
+store=(-0 sqlite -0 anim -0 ase -0 wav -0 mp3 -0 ogg -0 m4a -0 mp4)  # app/build.gradle noCompress
 if [ "${COMPACT:-0}" = 1 ]; then
   echo "== compact assets"
   assets="$out/stage/assets"
@@ -78,7 +78,7 @@ if [ "${COMPACT:-0}" = 1 ]; then
     # Exit code 98/99: already small or quality floor not reachable -> keep original.
     pngquant --quality=70-95 --speed 1 --skip-if-larger --force --output "$png" "$png" || true
   done
-  store=(-0 mp3 -0 ogg)
+  store=(-0 mp3 -0 ogg -0 m4a -0 mp4)  # the players read these straight from the APK
 fi
 "$bt/aapt2" compile --dir "$main/res" -o "$out/stage/res.zip"
 "$bt/aapt2" link -I "$jar" --manifest "$out/stage/AndroidManifest.xml" \

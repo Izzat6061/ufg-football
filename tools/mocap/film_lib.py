@@ -437,13 +437,16 @@ class Actor:
         self.pieces.append([int(round(start * RATE)), seq, int(round(fade * RATE)), 'clip'])
         return self
 
-    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None):
+    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None, timed=None,
+            cadence=1.):
         """From one piece to the next along the places `way` [(x, y)]: the course is smooth, and so
         is the speed - from the speed of the piece before (or `v0`) to that of the piece after (or
-        `v1`), with whatever it takes in between to be there in time."""
+        `v1`), with whatever it takes in between to be there in time. `timed`: [(second, x, y)] instead
+        of `way` - where he is when. `face`(seconds, places, course) -> where he looks (rad): then he
+        can go backwards as well. `cadence`: shorter, quicker steps than the pace asks for."""
         self.pieces.append([int(round(start * RATE)), None, int(round(fade * RATE)), 'run',
                             dict(end=int(round(end * RATE)), way=[tuple(p) for p in way], phase=phase,
-                                 v0=v0, v1=v1, face=face)])
+                                 v0=v0, v1=v1, face=face, timed=timed, cadence=cadence)])
         return self
 
     def _fit(self, seq, k, speed):
@@ -495,6 +498,8 @@ class Actor:
                 tail = steady(after[1].root[:, :2], 9.)
                 to_v = (tail[min(len(tail) - 1, 8)] - tail[0]) * RATE / 8
                 knots, t_to = knots + [tuple(tail[0])], after[0]
+            if o['timed']:
+                knots = [k[1:] for k in o['timed']]
             knots = np.array(knots, float)
             gaps = np.maximum(np.linalg.norm(np.diff(knots, axis=0), axis=1), .2)
             u = np.concatenate([[0.], np.cumsum(gaps)])
@@ -518,6 +523,13 @@ class Actor:
             self.paces = getattr(self, 'paces', []) + ['%.1f>%.1f>%.1f' % (v_in, pace, v_out)]
             at = np.stack([np.interp(travel, length, fine[:, c]) for c in range(2)], 1)
             pos = np.zeros((len(frames), 2))
+            if o['timed']:
+                timed = [k for k in o['timed'] if tail is None or k[0] < t_to / RATE - .05]
+                if tail is not None:  # and on into the piece that follows
+                    timed.append((t_to / RATE, *tail[0]))
+                ts = [k[0] for k in timed]
+                way = spline(ts, [k[1:] for k in timed], (0., 0.) if o['v0'] is None else None, (0., 0.) if tail is None else to_v)
+                at = way(np.clip(np.arange(t_from, t_to + 1) / RATE, ts[0], ts[-1]))
             middle = (frames >= t_from) & (frames <= t_to)
             pos[middle] = at[frames[middle] - t_from]
             if lead is not None:
@@ -536,7 +548,12 @@ class Actor:
                 good = np.flatnonzero(~slow)
                 yaw = np.interp(np.arange(len(yaw)), good, yaw[good])
             yaw = gaussian(yaw, 7.)
-            rate = speed / np.maximum(self.gait.stride(speed), .25) / RATE
+            facing = yaw.copy()
+            if o['face'] is not None:
+                facing = o['face'](frames / RATE, pos, yaw)
+            # against the way he looks his steps run backwards
+            onward = gaussian(np.clip(np.cos(yaw - facing) * 2.5, -1, 1), 8.)
+            rate = speed * onward / np.maximum(self.gait.stride(speed), .25) / RATE * o['cadence']
             advance = np.concatenate([[0.], np.cumsum(rate[:-1])])
             start_phase = end_phase = None
             if before is not None:
@@ -569,9 +586,6 @@ class Actor:
             else:
                 phase = advance
             s = self.gait.pose(phase, speed)
-            facing = yaw.copy()
-            if o['face'] is not None:
-                facing = o['face'](frames / RATE, pos, yaw)
             turn = qaxis(UP, facing + math.pi / 2)
             # into the acceleration, and into the bend
             acc = gaussian(np.gradient(speed) * RATE, 9.)
@@ -620,6 +634,9 @@ def solve_leg(seq, side, target, use, pos=None, world=None):
     # A straight (or, in a take, an over-stretched) knee has no way of its own: it folds to the front.
     own = smooth((pole * toes).sum(1) / .05)[:, None]
     pole = pole / np.maximum(np.linalg.norm(pole, axis=1), 1e-4)[:, None] * own + toes * (1 - own)
+    # ... and it does not change its mind from one frame to the next.
+    pole = gaussian(pole / np.maximum(np.linalg.norm(pole, axis=1), 1e-9)[:, None], 4.)
+    pole -= n * (pole * n).sum(1, keepdims=True)
     pole /= np.maximum(np.linalg.norm(pole, axis=1), 1e-9)[:, None]
     along = (l1 ** 2 - l2 ** 2 + d ** 2) / (2 * d)
     K2 = H + n * along[:, None] + pole * np.sqrt(np.maximum(0, l1 ** 2 - along ** 2))[:, None]
@@ -669,7 +686,33 @@ def solve_arm(seq, side, target, use, pole=None):
         way = continuous(qmul(qinv(seq.q[:, bone]), goal))
         if (way[:, 3:] * w).sum() < 0:
             way = -way
-        seq.q[:, bone] = qmul(seq.q[:, bone], qnorm(way * w + np.array([0, 0, 0, 1.]) * (1 - w)))
+        # A part of the whole turn, not a straight blend: that one hurries through the middle of a
+        # wide turn, and the forearm whirled.
+        size = np.linalg.norm(way[:, :3], axis=1)
+        whole = 2 * np.arctan2(size, way[:, 3])
+        seq.q[:, bone] = qmul(seq.q[:, bone], qaxis(way[:, :3] + np.array([1e-12, 0, 0]), whole * w[:, 0]))
+
+
+def posture(seq, pelvis=None, chest=None, neck=None):
+    """How he holds himself. The marker sets of the takes put the spine of an upright man anywhere
+    between 10 degrees back and 25 degrees forward, and a chest behind the pelvis reads as a belly.
+    The middle lean (degrees, forward is positive) of the three bones is brought to the given one;
+    the arms and the legs keep their own way."""
+    pos, world = seq.fk()
+    front = qrot(world[:, 0], FRONT)
+    front[:, 2] = 0
+    front /= np.maximum(np.linalg.norm(front, axis=1), 1e-6)[:, None]
+    new = world.copy()
+    for bone, wanted in ((0, pelvis), (1, chest), (2, neck)):
+        if wanted is None:
+            continue
+        up = qrot(world[:, bone], UP)
+        now = np.median(np.arctan2((up * front).sum(1), up[:, 2]))
+        new[:, bone] = qmul(world[:, bone], qaxis(np.array([1., 0, 0]), np.full(len(seq), math.radians(wanted) - now)))
+    for bone, parent in enumerate(PARENT):
+        seq.q[:, bone] = new[:, bone] if parent < 0 else qmul(qinv(new[:, parent]), new[:, bone])
+    seq.q = continuous(seq.q)
+    return seq
 
 
 def calm(seq, sigma=1.8):
@@ -679,6 +722,42 @@ def calm(seq, sigma=1.8):
     for b in (2, 3, 4, 5, 6):
         seq.q[:, b] = qnorm(gaussian(q[:, b], sigma))
     return seq
+
+
+def settle(seq, limit=5.):
+    """A straight leg or a folded arm has no plane of its own: solved for one frame this way and for
+    the next that way, the bone spins round its own length at once and the cloth with it. The spin is
+    spread over the tenths of a second beside it. Knees, boots, elbows and hands stay where they are.
+    Returns the greatest such spin that was found (degrees in a hundredth of a second)."""
+    found = 0.
+    for bone, end in ((7, OFFSETS[9]), (8, OFFSETS[10]), (9, OFFSETS[11]), (10, OFFSETS[12]),
+                      (3, OFFSETS[5]), (4, OFFSETS[6]), (5, HAND), (6, HAND)):
+        for sigma in (5., 8., 12.):
+            _, world = seq.fk()
+            w = continuous(world[:, bone])
+            along = qrot(w, end / np.linalg.norm(end))
+            rest = qmul(qmul(w[1:], qinv(w[:-1])), qinv(qbetween(along[:-1], along[1:])))
+            rest = np.where(rest[:, 3:] < 0, -rest, rest)
+            spin = np.degrees(2 * np.arctan2((rest[:, :3] * along[1:]).sum(1), rest[:, 3]))
+            padded = np.pad(np.abs(spin), 9, mode='edge')
+            near = np.median([padded[k:k + len(spin)] for k in (0, 1, 2, 3, 15, 16, 17, 18)], 0)
+            hot = np.nonzero(np.abs(spin) > limit + near * 1.6)[0]
+            if not len(hot):
+                break
+            found = max(found, float(np.abs(spin[hot]).max()))
+            angle = np.concatenate([[0.], np.cumsum(spin)])
+            use = np.zeros(len(w))
+            wide = int(3 * sigma) + 10
+            for i in hot:
+                a, z = max(0, i - wide), min(len(w), i + wide + 2)
+                use[a:z] = np.maximum(use[a:z], smooth((wide + .5 - np.abs(np.arange(a, z) - i - .5)) / 10.))
+            fix = np.radians((gaussian(angle, sigma) - angle) * use)
+            new = qmul(qaxis(along, fix), w)
+            child = [k for k, p in enumerate(PARENT) if p == bone]
+            seq.q[:, bone] = qmul(qinv(world[:, PARENT[bone]]), new)
+            for k in child:
+                seq.q[:, k] = qmul(qinv(new), world[:, k])
+    return found
 
 
 def lock_feet(seq, ease=7, lift=True):
@@ -840,7 +919,11 @@ def write_film(path, tracks, rate=50):
             blob.append(data.tobytes())
             continue
         if isinstance(seq, Seq):
-            seq = calm(seq.copy())
+            seq = seq.copy()
+            found = settle(seq)
+            if found:
+                print('   %-12s a bone spun by %.0f degrees at once: settled' % (name, found))
+            seq = calm(seq)
             root, q = seq.root[::step], continuous(seq.q[::step])
         else:
             root, q = seq[::step, :3], continuous(seq[::step, None, 3:])

@@ -2209,7 +2209,7 @@ void Process(Gui2WindowManager* manager) {
       trailerRun = true;
       filmFrame = -1;
       filmWritten = 0;
-      filmRecording = command.value == "record";  // into a video, frame by frame (UFGFilmRecorder)
+      filmRecording = command.value == "record";  // frame by frame: tools/film on the PC preview
       worldFrames = 0;
       renderError = 0;
       page->CreatePage(e_PageID_LoadingMatch);
@@ -3195,7 +3195,6 @@ void Publish(Gui2WindowManager* manager) {
       out << ",\"trailerMs\":" << int(match->TrailerMs())
           << ",\"trailerRuns\":"
           << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game ? "true" : "false")
-          << ",\"trailerRecording\":" << (filmRecording.load() ? "true" : "false")
           << ",\"trailerPlan\":[";
       const auto plan = match->TrailerPlan();
       for (size_t i = 0; i < plan.size(); ++i)

@@ -577,6 +577,8 @@ protected:
 
   boost::intrusive_ptr<Sound> crowd01;
   boost::intrusive_ptr<Sound> crowd02;
+  boost::intrusive_ptr<Sound> standCall;
+  unsigned long standCallSerial = 0;  // the goal it was called for
 
   std::vector<std::unique_ptr<ReplaySpatial>> replay;
   blunted::circular_buffer<ReplayBallTouchesNetFrame> replayBallTouchesNetFrames;

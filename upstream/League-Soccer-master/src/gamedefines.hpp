@@ -171,6 +171,7 @@ struct PlayerCommand {
     2: inverse celebration (feeling bad)
     3: referee showing card
     4: assistant referee signalling offside (2027.53)
+    41-44: the feints (2027.58, feint.hpp); Humanoid::StartFeint picks them, no command does
   */
 
   PlayerCommand() {

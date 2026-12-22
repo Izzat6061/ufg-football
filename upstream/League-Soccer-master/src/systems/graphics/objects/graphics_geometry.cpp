@@ -104,6 +104,8 @@ void LoadMaterials(Renderer3D* renderer3D, const Material* material,
     r3dMaterial.adBoard = (ident.rfind("ad_", 0) == 0 && ident.rfind("ad_placeholder", 0) != 0) ||
                           ident.find("textures/adboards/") != std::string::npos;
     r3dMaterial.adBoardAtlas = ident.find("ad_led_atlas") != std::string::npos;
+    if (material->mobileSkin && ident.find("kit") != std::string::npos)
+      r3dMaterial.bodyPart = 1;
 
     bool texAlreadyThere = false;
     diffuseTexture = ResourceManagerPool::GetInstance()

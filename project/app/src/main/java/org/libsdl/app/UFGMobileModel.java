@@ -96,10 +96,10 @@ final class UFGMobileModel {
   /** 2027 career (footballer / coach); careerLive = mode of the running career match. */
   final Career career = new Career();
   int careerLive;
-  // 2027.57 the trailer: ms of the film, whether it moves, whether it is being recorded, its cuts
+  // 2027.57 the live trailer: ms of the film, whether it moves, its cuts
   // (UFGTrailerFilm.TITLE ..) and the surnames of the five players.
   int trailerMs;
-  boolean trailerRuns, trailerRecording;
+  boolean trailerRuns;
   int[] trailerPlan;
   String[] trailerNames;
   static final class Career {

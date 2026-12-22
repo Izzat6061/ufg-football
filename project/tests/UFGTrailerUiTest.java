@@ -8,11 +8,12 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * 2027.57: what is drawn over the trailer (UFGTrailerFilm), on screens of three shapes and in the
- * video: no words but the name of the game and of the five players, every cut of the opening behind
- * the closed curtain, no black transition, nothing over the football itself, the same layer on the
- * screen and in the video. Then the clock between two snapshots, the sound's corrections, the
- * quality while watching and recording. Usage: UFGTrailerUiTest <assets dir> <output dir>.
+ * What is drawn over the trailer (UFGTrailerFilm), on screens of three shapes and in the video: no
+ * words but the name of the game and of the five players, the coloured backdrop only at the title
+ * and at the last emblem (2027.58: it looked like a fault when it came again and again), nothing
+ * over the football itself. Then the question, the player's picture and button, the copy for the
+ * gallery, the clock between two snapshots, the sound's corrections and the frame rate of the live
+ * trailer. Usage: UFGTrailerUiTest <assets dir> <output dir>.
  */
 public final class UFGTrailerUiTest {
   static void check(boolean ok, String message) {
@@ -84,18 +85,20 @@ public final class UFGTrailerUiTest {
     film.set(null, STARS);
     final int[] plan = film.plan;
     final int[][] sizes = {{2400, 1080}, {1600, 720}, {1280, 800}, {1920, 1080}};
-    List<Integer> cuts = new ArrayList<>();
-    for (int cut : UFGTrailerFilm.CURTAINS)
-      cuts.add(cut);
-    cuts.add(plan[UFGTrailerFilm.TITLE]);
-    cuts.add(plan[UFGTrailerFilm.ATTACK]);
-    for (int[] size : sizes)
-      for (int cut : cuts)
-        for (int off = -33; off <= 33; off += 33) {  // a frame of the screen earlier or later
+    for (int[] size : sizes) {
+      for (float ms : new float[] {40, 1500, plan[UFGTrailerFilm.TITLE], plan[UFGTrailerFilm.LAST] + 320, plan[UFGTrailerFilm.LAST] + 2500}) {
+        BufferedImage image = draw(film, size[0], size[1], ms, null);
+        check(closed(image), "the backdrop stands at " + ms + " " + size[0]);
+        if (ms > 1000)
+          check(light(image) > 24, "a coloured backdrop, not black, at " + ms);
+      }
+      // Every cut in between is a plain one: the picture is free on both sides of it.
+      for (int cut : new int[] {8800, 11800, 14000, 18000, 20550, plan[UFGTrailerFilm.ATTACK]})
+        for (int off = -340; off <= 340; off += 34) {
           BufferedImage image = draw(film, size[0], size[1], cut + off, null);
-          check(closed(image), "curtain open at the cut " + cut + " " + size[0]);
-          check(light(image) > 24, "a black transition at " + cut);
+          check((image.getRGB(size[0] * 3 / 4, size[1] / 2) >>> 24) == 0, "something over the cut " + cut + " " + off);
         }
+    }
     // Every word of the film.
     List<String> words = new ArrayList<>();
     for (int ms = 0; ms < plan[UFGTrailerFilm.END]; ms += 97)
@@ -110,55 +113,80 @@ public final class UFGTrailerUiTest {
       check(words.contains(star.toUpperCase(java.util.Locale.ROOT)), "no name: " + star);
     check(words.contains("FOOTBALL") && words.contains("27"), "the name of the game");
     // The football is not covered, neither on the screen nor in the video.
-    for (int ms = plan[UFGTrailerFilm.ATTACK] + 400; ms < plan[UFGTrailerFilm.LAST]; ms += 500) {
+    for (int ms = plan[UFGTrailerFilm.ATTACK]; ms < plan[UFGTrailerFilm.LAST]; ms += 500) {
       check(!film.visible(ms), "something over the football at " + ms);
       check((draw(film, 960, 432, ms, null).getRGB(480, 216) >>> 24) == 0, "the picture is free at " + ms);
     }
-    check(film.moving(plan[UFGTrailerFilm.LAST] - 30) && !film.moving(40000), "drawn at full rate only when needed");
+    check(film.moving(plan[UFGTrailerFilm.LAST] - 30) && !film.moving(plan[UFGTrailerFilm.ATTACK] + 7000), "drawn at full rate only when needed");
     check(film.frames() == Math.round(plan[UFGTrailerFilm.END] * .06f), "frames of the video");
-    final float[] shown = {700, 2600, 3480, 8720, 8800, 8930, 23900, 25600, 31720, 32400, 33120, plan[7] + 260, plan[7] + 1900};
+    final float[] shown = {700, 2600, 3480, 3560, 23900, 25600, 31700, 31900, plan[UFGTrailerFilm.LAST] + 160, plan[UFGTrailerFilm.LAST] + 1900};
     for (int i = 0; i < shown.length; i++) {
       ImageIO.write(draw(film, 1600, 720, shown[i], null), "png", new File(out, String.format("trailer_%02d.png", i)));
     }
-    ImageIO.write(draw(film, 1920, 1080, 2600, null), "png", new File(out, "video_title.png"));
+    ImageIO.write(draw(film, UFGTrailerFilm.WIDTH, UFGTrailerFilm.HEIGHT, 2600, null), "png", new File(out, "video_title.png"));
     question(out);
+    player(out);
+    copy();
     clock();
     sound();
     quality();
-    System.out.println("PASS UFGTrailerUiTest " + cuts.size() + " cuts x " + sizes.length + " shapes, "
+    System.out.println("PASS UFGTrailerUiTest " + sizes.length + " shapes, "
         + words.size() + " words, " + film.frames() + " frames");
   }
-  /** The question before the trailer and the bar while it is recorded. */
+  /** The question before the trailer; nothing of the game's own over the live trailer. */
   static void question(File out) throws Exception {
     UFGMobileScene scene = new UFGMobileScene();
     UFGMobileModel m = UFGMobilePreview.model();
     m.kind = "settings";
     m.showAbout = true;
     scene.trailerAsk = true;
-    for (int pass = 0; pass < 2; pass++) {
-      BufferedImage image = new BufferedImage(1600, 720, BufferedImage.TYPE_INT_ARGB);
-      Graphics2D g = image.createGraphics();
-      g.scale(1.2, 1.2);
-      scene.render(new UFGMobilePreview.Surface(g, assets), m, 1600 / 1.2f, 600);
-      g.dispose();
-      ImageIO.write(image, "png", new File(out, pass == 0 ? "ask.png" : "recording.png"));
-      if (pass == 0) {
-        int answers = 0;
-        for (UFGMobileScene.Hit hit : scene.hits)
-          answers += "local.trailer".equals(hit.id) ? 1 : 0;
-        check(answers == 3 && scene.hits.size() == 3, "record, watch, cancel - nothing else can be pressed");
-        m.kind = "trailer";
-        m.trailerRecording = true;
-        m.trailerPlan = new UFGTrailerFilm().plan;
-        m.trailerMs = 30000;
-        scene.trailerAsk = false;
-      } else {
-        check(scene.hits.size() == 1 && scene.hits.get(0).id.equals("local.trailerStop"), "the recording can be stopped");
-        m.trailerRecording = false;
-        scene.render(new UFGMobilePreview.Surface(image.createGraphics(), assets), m, 1333, 600);
-        check(scene.hits.isEmpty(), "a clean film while it is watched");
+    BufferedImage image = new BufferedImage(1600, 720, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g = image.createGraphics();
+    g.scale(1.2, 1.2);
+    scene.render(new UFGMobilePreview.Surface(g, assets), m, 1600 / 1.2f, 600);
+    g.dispose();
+    ImageIO.write(image, "png", new File(out, "ask.png"));
+    String answers = "";
+    for (UFGMobileScene.Hit hit : scene.hits)
+      answers += hit.id + "=" + hit.value + " ";
+    check(answers.equals("local.trailer=watch local.trailer=save local.trailer= "), "watch, save, cancel - nothing else: " + answers);
+    scene.trailerAsk = false;
+    m.kind = "trailer";
+    scene.render(new UFGMobilePreview.Surface(image.createGraphics(), assets), m, 1333, 600);
+    check(scene.hits.isEmpty(), "a clean film");
+  }
+  /** The picture of the video on the screen and the button that a touch brings up. */
+  static void player(File out) throws Exception {
+    int[] wide = UFGTrailerFilm.fit(2400, 1080), tall = UFGTrailerFilm.fit(1920, 1200), long_ = UFGTrailerFilm.fit(2700, 1080);
+    check(wide[0] == 2400 && wide[1] == 1000 && tall[0] == 1920 && tall[1] == 800, "the whole width");
+    check(long_[1] == 1080 && long_[0] == 2592, "a very long screen: the whole height");
+    BufferedImage image = new BufferedImage(1600, 720, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setColor(new java.awt.Color(0x2c6a34));
+    g.fillRect(0, 26, 1600, 667);
+    g.scale(1.2, 1.2);
+    UFGTrailerFilm.close(new UFGMobilePreview.Surface(g, assets), 1600 / 1.2f, 1, false);
+    g.dispose();
+    ImageIO.write(image, "png", new File(out, "close.png"));
+    check(UFGTrailerFilm.closeHit(1333, 1200, 50) && !UFGTrailerFilm.closeHit(1333, 600, 50) && !UFGTrailerFilm.closeHit(1333, 1200, 300), "the button");
+    File video = new File(assets, UFGFilmActivity.FILM);
+    if (video.exists())
+      check(video.length() > 20_000_000 && video.length() < 95_000_000, "size of the film " + video.length());
+  }
+  static void copy() throws Exception {
+    byte[] film = new byte[700_001];
+    new java.util.Random(5).nextBytes(film);
+    java.io.ByteArrayOutputStream to = new java.io.ByteArrayOutputStream();
+    // an input that hands out odd pieces, like a file inside an APK
+    long n = UFGFilmCopy.pump(new java.io.ByteArrayInputStream(film) {
+      @Override
+      public synchronized int read(byte[] b, int at, int length) {
+        return super.read(b, at, Math.min(length, 33_333));
       }
-    }
+    }, to);
+    check(n == film.length && java.util.Arrays.equals(film, to.toByteArray()), "byte for byte");
+    check(UFGFilmCopy.name(new java.util.Date(0)).matches("UFG_Football_27_\\d{8}_\\d{6}\\.mp4"), "the name of the file");
   }
   static void clock() {
     UFGTrailerFilm.Clock clock = new UFGTrailerFilm.Clock();
@@ -187,22 +215,16 @@ public final class UFGTrailerUiTest {
     check(UFGTrailerMusic.correction(5000, 5400, 9000) == 5400, "pulled back to the picture");
     check(UFGTrailerMusic.correction(5000, 5400, 300) < 0, "not again at once");
     check(UFGTrailerMusic.level(.5f) > .5f && UFGTrailerMusic.level(0) == 0 && UFGTrailerMusic.level(1) == 1, "levels");
-    int[] wide = UFGFilmRecorder.picture(2400, 1080), tall = UFGFilmRecorder.picture(1920, 1200);
-    check(wide[2] == 1920 && wide[3] == 864 && wide[1] == 108, "the whole width of the phone's picture");
-    check(tall[3] == 1200 && tall[1] == -60, "a taller picture is centred");
-    check(1920 / UFGTrailerFilm.SCOPE < wide[3], "the film's strip is filled");
   }
   static void quality() {
     UFGFilmMode film = new UFGFilmMode();
-    check(film.surface(1) == 1 && film.engine(2) == 2 && film.fps(30) == 30, "off: the player's setting");
-    check(film.start(1000, false) && !film.start(1200, false), "one change at the press");
-    check(film.surface(0) == 0 && film.surface(2) == 2 && film.fps(30) == 60, "watched: own quality, 60 fps");
-    check(film.start(1300, true) && film.surface(0) == 2 && film.engine(1) == 2, "recorded: the best");
+    check(film.fps(30) == 30, "off: the player's setting");
+    check(film.start(1000) && !film.start(1200) && film.fps(30) == 60, "60 fps from the press on");
     check(!film.screen("settings", 2000) && !film.screen("loading", 3000), "still loading");
     check(!film.screen("trailer", 9000) && film.on(), "the film");
     check(film.screen("settings", 70000) && !film.on(), "the menu is back");
-    check(!film.screen("home", 71000) && film.surface(1) == 1, "restored once");
-    film.start(1000, true);
+    check(!film.screen("home", 71000) && film.fps(30) == 30, "restored once");
+    film.start(1000);
     check(film.screen("home", 200000), "a press that led nowhere is forgotten");
   }
 }

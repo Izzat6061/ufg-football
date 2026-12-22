@@ -98,6 +98,8 @@ public final class UFGActivity extends SDLActivity {
     super.onActivityResult(request, result, data);
     if (request == UFGSaveBackup.SAVE || request == UFGSaveBackup.OPEN)
       UFGSaveBackup.result(this, request, result, data);
+    if (request == FILM_REQUEST)
+      filmClosed(result);
     if (request == 2014 || request == 2015) {
       Runnable done = revealDone;
       revealDone = null;
@@ -119,23 +121,35 @@ public final class UFGActivity extends SDLActivity {
     if (trailerMusic != null)
       trailerMusic.update(shown, runs, filmMs, volume, android.os.SystemClock.uptimeMillis());
   }
-  static final int STORAGE_REQUEST = 2757;
+  static final int STORAGE_REQUEST = 2757, FILM_REQUEST = 2016;
   @Override
   public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
     if (request == STORAGE_REQUEST) {
       if (mobile != null)
-        mobile.recordTrailer(false);
+        mobile.saveTrailer(false);
       return;
     }
     super.onRequestPermissionsResult(request, permissions, results);
   }
-  /** 2027.57: called by the game's render thread for every frame of a recorded film. */
-  static boolean filmFrame(int index, int width, int height) {
-    if (index == 0)
-      UFGFilmRecorder.collect();
-    return UFGFilmRecorder.frame(index, width, height);
+  private boolean filmOpen;
+  /** 2027.58: the trailer is a finished film; the game stands still behind its window. */
+  void watchFilm() {
+    if (filmOpen)
+      return;
+    filmOpen = true;
+    try {
+      startActivityForResult(new android.content.Intent(this, UFGFilmActivity.class), FILM_REQUEST);
+      overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    } catch (RuntimeException e) {
+      android.util.Log.e("UFGFilm", "the player did not open", e);
+      filmClosed(UFGFilmActivity.FAILED);
+    }
   }
-  static native void nativeFilmRecorder();  // project/jni/mobile_film.cpp keeps this class
+  private void filmClosed(int result) {
+    filmOpen = false;
+    if (result == UFGFilmActivity.FAILED && mobile != null)
+      mobile.liveTrailer();
+  }
   void menuMusicLoading() {
     if (menuMusic != null)
       menuMusic.loading();
@@ -219,11 +233,6 @@ public final class UFGActivity extends SDLActivity {
     UFGScreen.immersive(this);  // 2027.23: under the notch / punch hole on every phone
     menuMusic = new UFGMenuMusic(this);
     trailerMusic = new UFGTrailerMusic(this);
-    try {
-      nativeFilmRecorder();
-    } catch (UnsatisfiedLinkError ignored) {
-      // without it the trailer can be watched, not recorded
-    }
     room = new UFGRoomController(this);
     controls = new UFGControls(this);
     mobile = new UFGMobileView(this, controls);
@@ -412,7 +421,6 @@ public final class UFGActivity extends SDLActivity {
       menuMusic.foreground(false);
     if (trailerMusic != null)
       trailerMusic.foreground(false);
-    UFGFilmRecorder.cancel("Игра была свёрнута: запись остановлена, видео не сохранено.");
     if (startup != null)
       startup.suspend();
     if (mobile != null)

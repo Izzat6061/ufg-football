@@ -80,7 +80,7 @@ final class UFGSurface extends SDLSurface {
     super.onDetachedFromWindow();
   }
   void setQuality(int value) {
-    value = Math.max(0, Math.min(UFGFilmMode.DISPLAY, value));  // 3: the trailer on high
+    value = Math.max(0, Math.min(2, value));
     if (quality != value) {
       quality = value;
       dynamicScale = savedScale(quality);

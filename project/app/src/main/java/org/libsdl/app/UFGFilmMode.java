@@ -2,20 +2,18 @@
 package org.libsdl.app;
 
 /**
- * How the trailer is drawn, from the press of the button until the menu is back. Watched (2027.57):
- * the player's own quality at 60 frames a second - a sharper picture that stutters is no film.
- * Recorded: the highest quality, however long a frame takes; the video runs at 60 all the same.
+ * How the live trailer is drawn, from the press of the button until the menu is back (only on a
+ * phone that cannot play the video, UFGFilmActivity): the player's own quality at 60 frames a
+ * second - a sharper picture that stutters is no film.
  */
 final class UFGFilmMode {
-  static final int DISPLAY = 3;  // UFGRenderBudget: the display's own pixels, up to 1440 lines
   private static final long TIMEOUT_MS = 90000;  // the press never led to a film
-  private boolean on, seen, record;
+  private boolean on, seen;
   private long since;
-  /** Both return true when the quality has to be applied again. */
-  boolean start(long nowMs, boolean recorded) {
-    final boolean change = !on || record != recorded;
+  /** Both return true when the frame rate has to be applied again. */
+  boolean start(long nowMs) {
+    final boolean change = !on;
     on = true;
-    record = recorded;
     seen = false;
     since = nowMs;
     return change;
@@ -36,12 +34,6 @@ final class UFGFilmMode {
   }
   boolean on() {
     return on;
-  }
-  int surface(int quality) {
-    return on && record ? 2 : quality;
-  }
-  int engine(int quality) {
-    return on && record ? 2 : quality;
   }
   int fps(int chosen) {
     return on ? 60 : chosen;

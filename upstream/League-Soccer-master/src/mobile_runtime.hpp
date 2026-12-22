@@ -93,9 +93,9 @@ inline float SoftCutDip() {
   const float t = 1.f - away / half;
   return t * t * (3.f - 2.f * t);
 }
-// 2027.57 the film of the trailer (mobiletrailer.hpp). While it is recorded the film only goes on by
-// one frame when the last one has been written: filmFrame is the one being drawn, filmWritten the
-// number of frames the recorder has (project/jni/mobile_film.cpp).
+// The film of the trailer (mobiletrailer.hpp). While it is shot (tools/film, only on the PC preview)
+// it goes on by one frame when the last one has been written: filmFrame is the one being drawn,
+// filmWritten the number of frames that are done.
 constexpr int kFilmRate = 60;
 inline std::atomic<bool> filmRecording{false}, filmShown{false};  // filmShown: its page is open
 inline std::atomic<int> filmFrame{-1}, filmWritten{0};

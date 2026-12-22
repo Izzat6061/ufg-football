@@ -134,7 +134,6 @@ final class UFGModelParser {
     m.actualMs = root.optInt("actualMs", m.introMs);
     m.trailerMs = root.optInt("trailerMs");
     m.trailerRuns = root.optBoolean("trailerRuns");
-    m.trailerRecording = root.optBoolean("trailerRecording");
     JSONArray cuts = root.optJSONArray("trailerPlan"), stars = root.optJSONArray("trailerNames");
     if (cuts != null && cuts.length() >= UFGTrailerFilm.PLAN) {
       m.trailerPlan = new int[cuts.length()];

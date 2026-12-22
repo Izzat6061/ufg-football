@@ -7,7 +7,7 @@ final class UFGGestureState {
                    DASH_PRESS = 7, MATCHUP = 8, CLEAR = 9;
   static final long PULSE_MS = 48;
   static final int THROUGH_FLAG = 1024, CLEAR_FLAG = 2048, DRIVEN_FLAG = 4096, LOFT_FLAG = 16384,
-                   CANNON_FLAG = 8192;
+                   CANNON_FLAG = 8192, FLICK_FLAG = 32768;
   private static final int PASS_FLAGS = THROUGH_FLAG | CLEAR_FLAG | DRIVEN_FLAG | LOFT_FLAG | CANNON_FLAG;
   private static final int[] MASK = {1, 2, 4, 16, 512, 0, 32, 528, 128, 8};
   private static final class Finger {
@@ -241,9 +241,12 @@ final class UFGGestureState {
         // towards the ball for as long as the finger stays down (native KeeperRush, bit 4).
         if (f.action == MATCHUP && f.mode == 2)
           f.mask = 4;
-        // 2026.21.10 feint: a sideways swipe on Sprint cuts the ball sharply to the side.
+        // 2027.58 feints: a sideways swipe on Sprint is a stepover (or his own feint), a swipe up
+        // the rainbow flick (feint.hpp).
         if (f.action == SPRINT && f.mode == 3)
           f.mask |= 64;
+        if (f.action == SPRINT && f.mode == 1)
+          f.mask |= 64 | FLICK_FLAG;
       }
     }
   }

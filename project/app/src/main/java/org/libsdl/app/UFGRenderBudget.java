@@ -18,12 +18,11 @@ final class UFGRenderBudget {
   private static int[] budget(int displayW, int displayH, int quality) {
     if (displayW <= 0 || displayH <= 0)
       return new int[] {2, 2};
-    int tier = Math.max(0, Math.min(UFGFilmMode.DISPLAY, quality));
+    int tier = Math.max(0, Math.min(2, quality));
     // 2026.21: High = FullHD + 4x MSAA (was up to QHD), Balanced = 900p (new
     // default), Light = 720p. Adaptive scaling in UFGSurface works below these.
-    // 2027.56: the trailer on high uses the display's own pixels, up to 1440 lines (UFGFilmMode).
-    int limitLong = tier == 3 ? 3200 : tier == 2 ? 2400 : tier == 1 ? 2000 : 1600;
-    int limitShort = tier == 3 ? 1440 : tier == 2 ? 1080 : tier == 1 ? 900 : 720;
+    int limitLong = tier == 2 ? 2400 : tier == 1 ? 2000 : 1600;
+    int limitShort = tier == 2 ? 1080 : tier == 1 ? 900 : 720;
     int longSide = Math.max(displayW, displayH), shortSide = Math.min(displayW, displayH);
     float scale =
         Math.min(1f, Math.min(limitLong / (float) longSide, limitShort / (float) shortSide));

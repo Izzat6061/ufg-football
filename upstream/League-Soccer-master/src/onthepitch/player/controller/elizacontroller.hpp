@@ -49,6 +49,7 @@ public:
   virtual void Reset();
 
 protected:
+  unsigned long nextFeintLook_ms = 0;  // 2027.58
   ufg::MobileTacticCache mobileTactics;
   bool mobileTacticsEnabled=false,mobileTacticRefresh=false;
   int mobileTacticPossession=-1,mobileTacticRole=-1;

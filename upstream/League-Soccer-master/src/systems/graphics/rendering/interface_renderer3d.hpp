@@ -41,6 +41,7 @@ struct Renderer3DMaterial {
   bool cutout = true;   // 2027.53: the diffuse texture has holes (alpha < 0.12), alpha test needed
   bool goalNet = false;  // goalnetting.png: billows when the ball hits it
   bool goalFrame = false;  // 2027.56 the white posts and bar
+  int bodyPart = 0;        // of a player: 0 skin, 1 kit, -1 hair, eyes and boots (the film studio)
 };
 
 struct VertexBufferIndex {

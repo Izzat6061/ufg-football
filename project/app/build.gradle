@@ -12,8 +12,8 @@ android {
         manifestPlaceholders = [ufgAppLabel: phoneTestBuild ? 'UFG Football 2027 Test' : '@string/app_name', ufgTestUi: phoneTestBuild ? 'true' : 'false']
         minSdk 24
         targetSdk 34
-        versionCode 122
-        versionName '2027.57.0'
+        versionCode 123
+        versionName '2027.58.0'
         ndk { if (phoneTestBuild) { abiFilters 'arm64-v8a' } else { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
         if (!phoneTestBuild && !verifiedNativeBuild) {
             externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static'; targets 'main', 'SDL2' } }
@@ -51,7 +51,7 @@ android {
         }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
-    androidResources { noCompress += ['sqlite', 'anim', 'ase', 'wav', 'mp3', 'ogg'] }
+    androidResources { noCompress += ['sqlite', 'anim', 'ase', 'wav', 'mp3', 'ogg', 'm4a', 'mp4'] }
 }
 def listAssets = tasks.register('generateUfgAssetList') {
     inputs.files(fileTree('src/main/assets') { exclude 'asset_list.txt' })

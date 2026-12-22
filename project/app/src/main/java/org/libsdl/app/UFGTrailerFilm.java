@@ -2,24 +2,24 @@
 package org.libsdl.app;
 
 /**
- * 2027.57: everything drawn over the picture of the trailer - the opening title, the wipes, the
- * names in the close-ups, the emblem and the scope bars - as a function of the film's own time.
- * The screen (UFGMobileView) and the video (UFGFilmRecorder) call the same function, so the video
- * is the film. No words but the name of the game and of the five players; no black transitions:
- * the film changes behind a leaning curtain of night blue and crimson with golden edges.
+ * Everything drawn over the picture of the trailer - the opening title, the names in the close-ups
+ * and the last emblem - as a function of the film's own time. 2027.58: the film in the game is a
+ * finished video (UFGFilmActivity); these titles are laid over its frames by tools/film, and the
+ * live trailer (UFGMobileView), which is only shown when a phone cannot play the video, calls the
+ * same function. No words but the name of the game and of the five players. The coloured backdrop
+ * belongs to the title and to the last emblem; every other change is a plain cut on a drum.
  */
 final class UFGTrailerFilm {
   static final int FPS = 60;
   /** Indices of the JSON array "trailerPlan" (ufg::Match::TrailerPlan), ms of the film. */
-  static final int TITLE = 0, STARS = 1, STAR = 2, EMBLEM = 3, ATTACK = 4, STRIKE = 5, NET = 6, LAST = 7, END = 8;
-  static final int PLAN = 9, NAMES = 5;
-  /** Cuts of the opening that are made behind the curtain: the fan clubs, the banner, the walk-out. */
-  static final int[] CURTAINS = {8800, 14000, 18000};
+  static final int TITLE = 0, STARS = 1, STAR = 2, ATTACK = 3, STRIKE = 4, NET = 5, LAST = 6, END = 7;
+  static final int PLAN = 8, NAMES = 5;
   static final float SCOPE = 2.39f;
+  static final int WIDTH = 1920, HEIGHT = 800;  // the picture of the video
   static final int CURTAIN_MS = 620;  // from edge to edge
   private static final int NIGHT = 0xff070c26, BLUE = 0xff10276b, CRIMSON = 0xffa30f2b, GOLD = 0xffffc857;
 
-  volatile int[] plan = {3400, 23100, 1700, 31600, 33000, 47770, 52080, 64830, 70430};
+  volatile int[] plan = {3400, 23100, 1700, 32000, 56940, 61250, 74000, 79600};
   volatile String[] names = {"", "", "", "", ""};
 
   void set(int[] plan, String[] names) {
@@ -32,39 +32,26 @@ final class UFGTrailerFilm {
     return Math.round(plan[END] * FPS / 1000f);
   }
   // --- what moves when ------------------------------------------------------------------------
-  /** How far the curtain has travelled: 0 not yet there, .5 closed, 1 gone. */
-  static float curtain(float ms, float cut) {
-    return Math.max(0, Math.min(1, (ms - cut) / CURTAIN_MS + .5f));
-  }
-  /** The backdrop of a title: 0..1 travel like the curtain, .5 while it stands. */
+  /** How far the backdrop has travelled: 0 not yet there, .5 it stands, 1 gone; -1 far from it. */
   private float backdrop(float ms) {
     if (ms < plan[TITLE] + CURTAIN_MS)  // it stands from the first frame
       return .5f + Math.max(0, (ms - plan[TITLE]) / CURTAIN_MS);
-    if (ms > plan[EMBLEM] - 60 && ms < plan[ATTACK] + CURTAIN_MS)
-      return ms < plan[ATTACK] ? Math.min(.5f, (ms - plan[EMBLEM] + 60) / CURTAIN_MS)
-                               : .5f + (ms - plan[ATTACK]) / CURTAIN_MS;
     if (ms > plan[LAST])
       return Math.min(.5f, (ms - plan[LAST]) / CURTAIN_MS);
     return -1;
   }
   /** Something is on the picture at this time (the video uploads its layer only then). */
   boolean visible(float ms) {
-    if (backdrop(ms) > 0 && backdrop(ms) < 1 || star(ms) >= 0)
-      return true;
-    for (int cut : CURTAINS)
-      if (Math.abs(ms - cut) < CURTAIN_MS / 2f)
-        return true;
-    return false;
+    return backdrop(ms) > 0 && backdrop(ms) < 1 || star(ms) >= 0;
   }
   /** It changes from frame to frame now: the screen has to be drawn at full rate. */
   boolean moving(float ms) {
     return visible(ms) || visible(ms + 60);
   }
   private int star(float ms) {
-    if (ms < plan[STARS] || ms >= plan[EMBLEM] || plan[STAR] <= 0)
+    if (ms < plan[STARS] || ms >= plan[ATTACK] || plan[STAR] <= 0)
       return -1;
-    int i = (int) ((ms - plan[STARS]) / plan[STAR]);
-    return i < NAMES ? i : -1;
+    return Math.min(NAMES - 1, (int) ((ms - plan[STARS]) / plan[STAR]));  // the last one stays longer
   }
   // --- drawing --------------------------------------------------------------------------------
   /** The whole screen is w x h; the picture of the film is the 2.39 : 1 strip in its middle. */
@@ -72,21 +59,15 @@ final class UFGTrailerFilm {
     final float ph = Math.min(h, w / SCOPE), top = (h - ph) / 2, k = ph / 640;
     final int star = star(ms);
     if (star >= 0 && names[star] != null && !names[star].isEmpty())
-      name(s, w, top, ph, k, names[star], ms - plan[STARS] - star * plan[STAR]);
-    for (int cut : CURTAINS) {
-      float t = curtain(ms, cut);
-      if (t > 0 && t < 1)
-        cloth(s, w, top, ph, k, t, ms);
-    }
+      name(s, w, top, ph, k, names[star], ms - plan[STARS] - star * plan[STAR],
+          star < NAMES - 1 ? plan[STAR] : plan[ATTACK] - plan[STARS] - star * plan[STAR]);
     final float back = backdrop(ms);
     if (back > 0 && back < 1) {
       float x = cloth(s, w, top, ph, k, back, ms);
       if (ms < plan[TITLE] + CURTAIN_MS)
-        emblem(s, w / 2 + x, top + ph / 2, k, ms - 250, w, 1);
-      else if (ms > plan[LAST])
-        emblem(s, w / 2 + x, top + ph / 2, k, ms - plan[LAST] - 330, w, 1);
+        emblem(s, w / 2 + x, top + ph / 2, k, ms - 250);
       else
-        emblem(s, w / 2 + x, top + ph / 2, k * .86f, ms - plan[EMBLEM] - 130, w, 1.9f);
+        emblem(s, w / 2 + x, top + ph / 2, k, ms - plan[LAST] - 330);
     }
     // The first and the last moment: light comes up, light goes out.
     final float dark = Math.max(1 - ms / 420f, (ms - (plan[END] - 620)) / 560f);
@@ -100,12 +81,12 @@ final class UFGTrailerFilm {
   private static float[] xs(float x, float width, float lean) {
     return new float[] {x + lean, x + width + lean, x + width - lean, x - lean};
   }
-  /** The curtain at t; returns how far its middle is from the middle of the screen. */
+  /** The backdrop at t; returns how far its middle is from the middle of the screen. */
   private float cloth(UFGMobileScene.Surface s, float w, float top, float ph, float k, float t, float ms) {
     top -= 1;  // under the edges of the bars
     ph += 2;
     final float lean = ph * UFGMenuKit.LEAN / 2 * 1.6f, cover = w * 1.12f + 2 * lean, edge = 26 * k;
-    // It comes fast, is closed for a tenth of a second and leaves fast: the cut is never seen.
+    // It comes fast, stands and leaves fast.
     float d = (t - .5f) * 2, a = Math.max(0, Math.abs(d) - .16f) / .84f;
     final float x = Math.signum(d) * (float) Math.pow(a, 1.55) * (cover / 2 + w / 2 + lean + edge * 3);
     final float left = w / 2 + x - cover / 2;
@@ -123,8 +104,12 @@ final class UFGTrailerFilm {
       if (x1 > x0)
         s.shade(xs(x0, x1 - x0, lean), ys, i % 2 == 0 ? 0x1cffffff : 0x14ffd98a, 0x02ffffff, true);
     }
-    s.gradient(0, top, w, ph * .30f, 0, x == 0 ? 0x70030616 : 0, 0x00030616, true);
-    s.gradient(0, top + ph * .66f, w, ph * .34f, 0, 0x00030616, x == 0 ? 0x90030616 : 0, true);
+    // The shade above and below comes and goes softly, and only while the cloth covers the picture.
+    final float still = UFGMenuKit.smooth((.27f - Math.abs(d)) / .27f);
+    if (still > 0) {
+      s.gradient(0, top, w, ph * .30f, 0, UFGMobileScene.alpha(0xff030616, .44f * still), 0x00030616, true);
+      s.gradient(0, top + ph * .66f, w, ph * .34f, 0, 0x00030616, UFGMobileScene.alpha(0xff030616, .56f * still), true);
+    }
     // sparks of the evening
     for (int i = 0; i < 26; i++) {
       float life = (ms * (.00016f + .00005f * (i % 4)) + i * .37f) % 1f, px = left + cover * ((i * .6180f) % 1f);
@@ -138,8 +123,7 @@ final class UFGTrailerFilm {
     return x;
   }
   /** UFG, a golden line, FOOTBALL 27: the letters arrive one after another, light runs over them. */
-  private void emblem(UFGMobileScene.Surface s, float cx, float cy, float k, float age, float w, float pace) {
-    age *= pace;
+  private void emblem(UFGMobileScene.Surface s, float cx, float cy, float k, float age) {
     final String big = "UFG", word = "FOOTBALL", number = "27";
     // the year stands behind it all, huge and hardly seen
     final float ghost = UFGMenuKit.smooth(age / 900f), huge = 720 * k;
@@ -182,8 +166,9 @@ final class UFGTrailerFilm {
     }
   }
   /** The surname in a close-up: it slides in on its line and leaves before the cut. */
-  private void name(UFGMobileScene.Surface s, float w, float top, float ph, float k, String text, float age) {
-    final float in = UFGMenuKit.land((age - 120) / 380f), out = UFGMenuKit.smooth((age - (plan[STAR] - 230)) / 200f);
+  private void name(UFGMobileScene.Surface s, float w, float top, float ph, float k, String text, float age,
+      float length) {
+    final float in = UFGMenuKit.land((age - 120) / 380f), out = UFGMenuKit.smooth((age - (length - 230)) / 200f);
     final float a = Math.min(1, in * 1.3f) * (1 - out);
     if (a <= .01f)
       return;
@@ -199,6 +184,33 @@ final class UFGTrailerFilm {
     s.polygon(new float[] {x - 22 * k + bar * .11f, x - 13 * k + bar * .11f, x - 13 * k - bar * .11f, x - 22 * k - bar * .11f},
         new float[] {y - bar * .86f, y - bar * .86f, y + bar * .10f, y + bar * .10f}, UFGMobileScene.alpha(GOLD, a));
     s.displayShade(text, x, y, size, UFGMobileScene.alpha(0xffffffff, a), UFGMobileScene.alpha(0xffcfd6e6, a));
+  }
+
+  // --- the player of the video ----------------------------------------------------------------
+  /** The size of the picture on a screen of w x h: the whole width, or the whole height. */
+  static int[] fit(int w, int h) {
+    if (w <= 0 || h <= 0)
+      return new int[] {0, 0};
+    final float shape = WIDTH / (float) HEIGHT;
+    return w <= h * shape ? new int[] {w, Math.round(w / shape)} : new int[] {Math.round(h * shape), h};
+  }
+  private static final float CLOSE_W = 190, CLOSE_H = 58, CLOSE_TOP = 26;
+  private static float closeX(float w) {
+    return w * .95f - CLOSE_W;
+  }
+  /** The button that a touch brings up: it closes the film. */
+  static void close(UFGMobileScene.Surface s, float w, float light, boolean down) {
+    final float x = closeX(w), y = CLOSE_TOP, d = CLOSE_H * UFGMenuKit.LEAN / 2, c = y + CLOSE_H / 2, u = 8;
+    s.polygon(new float[] {x + d, x + CLOSE_W + d, x + CLOSE_W - d, x - d}, new float[] {y, y, y + CLOSE_H, y + CLOSE_H},
+        UFGMobileScene.alpha(down ? 0xffc8102a : 0xff101018, .86f * light));
+    final int white = UFGMobileScene.alpha(0xffffffff, light);
+    for (int i = -1; i < 2; i += 2)
+      s.polygon(new float[] {x + 30 - u - 1.6f, x + 30 - u + 1.6f, x + 30 + u + 1.6f, x + 30 + u - 1.6f},
+          new float[] {c - i * u, c - i * u, c + i * u, c + i * u}, white);
+    s.display("ЗАКРЫТЬ", x + 54, c + 11, 32, white);
+  }
+  static boolean closeHit(float w, float x, float y) {
+    return x > closeX(w) - 24 && y < CLOSE_TOP + CLOSE_H + 24;
   }
 
   /** The film's time between two snapshots of the native side (10 a second), always forward. */

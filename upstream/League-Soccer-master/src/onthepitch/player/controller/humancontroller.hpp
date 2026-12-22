@@ -66,7 +66,7 @@ protected:
   Vector3 mobileContainmentVelocity;
   unsigned long mobileDefenceTime=0,matchTimeForCut=0;
   unsigned long mobilePressHeldSince=0,mobilePressHelperNext=0;
-  unsigned long feintUntil=0;Vector3 feintDirection;  // 2026.21.10 sideways cut
+  void _AskFeint();  // 2027.58 (feint.hpp)
   bool setPieceAiming=false;Vector3 setPieceAim;unsigned long setPieceAimTime=0;  // aimed corners/free kicks
   // 2027.47 swipe shot: the taker performs a real kick; the swipe is kept until it is struck.
   bool swipeShotQueued=false;unsigned long swipeShotTime=0;

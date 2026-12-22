@@ -508,6 +508,17 @@ media/animations/special/001_linesman_offside.anim
 media/animations/special/002_linesman_offside_near.anim
 media/animations/special/003_linesman_offside_middle.anim
 media/animations/special/004_linesman_offside_far.anim
+media/animations/special/ufg_feint_drop_jog.anim
+media/animations/special/ufg_feint_drop_run.anim
+media/animations/special/ufg_feint_drop_slow.anim
+media/animations/special/ufg_feint_rainbow_jog.anim
+media/animations/special/ufg_feint_rainbow_run.anim
+media/animations/special/ufg_feint_step1_jog.anim
+media/animations/special/ufg_feint_step1_run.anim
+media/animations/special/ufg_feint_step1_slow.anim
+media/animations/special/ufg_feint_step2_jog.anim
+media/animations/special/ufg_feint_step2_run.anim
+media/animations/special/ufg_feint_step2_slow.anim
 media/animations/straight.anim.util
 media/animations/templates/dribbleD000.anim
 media/animations/templates/dribbleD045.anim
@@ -1365,6 +1376,7 @@ media/sounds/kick_02.wav
 media/sounds/kick_03.wav
 media/sounds/kick_04.wav
 media/sounds/kick_05.wav
+media/sounds/stand_call.wav
 media/sounds/whistle2.wav
 media/sounds/whistle3.wav
 media/sounds/whistle_full.wav
@@ -1425,6 +1437,7 @@ media/textures/ufg/ufg_tifo.jpg
 media/textures/white.png
 media/trailer/trailer_film.m4a
 media/trailer/ufg_cmu_walk_cycle.anim
+media/trailer/ufg_trailer.mp4
 media/ui/logo.png
 media/ui/menu_career.jpg
 media/ui/menu_match.jpg

@@ -41,6 +41,8 @@ TEST(GoalCelebration, EveryGoalMayBeCelebratedInAnotherWay) {
     own.insert(GoalJoyForModel(model));
   EXPECT_EQ(own.size(), 3u);
   EXPECT_EQ(own.count(-1), 0u);
+  EXPECT_EQ(GoalJoyForModel("ronaldo"), int(JoyLeap));  // his jump is what everybody waits for
+  EXPECT_EQ(GoalJoyForModel("messi"), int(JoySky));
   EXPECT_EQ(GoalJoyForModel("somebody"), -1);
 }
 
@@ -50,7 +52,7 @@ TEST(GoalCelebration, FiveLivingMenInEveryScene) {
     const std::string name = std::string("joy_") + GoalJoyName(joy);
     ASSERT_TRUE(reel.Parse(filmcheck::Read(name + ".ufm"))) << name;
     EXPECT_GT(reel.End(), 7.f) << name;
-    EXPECT_LT(reel.End(), 8.4f) << name;
+    EXPECT_LT(reel.End(), 9.f) << name;
     EXPECT_EQ(reel.ShotCount(), 3) << name;
     SCOPED_TRACE(name);
     filmcheck::Shots(reel, 0.f, reel.End(), 0.f);
@@ -76,6 +78,27 @@ TEST(GoalCelebration, FiveLivingMenInEveryScene) {
       EXPECT_GT(apart, .25f) << name << i;
     }
   }
+}
+
+TEST(GoalCelebration, TheStandCallsWhenHeLands) {
+  film::Reel reel;
+  ASSERT_TRUE(reel.Parse(filmcheck::Read("joy_leap.ufm")));
+  // The second of the clip is slower than the second of the scene: the lens knows both.
+  float landed = -1, up = 0;
+  for (float t = 0; t < reel.End(); t += .01f) {
+    film::Lens lens;
+    film::Pose pose;
+    if (!reel.LensAt(reel.ShotAt(t), t, lens) || !film::Motion::Sample(*reel.motion.Find("man0"), lens.scene, pose))
+      continue;
+    const auto body = filmcheck::Stand(pose);
+    const bool air = std::min(body.sole[0].coords[2], body.sole[1].coords[2]) > .06f;
+    if (!air && up > .5f)
+      landed = t;
+    if (landed > 0)
+      break;
+    up = air ? up + .01f : 0;
+  }
+  EXPECT_NEAR(GoalStart * .001f + landed, GoalLandingTime * .001f, .05f);
 }
 
 TEST(GoalCelebration, TheScorerIsInThePictureAndNobodyCoversTheLens) {

@@ -7,9 +7,9 @@ import android.media.MediaPlayer;
 import android.util.Log;
 
 /**
- * 2027.57: the sound of the trailer is one track, second for second the film (music, kicks, net,
- * stands: tools/audio/make_trailer_music.py). It is started where the picture is and pulled back to
- * it when the two drift apart. The recorder puts the same track into the video. UI thread only.
+ * 2027.57: the sound of the live trailer is one track, second for second the film (music, kicks,
+ * net, stands: tools/audio/make_trailer_music.py). It is started where the picture is and pulled
+ * back to it when the two drift apart. The video has the same track inside. UI thread only.
  */
 final class UFGTrailerMusic {
   static final String TRACK = "media/trailer/trailer_film.m4a";

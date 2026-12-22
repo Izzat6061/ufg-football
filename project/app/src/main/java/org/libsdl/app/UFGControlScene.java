@@ -312,6 +312,9 @@ final class UFGControlScene {
           String hint = "вверх: вдвоём";
           s.text(hint, x - s.measure(hint, hs, true) / 2, y - r * 1.14f, hs,
               down && state.mode(action) == 1 ? 0xffffd66b : 0xc8ffffff, true);
+        } else {  // 2027.58 feints: to either side a stepover, up the rainbow flick
+          chevron(s, x + r * .78f, y, r * .07f, 0, tick, weight * 1.5f);
+          chevron(s, x, y - r * .78f, r * .07f, -90, tick, weight * 1.5f);
         }
       } else if (i == 2 || !defending) {
         chevron(s, x, y - r * .78f, r * .075f, -90, tick, weight * 1.5f);
