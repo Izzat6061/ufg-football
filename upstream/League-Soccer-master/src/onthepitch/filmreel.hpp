@@ -13,6 +13,7 @@ struct Lens {
 class Reel {
 public:
   static constexpr float Spare = .12f;  // every shot is recorded a little longer than it is shown
+  static constexpr float Seam = .05f;   // a shorter hole between two shots is a cut, not a gap
   bool Load(const std::string& path) { return motion.Load(path) && Cut(); }
   bool Parse(const std::vector<std::uint8_t>& data) { return motion.Parse(data) && Cut(); }
   bool Loaded() const { return !shots.empty(); }
@@ -26,7 +27,11 @@ public:
     for (int i = 0; i < ShotCount(); i++)
       if (seconds >= Start(i) - 1e-4f)
         found = i;
-    return found >= 0 && seconds < End(found) + 1e-3f ? found : -1;
+    if (found < 0 || seconds < End(found) + 1e-3f)
+      return found;
+    // The keys lie 20 ms apart, so a shot may end some milliseconds before the next one starts: it
+    // stays until then (it is recorded longer than shown), or one frame would have no lens at all.
+    return found + 1 < ShotCount() && Start(found + 1) - End(found) < Seam ? found : -1;
   }
   bool LensAt(int shot, float seconds, Lens& out) const {
     float v[8];

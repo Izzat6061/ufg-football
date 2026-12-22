@@ -126,6 +126,18 @@ inline void Shots(const film::Reel& reel, float from, float to, float gap, float
   film::Lens before, now;
   ASSERT_TRUE(reel.LensAt(previous, from, before));
   float hole = 0;
+  // A frame of the game may fall on any moment: a hole of a few milliseconds between two shots
+  // would show another camera for one frame. A hole is either meant (the fans) or not there.
+  int empty = 0;
+  for (int ms = 0; from + float(ms) * .001f < to; ms++) {
+    if (reel.ShotAt(from + float(ms) * .001f) < 0) {
+      empty++;
+      continue;
+    }
+    EXPECT_TRUE(empty == 0 || empty > 500) << empty << " ms without a lens before " << from + float(ms) * .001f;
+    empty = 0;
+  }
+  EXPECT_EQ(empty, 0);
   for (float t = from + 1.f / 60.f; t < to; t += 1.f / 60.f) {
     const int shot = reel.ShotAt(t);
     if (shot < 0) {
