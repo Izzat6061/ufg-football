@@ -1,6 +1,7 @@
 #include "environmentmanager.hpp"
 
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 
 #include <SDL2/SDL.h>
@@ -26,7 +27,15 @@ unsigned long EnvironmentManager::GetGameTime_ms() {
   std::lock_guard<std::mutex> lock(gameClockMutex);
   const unsigned long wall = GetTime_ms();
   if (wall > gameWall_ms) {
-    gameTime_ms += double(wall - gameWall_ms) * gameScale;
+    float scale = gameScale;
+#if defined(__ANDROID__) && !defined(__aarch64__)
+    // PC preview only: UFG_HOST_SPEED=6 plays balance matches that many times faster.
+    static const char* speed = std::getenv("UFG_HOST_SPEED");
+    static const float hostSpeed = speed ? float(std::atof(speed)) : 1.0f;
+    if (hostSpeed > 0.0f)  // below 1: slow motion, to film a contact
+      scale *= hostSpeed;
+#endif
+    gameTime_ms += double(wall - gameWall_ms) * scale;
     gameWall_ms = wall;
   }
   // Exactly the wall clock while no slow motion has ever run.

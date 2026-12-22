@@ -588,6 +588,8 @@ Vector3 GetShotVector(Match* match, Player* player, const Vector3& nextStartPos,
     printf("(power) playerMovBallMovPowerFactor: %f\n", playerMovBallMovPowerFactor);
   power *= 1.0f + playerMovBallMovPowerFactor * 0.2f;
 
+  // 2027.55: 45 to 53 m/s is not a shot of this world; the strongest free kicks fly at 32 to 35.
+  power = std::min(power, 25.f + 9.f * player->GetStat("physical_shotpower"));
   if (Verbose())
     printf("(power) RESULTING power: %f (stat: %f)\n", power,
            player->GetStat("physical_shotpower"));

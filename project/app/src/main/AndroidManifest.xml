@@ -18,6 +18,7 @@
         android:allowBackup="true"
         android:fullBackupContent="@xml/ufg_backup_rules"
         android:dataExtractionRules="@xml/ufg_data_extraction_rules"
+        android:hasFragileUserData="true"
         android:hardwareAccelerated="true"
         android:largeHeap="true">
         <!-- 2027.23: fill long screens (up to 3:1) and the notch area on every phone. Older

@@ -1,0 +1,199 @@
+// UFG_MODIFIED_NOTICE: Checks of the 2027.55 gameplay for UFG Football Android, 2026-12-22.
+#include <gtest/gtest.h>
+
+#include "onthepitch/cpuprofile.hpp"
+#include "onthepitch/keeperthrow.hpp"
+#include "onthepitch/mobilecrowd.hpp"
+#include "onthepitch/mobiledribble.hpp"
+#include "onthepitch/player/humanoid/playeridle.hpp"
+#include "onthepitch/strike.hpp"
+
+using namespace ufg;
+
+TEST(CpuLevels, EveryLevelIsStrongerThanTheOneBelow) {
+  for (int i = 1; i < 5; ++i) {
+    const CpuProfile low = CpuProfileFor((i - 1) * .25f), high = CpuProfileFor(i * .25f);
+    EXPECT_GT(high.ability, low.ability + .05f) << i;
+    EXPECT_LT(high.reaction_ms, low.reaction_ms) << i;
+    EXPECT_GT(high.hunt, low.hunt) << i;
+    EXPECT_GT(high.drive, low.drive) << i;
+    EXPECT_LT(high.patience_s, low.patience_s) << i;
+    EXPECT_GT(high.composure, low.composure) << i;
+    EXPECT_GT(high.tackle, low.tackle) << i;
+    EXPECT_GE(high.boxRunners, low.boxRunners) << i;
+  }
+  EXPECT_GE(CpuProfileFor(0.f).boxRunners, 1);  // even the beginner attacks
+}
+
+TEST(CpuLevels, OutOfRangeLevelsAreSafe) {
+  EXPECT_FLOAT_EQ(CpuProfileFor(-3.f).ability, CpuProfileFor(0.f).ability);
+  EXPECT_FLOAT_EQ(CpuProfileFor(7.f).ability, CpuProfileFor(1.f).ability);
+  EXPECT_FLOAT_EQ(CpuProfileFor(NAN).ability, CpuProfileFor(.5f).ability);
+}
+
+TEST(CpuLevels, KeepingTheBallTooLongForcesTheAttack) {
+  EXPECT_FLOAT_EQ(AttackUrgency(0.f, 6.f, 80.f), 0.f);
+  EXPECT_FLOAT_EQ(AttackUrgency(6.f, 6.f, 80.f), 1.f);
+  EXPECT_GT(AttackUrgency(0.f, 6.f, 15.f), .6f);
+  EXPECT_GT(ForwardPassBonus(20.f, 1.f, 0.f), ForwardPassBonus(5.f, 1.f, 0.f));
+  EXPECT_LT(ForwardPassBonus(-15.f, 1.f, 1.f), ForwardPassBonus(-15.f, 1.f, 0.f));
+  EXPECT_LT(ForwardPassBonus(-15.f, 1.f, 0.f), 0.f);
+}
+
+TEST(CpuLevels, BetterFinishersMissLess) {
+  EXPECT_LT(ShotSpread(.9f, 1.f, 18.f, 5.f), ShotSpread(.5f, 1.f, 18.f, 5.f));
+  EXPECT_LT(ShotSpread(.8f, 1.f, 18.f, 5.f), ShotSpread(.8f, .2f, 18.f, 5.f));
+  EXPECT_LT(ShotSpread(.8f, 1.f, 10.f, 5.f), ShotSpread(.8f, 1.f, 28.f, 5.f));
+  EXPECT_LT(ShotSpread(.8f, 1.f, 18.f, 5.f), ShotSpread(.8f, 1.f, 18.f, .5f));
+}
+
+TEST(Shot, TheHoldOfTheButtonDecidesPaceAndHeight) {
+  StrikeInput in;
+  Strike last;
+  for (int i = 0; i <= 10; ++i) {
+    in.hold = i * .1f;
+    const Strike s = PlanStrike(in);
+    if (i) {
+      EXPECT_GT(s.speed, last.speed);
+      EXPECT_GT(s.z, last.z);
+    }
+    last = s;
+  }
+  in.hold = 0.f;
+  EXPECT_LT(PlanStrike(in).z, .5f);        // a tap goes along the ground
+  EXPECT_LT(PlanStrike(in).speed, 26.f);
+  in.hold = 1.f;
+  EXPECT_GT(PlanStrike(in).speed, 32.f);   // about 120 km/h and more
+  EXPECT_LT(PlanStrike(in).speed, 37.f);
+}
+
+TEST(Shot, GoesWhereTheThumbAimsPlusTheErrorOfThePlayer) {
+  StrikeInput in;
+  in.aimY = 2.9f;
+  EXPECT_FLOAT_EQ(PlanStrike(in).y, 2.9f);
+  in.errorY = 1.f;
+  in.finishing = .95f;
+  const float star = PlanStrike(in).y;
+  in.finishing = .4f;
+  EXPECT_GT(PlanStrike(in).y, star);
+  in.finesse = true;
+  EXPECT_LT(StrikeSpread(in), [&] { auto hard = in; hard.finesse = false; return StrikeSpread(hard); }());
+  in.pressure = 1.f;
+  const float pressed = StrikeSpread(in);
+  in.pressure = 0.f;
+  EXPECT_LT(StrikeSpread(in), pressed);
+}
+
+TEST(Shot, NeverAimsBelowTheGrass) {
+  StrikeInput in;
+  in.hold = 0.f;
+  in.errorZ = -5.f;
+  in.distance = 40.f;
+  EXPECT_GE(PlanStrike(in).z, .13f);
+}
+
+TEST(Shot, HoldAndPowerAreInverse) {
+  for (float hold : {0.f, .2f, .5f, .8f, 1.f})
+    EXPECT_NEAR(HoldFromPower(.62f + .36f * std::pow(hold, .52f)), hold, .01f);
+}
+
+TEST(Goalkeeper, SavesOnlyWhatTheGloveCanTouch) {
+  EXPECT_TRUE(GloveReaches(.2f, .1f));
+  EXPECT_FALSE(GloveReaches(.8f, 0.f));
+  EXPECT_FALSE(GloveReaches(0.f, .6f));
+  EXPECT_LT(DiveMiss(.1f, .1f), 1.f);
+  EXPECT_GT(DiveMiss(.6f, .1f), 1.f);
+}
+
+TEST(Goalkeeper, IsHumanInReactionAndPush) {
+  for (unsigned long shot = 0; shot < 60000; shot += 370) {
+    const auto quick = KeeperReaction_ms(1.f, shot), slow = KeeperReaction_ms(0.f, shot);
+    EXPECT_GE(quick, 165u);
+    EXPECT_LE(slow, 465u);
+    EXPECT_LE(quick, slow);
+    EXPECT_EQ(quick, KeeperReaction_ms(1.f, shot));  // one shot, one reaction
+  }
+  EXPECT_LE(DivePush(5.f, 1.f), .5f);
+  EXPECT_GT(DivePush(.3f, 1.f), DivePush(.3f, 0.f));
+}
+
+TEST(Dribbling, TheThumbTurnsFasterThanTheComputer) {
+  EXPECT_FLOAT_EQ(TurnTempo(.2f, true, 1.f), 0.f);  // running straight is as recorded
+  EXPECT_NEAR(TurnTempo(2.f, true, 0.f), .6f, 1e-4f);
+  EXPECT_LT(TurnTempo(2.f, false, 1.f), TurnTempo(2.f, true, 0.f));
+  EXPECT_LT(TurnTempo(2.f, false, 0.f), TurnTempo(2.f, false, 1.f));
+  EXPECT_FLOAT_EQ(TurnTempo(-2.f, true, 0.f), TurnTempo(2.f, true, 0.f));
+}
+
+TEST(Dribbling, SkillBodyAndLevelDecideTheDuel) {
+  BallDuel d;
+  const float base = KeepsBall(d);
+  EXPECT_GT(base, .5f);  // an equal opponent takes it less often than not
+  auto with = [&](auto change) { BallDuel x = d; change(x); return KeepsBall(x); };
+  EXPECT_GT(with([](BallDuel& x) { x.dribble = .95f; }), base);
+  EXPECT_LT(with([](BallDuel& x) { x.tackle = .95f; }), base);
+  EXPECT_GT(with([](BallDuel& x) { x.bodyBetween = true; }), base);
+  EXPECT_GT(with([](BallDuel& x) { x.freshWin = true; }), base);
+  EXPECT_LT(with([](BallDuel& x) { x.sprinting = true; }), base);
+  EXPECT_LT(with([](BallDuel& x) { x.level = CpuProfileFor(1.f).tackle; }),
+            with([](BallDuel& x) { x.level = CpuProfileFor(0.f).tackle; }));
+  EXPECT_GT(BeatenMs(CpuProfileFor(0.f).tackle), BeatenMs(CpuProfileFor(1.f).tackle));
+}
+
+TEST(IdleLife, BreathesAndNeverJumps) {
+  for (unsigned seed : {1u, 7u, 304u, 9001u})
+    for (float warm : {0.f, 1.f}) {
+      IdlePose last = SampleIdle(seed, 100.0, .4f, warm);
+      float low = 9.f, high = -9.f;
+      for (int i = 1; i <= 100 * 30; ++i) {
+        const IdlePose p = SampleIdle(seed, 100.0 + i * .01, .4f, warm);
+        EXPECT_LT(std::fabs(p.headYaw - last.headYaw), .06f);
+        EXPECT_LT(std::fabs(p.hip - last.hip), .003f);
+        EXPECT_LT(std::fabs(p.trunkPitch - last.trunkPitch), .01f);
+        EXPECT_LT(std::fabs(p.headYaw), .8f);
+        EXPECT_LT(std::fabs(p.hip), .07f);
+        low = std::min(low, p.shrug);
+        high = std::max(high, p.shrug);
+        last = p;
+      }
+      EXPECT_GT(high - low, .015f);  // the shoulders rise and fall
+    }
+}
+
+TEST(IdleLife, PlayersDoNotMoveInStep) {
+  float apart = 0.f;
+  for (int i = 0; i < 200; ++i)
+    apart = std::max(apart, std::fabs(SampleIdle(5, i * .1, 0, 1).hip - SampleIdle(6, i * .1, 0, 1).hip));
+  EXPECT_GT(apart, .03f);
+}
+
+TEST(Supporters, FanClubsStandBehindTheGoalsAndOppositeTheCamera) {
+  EXPECT_EQ(FanSector(-70.f, 0.f, 3.f), -1);
+  EXPECT_EQ(FanSector(70.f, 0.f, 3.f), 1);
+  EXPECT_EQ(FanSector(-20.f, 50.f, 3.f), -1);
+  EXPECT_EQ(FanSector(20.f, 50.f, 3.f), 1);
+  EXPECT_EQ(FanSector(0.f, 50.f, 3.f), 0);
+  EXPECT_EQ(FanSector(70.f, 0.f, 12.f), 0);
+}
+
+TEST(Supporters, NationsShowTheirOwnFlagAndClubsTheirCrest) {
+  const auto nation = BadgeForLogo("databases/default/images_teams/nations/uzb.png");
+  EXPECT_TRUE(nation.nation);
+  EXPECT_EQ(nation.path, "databases/default/images_teams/nations/flags/uzb.png");
+  const auto club = BadgeForLogo("databases/default/images_teams/ufg15/RMA.png");
+  EXPECT_FALSE(club.nation);
+  EXPECT_EQ(club.path, "databases/default/images_teams/ufg15/RMA.png");
+}
+
+TEST(Supporters, StandOnTheStepAndLookAtThePitch) {
+  for (int side : {-1, 1})
+    for (int row = 0; row < 3; ++row)
+      for (int c = 0; c < 8; ++c) {
+        const FanPlace p = FanGroupPlace(side, row, c, 8);
+        const float edge = kFirstRowSide + row * kRowDepth;
+        EXPECT_GT(p.y, edge);
+        EXPECT_LT(p.y, edge + kRowDepth);
+        EXPECT_NEAR(p.z, kFirstFloor + row * kRowRise, 1e-4f);
+        EXPECT_LT(std::fabs(p.yaw), .6f);  // the mesh looks at the pitch
+      }
+}

@@ -17,6 +17,7 @@
 #include "../playerbase.hpp"
 #include "humanoid.hpp"
 #include "humanoid_utils.hpp"
+#include "playeridle.hpp"
 #include "../../mobilebreakpresentation.hpp"
 #include "../../mobilematchintro.hpp" // UFG_BREAK_RENDER_INCLUDE
 #include "../../assetexists.hpp"
@@ -523,26 +524,6 @@ void HumanoidBase::UpdateFullbodyNodes() {
     joints[i].orientation = joints[i].node->GetDerivedRotation();
     joints[i].position = joints[i].node->GetDerivedPosition() - fullbodyOffset;
   }
-#ifdef __ANDROID__
-  if (match && player && joints.size() > 2 &&
-      (match->IsMobilePreMatchPresentationActive() || player->GetMovement().GetLength() < 0.55f)) {
-    const unsigned long lifeMs = match->GetActualTime_ms();
-    const ufg::IntroLife life = match->IsMobilePreMatchPresentationActive()
-        ? ufg::IntroPlayerLiveliness(player->GetID(), lifeMs)
-        : ufg::IntroPlayerLiveliness(player->GetID(), lifeMs % 20000UL, 999999UL);
-    if (life.weight > 0.001f) {
-      joints[0].position.coords[0] += life.swayX * 0.4f;
-      joints[1].position.coords[2] += life.breathZ * 0.7f;
-      joints[2].position.coords[2] += life.breathZ;
-      joints[2].position.coords[0] += life.swayX;
-      Quaternion headYaw, headPitch;
-      headYaw.SetAngleAxis(life.headYaw, Vector3(0, 0, 1));
-      headPitch.SetAngleAxis(life.headPitch, Vector3(1, 0, 0));
-      joints[2].orientation = (headYaw * headPitch * joints[2].orientation).GetNormalized();
-    }
-  }
-#endif
-
   // todo: something is wrong with the hairdo update logic, so just always update now
   /*
   if (NeedsModelUpdate()) {
@@ -1310,8 +1291,9 @@ void HumanoidBase::ApplyBodyLife() {
   if (!enabled)
     return;
   if (!lifeNodes[0]) {
-    const char* names[5] = {"middle", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow"};
-    for (int i = 0; i < 5; i++) {
+    const char* names[6] = {"middle",     "left_shoulder", "right_shoulder",
+                            "left_elbow", "right_elbow",   "neck"};
+    for (int i = 0; i < 6; i++) {
       auto found = nodeMap.find(names[i]);
       if (found == nodeMap.end())
         return;
@@ -1338,25 +1320,74 @@ void HumanoidBase::ApplyBodyLife() {
   forward.Normalize(Vector3(0, -1, 0));
   const Vector3 lateral(-forward.coords[1], forward.coords[0], 0);
 
-  // Breathing + weight shift while (nearly) standing. Each player has his own phase so a
-  // line of defenders never moves in sync; tired players breathe deeper and faster.
-  const float wantIdle = locomotion ? 1.f - clamp((speed - 0.6f) / 1.4f, 0.f, 1.f) : 0.f;
-  lifeIdle += (wantIdle - lifeIdle) * follow;
+  // 2027.55 breathing, weight shift, glances and small gestures while (nearly) standing
+  // (playeridle.hpp). Each player has his own rhythm; tired players breathe deeper and faster.
+  // The feet stay where they are: ApplyFootIK runs after this.
+  const float wantIdle = locomotion ? 1.f - clamp((speed - 0.35f) / 1.1f, 0.f, 1.f) : 0.f;
+  lifeIdle += (wantIdle - lifeIdle) * (dt > 0.f ? std::min(1.f, dt / 0.35f) : 1.f);
+  float idleElbow[2] = {0.f, 0.f};
   if (lifeIdle > 0.01f) {
+#ifdef __ANDROID__
+    const bool beforeKickOff = match->IsMobilePreMatchPresentationActive();
+#else
+    const bool beforeKickOff = false;
+#endif
     const float tired = 1.f - clamp(player->GetFatigueFactorInv(), 0.f, 1.f);
-    const float t = now_ms * 0.001f, phase = player->GetID() * 1.618f;
-    const float breath = std::sin(t * 2.f * pi * (0.24f + 0.22f * tired) + phase) *
-                         (0.012f + 0.022f * tired);
-    const float sway = std::sin(t * 2.f * pi * 0.16f + phase * 2.3f) * 0.016f;
-    Quaternion pitchRot, rollRot;
-    pitchRot.SetAngleAxis(breath * lifeIdle, lateral);
-    rollRot.SetAngleAxis(sway * lifeIdle, forward);
-    const Quaternion world = trunk->GetDerivedRotation();
-    trunk->SetRotation(
-        (trunk->GetParent()->GetDerivedRotation().GetInverse() * (pitchRot * rollRot * world))
-            .GetNormalized(),
-        false);
-    humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+    ufg::IdlePose idle =
+        ufg::SampleIdle(unsigned(player->GetID()) * 97u + 13u, now_ms * 0.001, tired,
+                        beforeKickOff ? 1.f : 0.f);
+#ifdef __ANDROID__
+    // In his close-up the star of the team turns his eyes to the lens.
+    unsigned long heroTime = 0;
+    int heroSide = 0;
+    if (beforeKickOff && match->GetIntroHero(heroTime, heroSide) == player) {
+      const float t = heroTime * .001f;
+      const float w = .92f * ufg::IdleSmooth((t - .55f) / .75f);
+      const float lens = (heroSide == 0 ? 1.f : -1.f) * (.72f - .34f * t / 2.9f);
+      idle.headYaw += (lens * .88f - idle.headYaw) * w;
+      idle.headPitch += (-.02f + .05f * ufg::IdleSmooth((t - 1.9f) / .35f) *
+                                      ufg::IdleSmooth((2.7f - t) / .4f) - idle.headPitch) * w;
+      idle.headRoll *= 1.f - .8f * w;
+    }
+#endif
+    const Vector3 up(0, 0, 1);
+    const float k = lifeIdle;
+    // Turns a node about an axis of the world.
+    const auto turn = [](Spatial* node, float angle, const Vector3& axis) {
+      Quaternion q;
+      q.SetAngleAxis(angle, axis);
+      const Quaternion world = node->GetDerivedRotation();
+      node->SetRotation(
+          (node->GetParent()->GetDerivedRotation().GetInverse() * (q * world)).GetNormalized(),
+          false);
+      node->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+    };
+    const auto shift = [](Spatial* node, const Vector3& offset) {
+      node->SetPosition(node->GetPosition() +
+                            node->GetParent()->GetDerivedRotation().GetInverse() * offset,
+                        false);
+      node->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+    };
+    Spatial* pelvis = trunk->GetParent();
+    if (pelvis && pelvis != humanoidNode.get()) {
+      shift(pelvis, lateral * (idle.hip * k) - up * (idle.drop * k));
+      turn(pelvis, idle.hipRoll * k, forward);
+    }
+    turn(trunk, idle.trunkPitch * k, lateral);
+    turn(trunk, idle.trunkRoll * k, forward);
+    turn(trunk, idle.trunkYaw * k, up);
+    for (int side = 0; side < 2; side++) {
+      Node* shoulder = lifeNodes[1 + side].get();
+      const float outward = side == 0 ? 1.f : -1.f;
+      shift(shoulder, up * (idle.shrug * k));
+      turn(shoulder, -outward * idle.armOut[side] * k, forward);
+      turn(shoulder, -idle.armSwing[side] * k, lateral);
+      idleElbow[side] = idle.elbow[side] * k;
+    }
+    Node* neck = lifeNodes[5].get();
+    turn(neck, idle.headRoll * k - .6f * idle.trunkRoll * k, forward);
+    turn(neck, (idle.headPitch - .8f * idle.trunkPitch) * k, lateral);
+    turn(neck, idle.headYaw * k, up);
   }
 
   // Elbow flex: ~20 deg standing, ~55 deg jogging, ~85 deg sprinting. Only the part the
@@ -1371,7 +1402,7 @@ void HumanoidBase::ApplyBodyLife() {
     const Quaternion world = elbow->GetDerivedRotation();
     const Vector3 fore = (world * Vector3(0, 0, -1)).GetNormalized(Vector3(0, 0, -1));
     const float current = std::acos(clamp(upper.GetDotProduct(fore), -1.f, 1.f));
-    const float wanted = clamp(targetFlex - current, 0.f, 0.9f);
+    const float wanted = clamp(targetFlex - current, 0.f, 0.9f) + idleElbow[side];
     lifeElbowFlex[side] += (wanted - lifeElbowFlex[side]) * follow;
     if (lifeElbowFlex[side] < 0.005f)
       continue;
@@ -1672,7 +1703,10 @@ void HumanoidBase::ApplyStrikeIK() {
       }
     }
     strikeTouch = touch;
-    strikeBallAnim = ball;
+    // 2027.55: relative to the player at the touch. The clip's ball includes the way he has
+    // travelled in the clip, and so does animApplyBuffer.position: it was counted twice, the
+    // offset grew past the limit and a running strike was never corrected.
+    strikeBallAnim = ball - root.Get2D();
     strikeOffset = Vector3(0);
     strikePrevious_ms = 0;
   }
@@ -1831,7 +1865,7 @@ void HumanoidBase::ApplyKeeperHandIK() {
       handIkUse[side] = distance[side] < .35f || side == nearest;
     handIkTouch = touch;
     handIkMeasured = false;
-    handIkBallAnim = ball;
+    handIkBallAnim = ball - root.Get2D();  // 2027.55: see strikeBallAnim
     handIkOffset = Vector3(0);
   }
   if (handIkTouch < 0)
@@ -3008,7 +3042,7 @@ void HumanoidBase::CalculateSpatialState() {
   assert(currentAnim->movementSmuggleOffset.coords[2] == 0.0f);
   assert(position.coords[2] == 0.0f);
 
-  spatialState.actualMovement = (position - previousPosition2D) * 100.0f;
+  spatialState.actualMovement = (position - previousPosition2D) * 100.0f / float(playedFrames);
   float positionOffsetMovementIgnoreFactor = 0.5f;
   spatialState.physicsMovement =
       spatialState.actualMovement - (spatialState.actionSmuggleMovement) -
@@ -3745,6 +3779,11 @@ Vector3 HumanoidBase::CalculatePhysicsVector(Animation* anim, bool useDesiredMov
       } else {
         lagExp += -0.2f + clamp(difficultyFactor * 0.2f, 0.0f, 0.2f);
       }
+
+      // 2027.55: under the thumb the body goes the new way at once, not in the second half of
+      // the clip (straight running is unaffected: there the curve has nothing to turn).
+      if (player->GetExternalController() && std::fabs(anim->GetOutgoingAngle()) > .45f)
+        lagExp *= .62f;
 
       lagExp = clamp(lagExp, 0.25f, 4.0f);
       if (touch && time_ms < animTouchFrame * 10)

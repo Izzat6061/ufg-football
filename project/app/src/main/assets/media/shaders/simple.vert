@@ -31,7 +31,9 @@ uniform float goalnet;
 uniform vec3 netimpact;
 uniform vec2 netimpactparams;
 uniform float crowdenergy;
-uniform sampler2D map_normal;
+// highp: the pictures of the supporters hold 16-bit positions; with the default (lowp) precision
+// a driver may compute with half floats and the figure collapses.
+uniform highp sampler2D map_normal;
 uniform float playerskin;
 uniform vec3 skinColumns[52];
 // 2027.34 planar sun shadow: the "mobile_shadow" variant (a constant 1.0 there) flattens the
@@ -54,11 +56,66 @@ out vec3 frag_world_position;
 flat out uint frag_crowd_seed;
 flat out vec2 frag_crowd_shirt_band;
 flat out vec3 frag_crowd_atlas;
+flat out vec4 frag_crowd_cells;
+flat out vec3 frag_crowd_cloth;
 uniform float crowddetailcolumns;
+uniform vec3 crowdhomeprimary,crowdhomesecondary,crowdawayprimary,crowdawaysecondary;
 out float frag_local_height;
 // 2027.6 keeper gloves: x = hand vertex, y = cuff (0) to fingertips (1).
 out vec2 frag_glove;
 
+// 2027.55 the stands. Everybody is on their feet and looks at the pitch. The fan clubs have their
+// own sectors - behind "their" goal and two blocks of the far stand, home on the left (-1), away
+// on the right (1) - where everyone wears the shirt of the team and claps, raises the arms and
+// hops to one beat; the rest of the ground (0) lives its own life. The same sectors are used by
+// the flags (mobile_atmosphere.cpp, FanSector in mobilecrowd.hpp).
+int fanSector(vec3 p){
+  if(p.z>8.5)return 0;
+  if(abs(p.x)>62.0&&abs(p.y)<27.0)return p.x<0.0?-1:1;
+  if(p.y>44.0&&abs(p.x)>8.0&&abs(p.x)<34.0)return p.x<0.0?-1:1;
+  return 0;
+}
+float fanRandom(float a,float b){return fract(sin(a*12.9898+b*78.233)*43758.5453);}
+// 0 stands still, 1 applause, 2 both arms up. slot: number of the time slice of this fan.
+int fanPick(float person,int sector,float slot){
+  float r=fanRandom(person,slot);
+  if(crowdenergy>.86)return r<.86?2:1;
+  if(sector!=0){
+    float song=mod(slot,3.0);  // clapping, clapping, arms up
+    return song<1.5?(r<.80?1:2):(r<.82?2:1);
+  }
+  if(r>.94-.45*crowdenergy*crowdenergy)return 2;
+  return r<.40-.42*crowdenergy?0:1;
+}
+// x: what he does now, y: what he did before, z: 0..1 how far the change is
+vec3 fanAct(uint h,int sector){
+  float person=float((h>>2)&1023u),t=crowdparams.y;
+  float len=sector!=0?8.0:4.6+float((h>>3)&7u)*.55;
+  float s=(t+(sector!=0?float(sector+1)*3.1+float(h&15u)*.02:float((h>>12)&255u)/255.0*len))/len;
+  float slot=floor(s);
+  return vec3(float(fanPick(person,sector,slot)),float(fanPick(person,sector,slot-1.0)),
+      smoothstep(0.0,.45,(s-slot)*len));
+}
+// one clap (or one sway with raised arms) per unit
+float fanBeat(uint h,int sector,float x){
+  if(sector!=0)return crowdparams.y*1.45+float((h>>5)&15u)*.007+abs(x)*.004;
+  return crowdparams.y*(1.05+float((h>>17)&7u)*.07)+float((h>>8)&255u)/255.0;
+}
+vec3 fanShirt(uint h,int sector,float x){
+  vec3 primary=x<0.0?crowdhomeprimary:crowdawayprimary,secondary=x<0.0?crowdhomesecondary:crowdawaysecondary;
+  uint r=(h>>7)%100u;
+  vec3 c;
+  if(sector!=0)c=r<86u?primary:secondary;
+  else if(r<60u)c=r<38u?primary:secondary;
+  else{
+    const vec3 plain[8]=vec3[8](vec3(.74),vec3(.030),vec3(.035,.055,.13),vec3(.22),vec3(.52,.44,.33),
+        vec3(.16,.23,.36),vec3(.42,.07,.06),vec3(.08,.16,.09));
+    c=plain[int((h>>20)&7u)];
+  }
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  c=max(mix(vec3(l),c,.86),vec3(.010));
+  return c*(.90+float((h>>25)&7u)*.028);
+}
 void main(void) {
   mat4 worldMatrix=modelMatrix;
   if(crowdparams.x>1.5&&crowdinstancecount>0){
@@ -68,6 +125,7 @@ void main(void) {
   }
   vec4 animatedPosition = position;
   frag_crowd_seed=0u;frag_crowd_shirt_band=vec2(0.0);frag_crowd_atlas=vec3(0.0);
+  frag_crowd_cells=vec4(0.0);frag_crowd_cloth=vec3(0.0);
   vec3 animatedNormal = normal;
   frag_glove=vec2(0.0);
   if(playerskin > 0.5){
@@ -91,81 +149,102 @@ void main(void) {
     animatedPosition=vec4(p,1.0);animatedNormal=normalize(n);
   }
   if (crowdparams.x > 1.5) {
-    // Donor Lewis VAT resampled to 64 poses and spatially reduced to 22452
-    // shared vertices. Index travels in the existing third UV component.
-    int index = int(texcoord.z + 0.5) - 1;
-    uint hash=uint(int(floor(worldMatrix[3].x*100.0))+32768)^uint(int(floor(worldMatrix[3].y*100.0))+32768)*2654435761u;
+    // tools/crowd/make_supporters.py: 64 poses of the whole mesh with 16 bits per coordinate (the
+    // low bytes in the lower half of the picture), 4 clips of 16: applause, applause over the
+    // head, arms up, both hands on a flag pole. The vertex number travels in UV.z.
+    int index=int(texcoord.z+0.5)-1;
+    vec3 at=worldMatrix[3].xyz;
+    uint hash=uint(int(floor(at.x*100.0))+32768)^uint(int(floor(at.y*100.0))+32768)*2654435761u;
     hash^=hash>>16;hash*=2146121005u;hash^=hash>>15;hash*=2221713035u;hash^=hash>>16;
-    float seed=float((hash>>8)&65535u)/65535.0;
-    float clip=(hash&8u)==0u?0.0:2.0;
-    if(crowdenergy>0.5&&hash%5u!=0u)clip+=1.0;
+    int sector=fanSector(at);
+    bool bearer=abs(at.y)<43.0||(abs(at.y-46.0)<.2&&abs(abs(abs(at.x)-14.0)-1.667)<.2);
+    vec3 act=fanAct(hash,sector);
+    float beat=fanBeat(hash,sector,at.x);
     frag_crowd_seed=hash;
-    frag_crowd_shirt_band=clip<1.5?vec2(0.42,1.02):vec2(0.88,1.52);
-    float duration = clip < 0.5 ? 4.333333 : (clip > 2.5 ? 2.916667 : 1.25);
-    float frame=mod((crowdparams.y*(0.78+float(hash&7u)*0.045)+seed*duration)/duration*16.0,16.0);
-    int rows = textureSize(map_normal, 0).y / 64;
-    int a = int(clip) * 16 + int(floor(frame));
-    int b = int(clip) * 16 + (int(floor(frame)) + 1) % 16;
-    vec3 pa = texelFetch(map_normal, ivec2(index % 1024, a * rows + index / 1024), 0).rgb;
-    vec3 pb = texelFetch(map_normal, ivec2(index % 1024, b * rows + index / 1024), 0).rgb;
-    vec3 posed = vec3(-0.5687944, -0.006990298, -0.32418105) + mix(pa, pb, fract(frame)) * vec3(1.0522664, 2.0074198, 0.99607646);
-    animatedPosition = vec4(posed.x, -posed.z, posed.y, 1.0);
+    frag_crowd_cloth=fanShirt(hash,at.y<43.0?1:sector,at.x);
+    int rows=textureSize(map_normal,0).y/128,column=index%1024,line=index/1024;
+    vec3 posed=vec3(0.0);
+    for(int k=0;k<2;k++){
+      float weight=k==0?act.z:1.0-act.z;
+      if(bearer)weight=k==0?1.0:0.0;
+      if(weight<.001)continue;
+      float what=k==0?act.x:act.y;
+      int clip=bearer?3:(what>1.5?2:((hash&3u)==0u?1:0));
+      float loop=bearer?crowdparams.y*.42+float(hash&255u)/255.0:(what>1.5?beat*.5:(what>.5?beat*.5:.25+.02*sin(crowdparams.y+float(hash&63u))));
+      float frame=fract(loop)*16.0;
+      int a=clip*16+int(floor(frame)),b=clip*16+(int(floor(frame))+1)%16,low=64*rows;
+      highp vec3 pa=texelFetch(map_normal,ivec2(column,a*rows+line),0).rgb*.99610895+texelFetch(map_normal,ivec2(column,low+a*rows+line),0).rgb*.00389105;
+      highp vec3 pb=texelFetch(map_normal,ivec2(column,b*rows+line),0).rgb*.99610895+texelFetch(map_normal,ivec2(column,low+b*rows+line),0).rgb*.00389105;
+      posed+=weight*(vec3(-.80,-.75,-.05)+mix(pa,pb,fract(frame))*vec3(1.60,1.40,2.45));
+    }
+    // the mesh normals belong to the standing pose: right for the head and the trunk, not for a
+    // raised arm (mobile.frag takes the face normal there)
+    frag_glove=vec2(smoothstep(.10,.26,length(posed-position.xyz)),0.0);
+    if(!bearer&&act.x>1.5&&crowdenergy>.86)posed.z+=abs(sin(beat*3.14159265))*.14*act.z;
+    animatedPosition=vec4(posed,1.0);
   }
   mat4 modelViewMatrix = viewMatrix * worldMatrix;
   vec4 worldPosition = worldMatrix * animatedPosition;
   if (crowdparams.x > .5 && crowdparams.x < 1.5) {
-    // Each whole person has its own card. Rotate around its seat, not the
-    // centre of a 12m row: end stands retain silhouettes from every angle.
-    const float portraitWidth = (4.0/6.0)/.5172;
-    vec3 sourceNormal = mat3(worldMatrix) * normal;
-    vec2 sourceRight = vec2(-sourceNormal.y, sourceNormal.x);
-    vec3 center = worldPosition.xyz;
-    center.xy -= sourceRight * ((texcoord.x-.5)*portraitWidth);
-    center.z -= (1.0-texcoord.y)*2.2;
-    vec2 cameraRight = vec2(viewMatrix[0][0], viewMatrix[1][0]);
-    cameraRight /= max(length(cameraRight), .001);
-    worldPosition.xy = center.xy + cameraRight*((texcoord.x-.5)*portraitWidth);
-    uint row = uint(int(round(center.x*10.0))+32768) ^
-        uint(int(round(center.y*10.0))+32768)*2654435761u;
-    row ^= row>>16; row*=2146121005u; row^=row>>15;
-    frag_crowd_seed=row;
-    // Constant over the entire portrait, independent of viewing derivatives.
-    frag_crowd_shirt_band = vec2(center.x, center.y);
-    // Entirely constant over a portrait: calculate once at its vertices,
-    // instead of repeating hashes, floor/mod and slot selection at each pixel.
-    bool detailRow=abs(center.y-44.8)<.05||abs(center.y-45.6)<.05;
-    float column=(abs(center.x)-19.0)/(4.0/3.0)+(crowddetailcolumns-1.0)*.5;
-    float nearest=floor(column+.5);
-    float replaced=crowddetailcolumns>.5&&detailRow&&nearest>=0.0&&nearest<crowddetailcolumns&&abs(column-nearest)<.12?1.0:0.0;
-    int seatRow=int(round((abs(center.x)>60.0?center.x:center.y)*1.25));
-    uint rowSeed=uint(seatRow+8192)*747796405u;rowSeed^=rowSeed>>16;
-    int step=(rowSeed&1u)==0u?1:2;
-    int id=int(round(texcoord.z));
-    float variant=float(((id*step+int(rowSeed%3u))%3+3)%3);
-    if(crowddetailcolumns>.5&&detailRow&&abs(abs(center.x)-19.0)<2.8)variant=1.0;
-    float phase=float((row>>8)&255u)*.03125,speed=.82+float((row>>17)&7u)*.045;
-    float frame=mod(floor(crowdparams.y*5.2*speed+phase),8.0);
-    // 2026.21: everyone sits by default (row 0 seated, row 1 seated clapping,
-    // re-rolled every 6 s per fan); fans stand up (row 2) as excitement passes
-    // their personal threshold and raise their arms (row 3) on goals.
-    float segment=floor(crowdparams.y/6.0+float((row>>12)&15u));
-    float clapRoll=fract(sin(segment*12.9898+float(row&1023u)*.731)*43758.5453);
-    // 2026.21.5: more fans clap at any time (40%), fans stand up earlier, and every card
-    // moves as a whole: seated fans sway, clappers bounce, standing fans step, and on goals
-    // they jump. The 8-frame atlas alone was invisible from the broadcast distance.
-    float action=clapRoll<.72?1.0:0.0;
-    float standAt=.18+.55*float((row>>4)&255u)/255.0;
-    if(crowdenergy>standAt)action=1.0;
-    if(crowdenergy>.88&&row%4u!=0u)action=2.0;
-    frag_crowd_atlas=vec3((variant*8.0+frame)*170.0+2.0,action,replaced);
-    float t=crowdparams.y*speed,bob;
-    // Natural grounded applause & sway instead of robotic whole-card jumping.
-    if(action>2.5)bob=abs(sin(t*3.6+phase*6.28))*.065;
-    else if(action>1.5)bob=abs(sin(t*2.4+phase*6.28))*.024;
-    else if(action>.5)bob=sin(t*3.2+phase*6.28)*.012;
-    else bob=sin(t*.85+phase*6.28)*.007;
-    worldPosition.z+=bob;
-    worldPosition.xy+=cameraRight*(sin(t*.55+phase*4.1)*.018*texcoord.y);
+    // One card per person, turned to the camera round his own axis. He stands in the middle of his
+    // step, in front of his seat, and looks at the pitch: the picture is chosen by the angle he
+    // is seen from (front, 40, 80 and 155 degrees; mirrored for the other side).
+    vec3 center=worldPosition.xyz;
+    vec3 sourceNormal=mat3(worldMatrix)*normal;
+    center.xy-=vec2(-sourceNormal.y,sourceNormal.x)*((texcoord.x-.5)*((4.0/6.0)/.5172));
+    center.z-=(1.0-texcoord.y)*2.2;
+    vec2 seat=center.xy;
+    uint hash=uint(int(round(seat.x*10.0))+32768)^uint(int(round(seat.y*10.0))+32768)*2654435761u;
+    hash^=hash>>16;hash*=2146121005u;hash^=hash>>15;hash*=2221713035u;hash^=hash>>16;
+    int sector=fanSector(center);
+    vec2 ahead=sourceNormal.xy*(dot(sourceNormal.xy,seat)>0.0?-1.0:1.0);
+    vec2 along=vec2(-ahead.y,ahead.x);
+    float r1=float((hash>>4)&63u)/63.0,r2=float((hash>>10)&63u)/63.0;
+    center.xy+=-ahead*(.40+.10*(r2-.5))+along*(.12*(r1-.5));
+    center.z-=.249;  // the floor of the step
+    vec3 eye=-(transpose(mat3(viewMatrix))*viewMatrix[3].xyz);
+    vec2 back=normalize(eye.xy-center.xy+vec2(1e-4,0.0)),right=vec2(-back.y,back.x);
+    vec2 look=normalize(ahead+.45*normalize(-center.xy)+along*(.30*(r2-.5)));
+    float angle=degrees(acos(clamp(dot(look,back),-1.0,1.0)))+8.0*(r1-.5);
+    int turn=angle<20.0?0:(angle<60.0?1:(angle<118.0?2:3));
+    float mirrored=dot(look,right)<0.0?1.0:0.0;
+    vec3 act=fanAct(hash,sector);
+    float beat=fanBeat(hash,sector,center.x);
+    float frame=fract(beat*(act.x>1.5?.8:1.0))*8.0;
+    uint kind=(hash>>14)%100u;
+    int who=kind<27u?0:(kind<54u?1:(kind<72u?2:(kind<87u?3:4)));
+    if(turn==3&&who>2)who-=3;  // the two people taken from a photograph have no back
+    vec4 cells=vec4(0.0);
+    for(int k=0;k<2;k++){
+      bool now=k==0||act.z>.999;
+      float what=now?act.x:act.y;
+      int block,column=int(floor(frame));
+      if(k==1&&act.z>.999)column=(column+1)%8;
+      if(who<3){
+        if(what<.5){block=turn*8+6;column=who*2+int((hash>>22)&1u);}
+        else block=turn*8+who*2+(what>1.5?1:0);
+      }else{
+        block=(who-3)*16+(what>1.5?15:7);
+        if(what<.5)column=2;
+      }
+      vec2 cell=vec2(float((block%4)*8+column),float(block/4));
+      if(k==0)cells.xy=cell;else cells.zw=cell;
+    }
+    frag_crowd_cells=cells;
+    frag_crowd_cloth=fanShirt(hash,sector,center.x);
+    frag_crowd_seed=hash;
+    frag_crowd_shirt_band=center.xy;
+    // the mix of the two pictures: the next frame of the move, or the old and the new move
+    float blend=act.z>.999?fract(frame):1.0-act.z;
+    // the first rows of the two blocks have real 3D people (match.cpp)
+    float columns=crowddetailcolumns;
+    float replaced=columns>.5&&seat.y>44.0&&seat.y<46.0&&abs(abs(seat.x)-14.0)<columns*.3334?1.0:0.0;
+    frag_crowd_atlas=vec3(blend,mirrored,replaced);
+    float tall=.93+.12*r1,bob=.006*sin(crowdparams.y*1.3+r2*40.0);
+    if(act.x>1.5)bob+=abs(sin(beat*3.14159265))*(crowdenergy>.86?.15:(sector!=0?.05:.02))*act.z;
+    float sway=.018*sin(crowdparams.y*(.7+.3*r1)+r2*40.0)*(1.0-texcoord.y);
+    worldPosition.xy=center.xy+right*((texcoord.x-.5)*1.2*tall+sway);
+    worldPosition.z=center.z-.04+bob+(1.0-texcoord.y)*2.4*tall;
   }
   if(goalnet>.5){
     float behind=abs(worldPosition.x)-52.5;

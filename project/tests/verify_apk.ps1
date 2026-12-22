@@ -50,7 +50,7 @@ try {
     }
     $checks=@('football.config','locale/uz.ini','locale/ru.ini','media/fonts/ubuntu/Ubuntu-B.ttf','media/fonts/ubuntu/LICENCE.txt','asset_list.txt','ufg_splash.png','ufg_ronaldo.png','ufg_menu_player.png','ufg_electric.mp3')
     $checks+=(Get-ChildItem -LiteralPath (Join-Path $root 'app\src\main\assets\media\shaders') -File | ForEach-Object {'media/shaders/'+$_.Name})
-    $checks+=@('media/textures/stadium/crowd01.png','media/objects/crowd/supporter.ase','media/objects/crowd/crowd_vat.png','media/objects/crowd/crowd_donor.png','media/objects/stadiums/test/mobile_stadium.ase')
+    $checks+=@('media/textures/stadium/crowd01.png','media/objects/crowd/fan_amir.ase','media/objects/crowd/crowd_vat_amir.png','media/objects/crowd/crowd_donor_amir.png','media/objects/stadiums/test/mobile_stadium.ase')
     $checks+=@('media/donor/players.tsv','media/donor/catalog.json')
     $checks+=@('media/donor/clubs.tsv','media/donor/club_players.tsv','media/donor/clubs.json')
     $checks+=@('media/menu/selection_dot.png','media/menu/press_helper.png')

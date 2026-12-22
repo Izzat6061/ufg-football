@@ -15,11 +15,150 @@
 #include "../../match.hpp"
 #include "../../team.hpp"
 #include "../../../hid/ihidevice.hpp"
+#include "../../../hid/touchgamepad.hpp"
+#include "menu/menutask.hpp"
+#include <random>
 namespace ufg {
+// 2027.55 UFG_SHOT_DRILL=1: again and again the ball is put at the feet of the player under the thumb,
+// 12 to 26 m from the goal, and he shoots with a random stick and hold of the button.
+class ShotDrill {
+public:
+  void Tick(Match* match, Player* player) {
+    static const char* on = std::getenv("UFG_SHOT_DRILL");
+    if (!on)
+      return;
+    auto* touch = blunted::TouchGamepad::GetInstance();
+    if (!touch || !match->IsInPlay() || match->IsInSetPiece())
+      return;
+    const unsigned long now = match->GetActualTime_ms();
+    const float side = float(-player->GetTeam()->GetSide());  // where he attacks
+    const auto u = [this](float a, float b) {
+      return std::uniform_real_distribution<float>(a, b)(rng);
+    };
+    // The ball is judged a hand's breadth before the line and put back at once: no goal, no
+    // celebration, so there are some thirty shots a minute.
+    const Vector3 ball = match->GetBall()->Predict(0), flight = match->GetBall()->GetMovement();
+    const float left = pitchHalfW - .45f - ball.coords[0] * side;
+    const char* result = nullptr;
+    if (count && left < 0.f && flight.coords[0] * side > 2.f) {
+      const float t = .45f / (flight.coords[0] * side);
+      const float at = std::fabs(ball.coords[1] + flight.coords[1] * t), z = ball.coords[2];
+      const bool in = at < 3.60f && z < 2.38f;
+      result = !in ? (at < 3.8f && z < 2.6f ? "post" : "wide")
+               : match->GetLastTouchTeamID() == player->GetTeamID() ? "GOAL" : "GOAL-touched";
+    } else if (count && match->GetBallRetainer()) {
+      result = "caught";
+    } else if (now > next) {
+      result = match->GetLastTouchTeamID() == player->GetTeamID() ? "none" : "parried";
+    }
+    if (result || !count) {
+      if (count)
+        std::printf("[drill] %d dist=%.1f y=%.1f charge=%.2f stick=%.2f speed=%.1f wait=%lu -> %s\n", count,
+                    distance, y, charge, aim, fastest, struck ? struck - start - 350 : 0, result);
+      std::fflush(stdout);
+      fastest = 0.f;
+      struck = 0;
+      count++;
+      distance = u(12.f, 26.f);
+      y = u(-11.f, 11.f);
+      charge = std::atof(on) > 1.5 ? .75f : u(0.f, 1.f);
+      aim = u(-1.f, 1.f);
+      const Vector3 at((pitchHalfW - distance) * side, y, 0), goal(pitchHalfW * side, 0, 0);
+      match->SetBallRetainer(nullptr);
+      player->ResetPosition(at, goal);
+      for (const auto& other : match->GetTeam(1 - player->GetTeamID())->GetAllPlayers())
+        if (other->IsActive() && other->GetFormationEntry().role == e_PlayerRole_GK)
+          other->ResetPosition(goal + (at - goal).GetNormalized(Vector3(-side, 0, 0)) * 1.9f, at);
+        else if (other->IsActive() && (other->GetPosition() - at).GetLength() < 4.f)
+          other->ResetPosition(at - Vector3(side * 7.f, 0, 0), goal);
+      match->GetBall()->SetPosition(at + Vector3(side * .8f, 0, .11f));
+      match->GetBall()->SetMomentum(Vector3(side * 3.5f, 0, 0));
+      player->GetTeam()->SetLastTouchPlayer(player, e_TouchType_Intentional_Nonkicked);
+      start = now;
+      next = now + 3000;
+    }
+    if (now - start > 350)
+      fastest = std::max(fastest, flight.GetLength());
+    if (now - start > 350 && !struck && flight.GetLength() > 14.f)
+      struck = now;
+    const bool shoot = now - start > 350 && now - start < 450;
+    // The stick is in screen axes for the left-to-right team; y is mirrored by TouchGamepad.
+    touch->SubmitSnapshot(side, now - start < 900 ? -aim * side : 0.f, shoot ? 2u : 0u, true, charge);
+  }
+
+private:
+  std::mt19937 rng{7};
+  unsigned long next = 0, start = 0, struck = 0;
+  int count = 0;
+  float distance = 0, y = 0, charge = 0, aim = 0, fastest = 0;
+};
+// 2027.55 UFG_PASS_DRILL=1: passes as a person plays them: he runs with the ball for a moment, sees
+// a free man, points at him (up to 12 degrees off) and taps Pass.
+class PassDrill {
+public:
+  Player* meant = nullptr;
+  void Tick(Match* match, Player* player) {
+    static const char* on = std::getenv("UFG_PASS_DRILL");
+    if (!on)
+      return;
+    auto* touch = blunted::TouchGamepad::GetInstance();
+    if (!touch)
+      return;
+    const unsigned long now = match->GetActualTime_ms();
+    if (!match->IsInPlay() || match->IsInSetPiece()) {  // kick-off, throw-in, corner: just play it
+      touch->SubmitSnapshot(0, 0, now % 1500 < 90 ? 1u : 0u, true, .25f);
+      return;
+    }
+    const auto u = [this](float a, float b) {
+      return std::uniform_real_distribution<float>(a, b)(rng);
+    };
+    const float side = float(-player->GetTeam()->GetSide());
+    const bool mine = player->HasPossession() && match->GetDesignatedPossessionPlayer() == player;
+    if (player != who || now < last || now - last > 60) {
+      who = player;
+      decide = now + (unsigned long)(u(350.f, 1300.f));
+      pressAt = 0;
+      stick = Vector3(side, u(-.7f, .7f), 0).GetNormalized(Vector3(side, 0, 0));
+    }
+    last = now;
+    if (mine && !pressAt && now > decide) {
+      std::vector<Player*> mates, theirs;
+      player->GetTeam()->GetActivePlayers(mates);
+      match->GetTeam(1 - player->GetTeamID())->GetActivePlayers(theirs);
+      std::vector<Player*> open;
+      for (Player* p : mates) {
+        const float d = (p->GetPosition() - player->GetPosition()).Get2D().GetLength();
+        if (p != player && p->GetFormationEntry().role != e_PlayerRole_GK && d > 5.f && d < 32.f &&
+            MobileInterceptRisk(player->GetPosition(), p->GetPosition() + p->GetMovement() * .35f, theirs) < .45f)
+          open.push_back(p);
+      }
+      if (!open.empty()) {
+        meant = open[std::min(size_t(u(0.f, float(open.size()))), open.size() - 1)];
+        stick = (meant->GetPosition() - player->GetPosition()).Get2D().GetNormalized(stick)
+                    .GetRotated2D(u(-.21f, .21f));
+        pressAt = now + 110;
+      }
+    }
+    const bool press = pressAt && now >= pressAt && now < pressAt + 90;
+    if (pressAt && now > pressAt + 1200) {
+      pressAt = 0;
+      decide = now + 300;
+    }
+    touch->SubmitSnapshot(stick.coords[0], -stick.coords[1], press ? 1u : 0u, true, .25f);
+  }
+
+private:
+  std::mt19937 rng{11};
+  Player* who = nullptr;
+  Vector3 stick = Vector3(1, 0, 0);
+  unsigned long last = 0, decide = 0, pressAt = 0;
+};
 class ControlProbe {
 public:
   void Tick(Match* match, Player* player, IHIDevice* hid) {
     static const bool on = std::getenv("UFG_CONTROL_PROBE") != nullptr;
+    drill.Tick(match, player);
+    passDrill.Tick(match, player);
     if (!on)
       return;
     const unsigned long now = match->GetActualTime_ms();
@@ -39,12 +178,46 @@ public:
     if (match->GetLastTouchTeamID() == player->GetTeamID() || !match->IsInPlay() ||
         match->IsInSetPiece())
       ours = now;
-    if (now - ours > 1000) {
+    if (match->IsInPlay() && !match->IsInSetPiece()) {
+      const float away = (match->GetBall()->Predict(0) - player->GetPosition()).Get2D().GetLength();
+      if (player->HasPossession()) {
+        withBall++;
+        ballAway += away;
+        if (away > 1.2f)
+          ballFar++;
+      }
+      const bool theirs = match->GetLastTouchTeamID() == 1 - player->GetTeamID();
+      if (theirs && !wasTheirs) {
+        taken++;
+        if (Player* thief = match->GetLastTouchPlayer())
+          how[std::string("clip") + std::to_string(int(thief->GetCurrentFunctionType())) +
+              (thief->GetLastTouchType() == e_TouchType_Accidental ? " bounce" : " played") +
+              (away < .8f ? " at the feet" : away < 1.5f ? " a step away" : " far away")]++;
+      }
+      wasTheirs = theirs;
+    }
+    static const bool defends = std::getenv("UFG_HOST_PRESS") != nullptr;
+    if (now - ours > 1000 && !defends) {
       match->GetBall()->SetPosition(player->GetPosition() + player->GetDirectionVec() * .7f +
                                     Vector3(0, 0, .11f));
       match->GetBall()->SetMomentum(player->GetMovement() * 1.1f);
       player->GetTeam()->SetLastTouchPlayer(player, e_TouchType_Intentional_Nonkicked);
       ours = now;
+    }
+    // Press: how long the computer keeps the ball against a held Press button.
+    if (hid->GetButton(e_ButtonFunction_Pressure) && match->IsInPlay() && !match->IsInSetPiece()) {
+      const bool theirs = match->GetLastTouchTeamID() == 1 - player->GetTeamID();
+      if (theirs && !theirSince)
+        theirSince = now;
+      if (theirs)
+        pressing++;
+      if (!theirs && theirSince) {
+        if (now - theirSince > 300)
+          Add(wins, long(now - theirSince));
+        theirSince = 0;
+      }
+    } else if (!match->IsInPlay() || match->IsInSetPiece()) {
+      theirSince = 0;
     }
     const bool mine = player->HasPossession() && match->GetDesignatedPossessionPlayer() == player;
     const Vector3 stick = hid->GetDirection();
@@ -72,6 +245,47 @@ public:
         Add(turns[stickState], 1500);
         stickSince = 0;
       }
+    }
+    // 2027.55: where his passes end: with the man they were meant for, another one of his team,
+    // an opponent, or out of play.
+    if (const unsigned long stamp = player->GetTeam()->GetMobilePassStamp(); stamp != passStamp) {
+      passStamp = stamp;
+      passFrom = match->GetLastTouchPlayer();
+      passTo = player->GetTeam()->GetMobileIncomingPlayer();
+      passAt = passTo && passFrom ? now : 0;
+      if (passAt)
+      {
+        passLength = (passTo->GetPosition() - passFrom->GetPosition()).Get2D().GetLength();
+        passSpeed = passBent = 0;
+        std::vector<Player*> theirs;
+        match->GetTeam(1 - player->GetTeamID())->GetActivePlayers(theirs);
+        passRisk = MobileInterceptRisk(passFrom->GetPosition(),
+                                       passTo->GetPosition() + passTo->GetMovement() * .35f, theirs);
+        if (passDrill.meant)
+          ends[passTo == passDrill.meant ? "went to the man he pointed at" : "went to another man"]++;
+        passStick = std::fabs(stick.GetAngle2D((passTo->GetPosition() - passFrom->GetPosition()).Get2D())) * 57.3f;
+      }
+    } else if (passAt) {
+      if (!passSpeed && now - passAt > 40) {
+        const Vector3 go = match->GetBall()->GetMovement().Get2D();
+        passSpeed = go.GetLength();
+        passBent = go.GetAngle2D((passTo->GetPosition() - match->GetBall()->Predict(0)).Get2D()) * 57.3f;
+      }
+      Player* toucher = match->GetLastTouchPlayer();
+      const char* end = !match->IsInPlay() || match->IsInSetPiece() ? "out of play"
+                        : toucher && toucher != passFrom
+                            ? (toucher == passTo ? "arrived"
+                               : toucher->GetTeamID() == player->GetTeamID() ? "another mate" : "intercepted")
+                        : now - passAt > 6000 ? "nobody" : nullptr;
+      if (end) {
+        if (std::getenv("UFG_PASS_LOG"))
+          SDL_Log("[passlog] %.1f m, %.1f m/s, arrives with %.1f after %lu ms, risk %.2f, stick off %.0f, aim off %.0f%s: %s",
+                  passLength, passSpeed, passLast, now - passAt, passRisk, passStick, passBent,
+                  passDrill.meant && passTo != passDrill.meant ? ", not him" : "", end);
+        ends[std::string(passLength < 15.f ? "short" : passLength < 28.f ? "middle" : "long") + " " + end]++;
+        passAt = 0;
+      }
+      passLast = match->GetBall()->GetMovement().GetLength();
     }
     // How the receiver of a pass moves until the ball is his.
     Player* incoming = player->GetTeam()->GetMobileIncomingPlayer();
@@ -157,22 +371,44 @@ private:
     for (const auto& v : turns)
       all.insert(all.end(), v.begin(), v.end());
     line("stick", "ALL", all);
+    line("press", "won after", wins);
+    if (pressing)
+      SDL_Log("[control] press: %.1f s of their ball, won %d times", pressing * .01, int(wins.size()));
+    if (withBall)
+      SDL_Log("[control] ball: %.1f s with it, %.2f m from him, %.0f%% of the time > 1.2 m, taken %.1f times per minute",
+              withBall * .01, ballAway / withBall, 100. * ballFar / withBall, taken / (withBall / 6000.));
+    for (const auto& h : how)
+      SDL_Log("[control] taken by %s: %d", h.first.c_str(), h.second);
     if (ticks)
       SDL_Log("[control] receiver: n=%d standing %.0f%% of the time, %.1f m/s on average", ticks,
               100. * waited / ticks, speeds / ticks);
     for (const auto& w : why)
       if (w.second * 20 > waited)
         SDL_Log("[control] standing because %s: %.0f%%", w.first.c_str(), 100. * w.second / waited);
+    for (const auto& e : ends)
+      SDL_Log("[control] pass %s: %d", e.first.c_str(), e.second);
     SDL_Log("[control] match time %.1f s", last * .001);
     SDL_Log("[control] passes not played within 2 s: %d", lost);
   }
+  ShotDrill drill;
+  PassDrill passDrill;
   Player* who = nullptr;
   Vector3 held = Vector3(0);
   unsigned long ours = 0, last = 0, stickSince = 0, passSince = 0, passTouch = 0, reactSince = 0;
   int lastFrame = 0, stickState = 0, passState = 0, samples = 0, lost = 0;
-  int waited = 0, ticks = 0;
+  int waited = 0, ticks = 0, withBall = 0, ballFar = 0, taken = 0;
+  double ballAway = 0;
+  bool wasTheirs = false;
+  std::map<std::string, int> how;
   double speeds = 0;
   std::map<std::string, int> why;
+  std::map<std::string, int> ends;
+  Player *passFrom = nullptr, *passTo = nullptr;
+  unsigned long passStamp = 0, passAt = 0;
+  float passLength = 0, passSpeed = 0, passLast = 0, passRisk = 0, passStick = 0, passBent = 0;
+  std::vector<long> wins;
+  unsigned long theirSince = 0;
+  int pressing = 0;
   std::vector<long> turns[3], passes[3], reacts[3];
 };
 }  // namespace ufg

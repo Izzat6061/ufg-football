@@ -58,7 +58,7 @@ Player* PlayerController::CastPlayer() {
 int PlayerController::GetReactionTime_ms() {
   int reactionTime_ms = IController::GetReactionTime_ms();
   if (team->GetHumanGamerCount() == 0)
-    reactionTime_ms += (1.0f - GetMatch()->GetMatchDifficulty()) * 320;
+    reactionTime_ms += GetMatch()->GetCpuProfile(team->GetID()).reaction_ms;
   return reactionTime_ms;
 }
 

@@ -138,6 +138,9 @@ bool Store::Open(const std::string& path) {
         "CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY CHECK(id=1),pending INTEGER NOT NULL DEFAULT 0)");
     Exec("INSERT OR IGNORE INTO state VALUES(1,0)");
     Exec(
+        "CREATE TABLE IF NOT EXISTS manager(id INTEGER PRIMARY KEY CHECK(id=1),points INTEGER NOT NULL DEFAULT 0,played INTEGER NOT NULL DEFAULT 0,w INTEGER NOT NULL DEFAULT 0,d INTEGER NOT NULL DEFAULT 0,l INTEGER NOT NULL DEFAULT 0,gf INTEGER NOT NULL DEFAULT 0,ga INTEGER NOT NULL DEFAULT 0,trophies INTEGER NOT NULL DEFAULT 0,streak INTEGER NOT NULL DEFAULT 0)");
+    SeedManager();
+    Exec(
         "CREATE TABLE IF NOT EXISTS selections(type TEXT PRIMARY KEY,league INTEGER NOT NULL,user INTEGER NOT NULL)");
     // Membership of the division the user is not playing in, per save.
     Exec(
@@ -277,14 +280,15 @@ void Store::Create(const std::string& type, int league, int user, int number,
     std::rotate(ids.begin() + 1, ids.end() - 1, ids.end());
   }
 }
-std::vector<Standing> Store::Table() {
+std::vector<Standing> Store::Table(bool wholeTournament) {
   std::map<int, Standing> map;
   for (const auto& r : Query("SELECT team FROM clubs WHERE season=" + N(current)))
     map[I(r[0])].team = I(r[0]);
   auto type = Query("SELECT type FROM seasons WHERE id=" + N(current));
   bool champions = !type.empty() && (type[0][0] == "champions" || type[0][0] == "nations");
   for (const auto& r : Query(std::string("SELECT ") + cols + " FROM fixtures WHERE season=" +
-                             N(current) + " AND played=1" + (champions ? " AND round<=8" : ""))) {
+                             N(current) + " AND played=1" +
+                             (champions && !wholeTournament ? " AND round<=8" : ""))) {
     auto f = F(r);
     auto& a = map[f.home];
     auto& b = map[f.away];
@@ -302,6 +306,13 @@ std::vector<Standing> Store::Table() {
       b.w++;
       b.points += 3;
       a.l++;
+    } else if (f.winner) {  // 2027.55: on penalties - a win of the tournament, a draw for the loser
+      auto& won = f.winner == f.home ? a : b;
+      auto& lost = f.winner == f.home ? b : a;
+      won.w++;
+      won.points += 3;
+      lost.d++;
+      lost.points++;
     } else {
       a.d++;
       b.d++;
@@ -336,7 +347,7 @@ void Store::Schedule(int round, const std::vector<int>& pool, bool shuffle, std:
 void Store::Archive() {
   if (Scalar("SELECT complete FROM seasons WHERE id=" + N(current)))
     return;
-  auto t = Table();
+  auto t = Table(true);
   int user = Scalar("SELECT user FROM seasons WHERE id=" + N(current));
   auto type = Query("SELECT type FROM seasons WHERE id=" + N(current))[0][0];
   int position = 0;
@@ -474,7 +485,9 @@ View Store::Read() {
       if (!fixture.played && !v.next.id && (fixture.home == v.user || fixture.away == v.user))
         v.next = fixture;
     }
-    v.table = Table();
+    // 2027.55: a win in the quarter-final gives points as well. The table used to stop after the
+    // group stage: three wins in the bracket, the cup itself, and not one point more.
+    v.table = Table(v.stage > 0);
     for (
         const auto& h : Query(
             "SELECT s.number,h.position,h.points,h.played,h.gf,h.ga,h.outcome FROM history h JOIN seasons s ON s.id=h.season WHERE s.key=" +
@@ -594,6 +607,57 @@ bool Store::Arm(int fixture) {
       throw std::runtime_error("Матч недоступен");
     Exec("UPDATE state SET pending=" + N(fixture) + " WHERE id=1");
   });
+}
+int MatchPoints(int outcome, int importance) {
+  static const int bonus[] = {0, 1, 2, 3, 5, 10};
+  return outcome > 0 ? 3 + bonus[std::clamp(importance, 0, 5)] : outcome == 0 ? 1 : 0;
+}
+// The matches played before 2027.55 count too: the first start adds up the saved results.
+void Store::SeedManager() {
+  if (Scalar("SELECT COUNT(*) FROM manager"))
+    return;
+  Manager m;
+  for (const auto& r : Query(
+           "SELECT f.home,f.hg,f.ag,f.winner,s.user FROM fixtures f JOIN seasons s ON "
+           "s.id=f.season WHERE f.played=1 AND f.stats<>'' ORDER BY f.id")) {
+    const bool home = I(r[0]) == I(r[4]);
+    const int own = I(home ? r[1] : r[2]), other = I(home ? r[2] : r[1]), winner = I(r[3]);
+    const int outcome = winner == I(r[4]) ? 1 : winner || own < other ? -1 : own > other ? 1 : 0;
+    ++m.played;
+    m.gf += own;
+    m.ga += other;
+    m.points += MatchPoints(outcome, 0);
+    ++(outcome > 0 ? m.w : outcome < 0 ? m.l : m.d);
+    m.streak = outcome > 0 ? m.streak + 1 : 0;
+  }
+  m.trophies = Scalar("SELECT COUNT(*) FROM history WHERE position=1");
+  Exec("INSERT INTO manager VALUES(1," + N(m.points) + "," + N(m.played) + "," + N(m.w) + "," +
+       N(m.d) + "," + N(m.l) + "," + N(m.gf) + "," + N(m.ga) + "," + N(m.trophies) + "," +
+       N(m.streak) + ")");
+}
+Manager Store::ReadManager() {
+  Manager m;
+  if (!db)
+    return m;
+  try {
+    auto r = Query("SELECT points,played,w,d,l,gf,ga,trophies,streak FROM manager WHERE id=1");
+    if (!r.empty())
+      m = {I(r[0][0]), I(r[0][1]), I(r[0][2]), I(r[0][3]), I(r[0][4]),
+           I(r[0][5]), I(r[0][6]), I(r[0][7]), I(r[0][8])};
+  } catch (const std::exception& e) {
+    error = e.what();
+  }
+  return m;
+}
+int Store::Award(int outcome, int goalsFor, int goalsAgainst, int importance, bool trophy) {
+  const int points = MatchPoints(outcome, importance);
+  const bool ok = Transaction([&] {
+    Exec("UPDATE manager SET points=points+" + N(points) + ",played=played+1," +
+         (outcome > 0 ? "w=w+1,streak=streak+1" : outcome < 0 ? "l=l+1,streak=0" : "d=d+1,streak=0") +
+         ",gf=gf+" + N(goalsFor) + ",ga=ga+" + N(goalsAgainst) + ",trophies=trophies+" +
+         N(trophy ? 1 : 0) + " WHERE id=1");
+  });
+  return ok ? points : -1;
 }
 bool Store::Finish(int hg, int ag, const std::string& stats, bool forfeit) {
   if (hg < 0 || ag < 0 || hg > 99 || ag > 99) {

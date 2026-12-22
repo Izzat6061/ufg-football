@@ -46,6 +46,35 @@ inline bool MobileTailLeaves(int framesAfterTouch, float stickAngle, float speed
   return framesAfterTouch >= MobileTailFrames &&
          (std::fabs(stickAngle) > MobileTailTurn || std::fabs(speedGap) > MobileTailSpeed);
 }
+// 2027.55: extra frames of a turning clip played per 10 ms (0: as recorded). A turn of a running
+// player took 0.42-0.54 s; under the thumb it is played up to 1.6 times as fast. The computer's
+// players turn faster too, by their level, or nobody could defend.
+inline float TurnTempo(float clipAngle, bool thumb, float drive) {
+  const float turn = std::clamp((std::fabs(clipAngle) - .45f) / .7f, 0.f, 1.f);
+  return turn * (thumb ? .6f : .12f + .28f * std::clamp(drive, 0.f, 1.f));
+}
+// 2027.55: a duel for the ball at a dribbler's feet.
+struct BallDuel {
+  float dribble = .6f, control = .6f, tackle = .6f;  // 0..1
+  float level = 0.f;         // of the computer's tackling (CpuProfile::tackle)
+  bool sprinting = false;    // the ball is a longer touch ahead
+  bool freshWin = false;     // he has just won it himself
+  bool bodyBetween = false;  // his body is between the opponent and the ball
+  bool cutting = false;      // he is turning away at this moment
+};
+// The chance that he keeps it.
+inline float KeepsBall(const BallDuel& d) {
+  const auto unit = [](float v) { return std::clamp(v, 0.f, 1.f); };
+  const float keep = .42f + .35f * unit(d.dribble) + .20f * unit(d.control) -
+                     .40f * unit(d.tackle) - d.level + (d.sprinting ? -.10f : .06f) +
+                     (d.bodyBetween ? .16f : 0.f) + (d.cutting ? .14f : 0.f) +
+                     (d.freshWin ? .30f : 0.f);
+  return std::clamp(keep, .10f, .93f);
+}
+// How long (ms) a beaten opponent needs before he can play at the ball again.
+inline unsigned long BeatenMs(float level) {
+  return (unsigned long)(std::lround(900.f - 1500.f * std::clamp(level, -.2f, .2f)));
+}
 inline bool MobileTouchMayBeRechosen(int frame, int touchFrame, float stickAngle) {
   return frame >= 2 && frame <= MobileEarlyTurnFrames &&
          frame + MobileContactReserveFrames <= touchFrame && std::fabs(stickAngle) > .6f;

@@ -17,9 +17,8 @@ public final class UFGV19UiTest {
       Graphics2D g = b.createGraphics();
       UFGMobilePreview.Surface s = new UFGMobilePreview.Surface(g, assets) {
         @Override
-        public void text(String value, float x, float y, float size, int color, boolean bold) {
+        void word(String value) {
           text.append(value).append('\n');
-          super.text(value, x, y, size, color, bold);
         }
       };
       scene.render(s, m, 1600, 900);
@@ -32,7 +31,7 @@ public final class UFGV19UiTest {
             "team banner replaces fan sector shots");
       if (time == 12000)
         UFGMobilePreview.check(
-            text.toString().contains("СТАРТОВЫЙ СОСТАВ"), "starting XI slate over corner camera");
+            text.toString().contains("Стартовый состав"), "starting XI slate over corner camera");
       UFGMobilePreview.check(
           !text.toString().contains("O'TKAZISH") && !text.toString().contains("UCHRASHUV"),
           "no Uzbek presentation labels");

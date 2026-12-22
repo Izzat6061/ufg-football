@@ -40,6 +40,13 @@ struct View {
 struct Selection {
   int league = 0, user = 0;
 };
+// 2027.55: what the player has earned in every match of every mode (friendlies too).
+struct Manager {
+  int points = 0, played = 0, w = 0, d = 0, l = 0, gf = 0, ga = 0, trophies = 0, streak = 0;
+};
+// Points of one match: 3 / 1 / 0 and, for a win, a bonus for what was at stake
+// (ufg::MatchImportance: a big match, the play-offs ... the final).
+int MatchPoints(int outcome, int importance);
 // A separate, transaction-backed save: never replace the roster/career database.
 class Store {
 public:
@@ -53,6 +60,9 @@ public:
   bool Finish(int home, int away, const std::string& stats, bool forfeit = false);
   View Read();
   Fixture Pending();
+  Manager ReadManager();
+  // outcome: 1 won, 0 drawn, -1 lost. Returns the points earned (-1: not saved).
+  int Award(int outcome, int goalsFor, int goalsAgainst, int importance, bool trophy);
   std::string Error() const { return error; }
 
 private:
@@ -70,7 +80,9 @@ private:
   void Create(const std::string& type, int league, int user, int number, std::vector<Club> clubs);
   void Schedule(int round, const std::vector<int>& ids, bool shuffle, std::uint32_t seed);
   void Progress();
+  void SeedManager();
   void Archive();
-  std::vector<Standing> Table();
+  // The group stage alone (seeds the bracket), or every match of the tournament.
+  std::vector<Standing> Table(bool wholeTournament = false);
 };
 }

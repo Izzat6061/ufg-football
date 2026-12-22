@@ -339,6 +339,16 @@ void Referee::Process() {
           buffer.restartPos =
               Vector3(pitchHalfW * -match->GetTeam(buffer.teamID)->GetSide(), pitchHalfH, 0);
         }
+        // 2027.55 the same for a throw-in: UFG_THROWIN_TEST=<team>.
+        static const char* throwTest = std::getenv("UFG_THROWIN_TEST");
+        if (throwTest && buffer.desiredSetPiece == e_SetPiece_KickOff &&
+            match->GetMatchTime_ms() < 1000) {
+          buffer.teamID = std::clamp(std::atoi(throwTest), 0, 1);
+          buffer.desiredSetPiece = e_SetPiece_ThrowIn;
+          buffer.restartPos = Vector3(4.f, pitchHalfH, 0);
+          std::printf("[throwin-test] team %d\n", buffer.teamID);
+          std::fflush(stdout);
+        }
 #endif
 #ifdef __ANDROID__
         const auto tMode = ufg::training::GetMode();

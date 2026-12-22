@@ -8,6 +8,7 @@
 #include <SDL_image.h>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <vector>
 namespace ufg {
 namespace {
@@ -56,7 +57,7 @@ GLuint Link(const char* vertex, const char* fragment) {
 const char* kFlagVertex = R"(#version 300 es
 layout(location=0) in vec3 grid;   // u along the cloth, v up, part: 0 cloth, 1 pole
 layout(location=1) in vec4 base;   // hands of the bearer (m), height of the cloth (m)
-layout(location=2) in vec4 look;   // phase, kind, yaw, swing
+layout(location=2) in vec4 look;   // phase, kind, yaw, swing (< 0: a sheet over the heads)
 uniform mat4 projectionMatrix;
 uniform mat4 viewMatrix;
 uniform float time;
@@ -72,12 +73,24 @@ void main(){
   float w=2.5/(.55+.45*sqrt(size)),beat=t*w+phase*6.2832;
   float a=look.w*sin(beat),b=.10+.16*sin(beat*2.0+.6)*look.w;
   vec3 dir=normalize(R*sin(a)+F*b+Z*cos(a));
-  float pole=size*1.75;
+  float pole=size*1.75+(size<2.2?.22:0.0);  // hand-held ones clear the raised arms in front
   vec3 side=normalize(cross(dir,F)),front=normalize(cross(side,dir));
   vec3 cameraRight=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
   vec3 p;vec3 n=front;
   uv=grid.xy;
-  if(grid.z>.5){
+  if(look.w<0.0){
+    // 2027.55 a whole block carries it over the heads: it lies on the slope of the stand (F away
+    // from the pitch), the hands and the air under it make waves that run through it.
+    vec3 slope=normalize(F*.936+Z*.351),up=normalize(cross(R,slope));
+    if(up.z<0.0)up=-up;
+    vec2 m=(grid.xy-.5)*vec2(1.5,1.0)*size;
+    float a1=m.x*1.05-time*1.9+phase*6.0,a2=m.y*1.5+time*1.5,a3=(m.x+m.y*1.7)*2.1-time*3.1;
+    float w1=.17*sin(a1)+.12*sin(a2)+.05*sin(a3),edge=smoothstep(.36,.5,max(abs(grid.x-.5),abs(grid.y-.5)));
+    vec2 d=vec2(.17*1.05*cos(a1)+.05*2.1*cos(a3),.12*1.5*cos(a2)+.05*3.57*cos(a3));
+    if(grid.z>.5)m=vec2(0.0);  // no pole
+    p=base.xyz+R*m.x+slope*m.y+up*(w1-.28*edge);
+    n=normalize(up-R*d.x-slope*d.y);
+  }else if(grid.z>.5){
     p=base.xyz+dir*(grid.y*pole-.35)+cameraRight*((grid.x-.5)*(.022+.010*size));
   }else{
     // The cloth trails the pole and turns round it when the swing reverses.
@@ -106,15 +119,31 @@ in float distanceToEye;
 flat in int kind;
 uniform vec3 home1,home2,away1,away2;
 uniform float evening;
-uniform sampler2D banner;
+uniform sampler2D banner,homeBadge,awayBadge;
+uniform vec2 badges;               // home, away: 0 no picture, 1 crest, 2 the flag of a nation
 out vec4 color;
 void main(){
   vec3 c;
+  // 2027.55 kinds 7 and 8: the real flag of the nation, or the crest on the colours of the club
+  bool home=kind==7;
+  float badge=home?badges.x:badges.y;
   if(kind<0)c=vec3(.16,.15,.14);
   else if(kind==6){
     c=texture(banner,vec2(.29+.42*uv.x,1.0-(.03+.94*uv.y))).rgb;
+  }else if(kind>6&&badge>1.5){
+    vec2 q=vec2(uv.x,1.0-uv.y);
+    c=(home?texture(homeBadge,q):texture(awayBadge,q)).rgb*.92;
+  }else if(kind>6&&badge>.5){
+    vec3 a=home?home1:away1,b=home?home2:away2;
+    if(dot(abs(a-b),vec3(1.0))<.25)b=dot(a,vec3(.33))>.4?vec3(.03):vec3(.86);
+    c=mix(a,b,step(.40,abs(uv.y-.5)))*.9;
+    vec2 q=(uv-.5)*vec2(1.5,-1.0)/.70+.5;
+    vec4 crest=home?texture(homeBadge,q):texture(awayBadge,q);
+    if(any(greaterThan(abs(q-.5),vec2(.5))))crest.a=0.0;
+    c=mix(c,crest.rgb*.95,crest.a);
   }else{
-    vec3 a=kind<3?home1:away1,b=kind<3?home2:away2;
+    bool ours=kind<3||kind==7;
+    vec3 a=ours?home1:away1,b=ours?home2:away2;
     if(dot(abs(a-b),vec3(1.0))<.25)b=dot(a,vec3(.33))>.4?vec3(.03):vec3(.86);
     int pattern=kind%3;
     float k;
@@ -129,6 +158,54 @@ void main(){
     c*=vec3(.78,.86,1.0);
     c=mix(c,vec3(.010,.016,.045),smoothstep(30.0,190.0,distanceToEye)*.35);
   }else c=mix(c,vec3(.50,.57,.64),smoothstep(30.0,190.0,distanceToEye)*.10);
+  color=vec4(outColour(c),1.0);
+})";
+
+// ---------------------------------------------------------------- folding seats (2027.55)
+// One quad per row block (seat_rows.bin), the seats are drawn by the fragment shader: a rounded
+// back with the folded pan in front of it and two legs, one per 2/3 m, behind every supporter.
+const char* kSeatVertex = R"(#version 300 es
+layout(location=0) in vec3 grid;   // along the row, up
+layout(location=1) in vec4 ends;   // x0 y0 x1 y1
+layout(location=2) in vec4 step_;  // floor, towards the pitch
+uniform mat4 projectionMatrix;
+uniform mat4 viewMatrix;
+out vec2 q;                        // seats from the left end, metres over the floor
+out vec3 world;
+flat out vec2 ahead;
+void main(){
+  float length_=distance(ends.xy,ends.zw);
+  q=vec2(grid.x*length_*1.5,grid.y*.86);
+  ahead=step_.yz;
+  world=vec3(mix(ends.xy,ends.zw,grid.x)-ahead*(.10*(grid.y-.5)),step_.x+q.y);
+  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.0);
+})";
+const char* kSeatFragment = "#version 300 es\nprecision highp float;\n" UFG_ENCODE R"(
+in vec2 q;
+in vec3 world;
+flat in vec2 ahead;
+uniform float evening;
+uniform vec3 club;
+out vec4 color;
+void main(){
+  float px=fwidth(q.x)*.6667;                    // metres per pixel
+  vec2 m=vec2((fract(q.x)-.5)*.6667,q.y);
+  vec2 d=abs(m-vec2(0.0,.60))-vec2(.225,.235)+.07;
+  float back=length(max(d,0.0))+min(max(d.x,d.y),0.0)-.07;
+  float leg=max(abs(abs(m.x)-.19)-.018,m.y-.42);
+  if(min(back,leg)>px*.5)discard;
+  vec3 c=vec3(.10,.10,.11);
+  if(back<px*.5){
+    float pan=smoothstep(.005,-.01,max(abs(m.x)-.185,abs(m.y-.50)-.12));
+    float rim=smoothstep(-.045,0.0,back);
+    c=mix(vec3(.030,.042,.075),club,.30)*(1.0+.35*(m.y-.5)-.38*pan+.30*rim);
+  }
+  bool side=abs(world.y)*1.35>abs(world.x);
+  float deep=side?abs(world.y):abs(world.x);
+  float light=(.95-.24*smoothstep(side?47.0:62.0,side?64.0:80.0,deep))*(side&&world.y>0.0?.86:1.0);
+  light*=.55+.45*smoothstep(.0,.8,m.y);          // people stand right in front of them
+  c*=light*(evening>.5?.30:.95);
+  if(evening>.5)c=mix(c*vec3(.72,.86,1.25),vec3(.010,.016,.045),.12);
   color=vec4(outColour(c),1.0);
 })";
 
@@ -303,11 +380,16 @@ struct Uniforms {
   }
 };
 
-GLuint flagProgram = 0, tifoProgram = 0, beamProgram = 0;
-Uniforms flagUniforms, tifoUniforms, beamUniforms;
+GLuint flagProgram = 0, tifoProgram = 0, beamProgram = 0, seatProgram = 0;
+Uniforms flagUniforms, tifoUniforms, beamUniforms, seatUniforms;
+GLuint seatVao = 0, seatMesh = 0, seatInstances = 0;
+GLsizei seatCount = 0;
 GLuint flagVao = 0, flagMesh = 0, flagInstances = 0, tifoVao = 0, tifoMesh = 0, beamVao = 0,
        beamMesh = 0, beamInstances = 0, bannerTexture = 0;
 GLsizei flagVertices = 0, flagCount = 0, bearerCount = 0, tifoVertices = 0, beamCount = 0;
+GLuint badgeTexture[2] = {0, 0};
+float badgeKind[2] = {0, 0};
+int badgeVersion = -1;
 int flagKey = -1;
 bool clothFailed = false, beamFailed = false, bannerTried = false;
 
@@ -336,13 +418,14 @@ void Instances(GLuint& buffer, const std::vector<float>& data) {
     glVertexAttribDivisor(1 + i, 1);
   }
 }
-void LoadBanner() {
-  bannerTried = true;
-  glGenTextures(1, &bannerTexture);
-  glBindTexture(GL_TEXTURE_2D, bannerTexture);
-  SDL_Surface* raw = IMG_Load("media/textures/ufg/ufg_tifo.jpg");
+// Uploads an RGBA picture with mip levels; false (a small dark texture) when it is missing.
+bool LoadPicture(GLuint& texture, const char* path) {
+  if (!texture) glGenTextures(1, &texture);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  SDL_Surface* raw = *path ? IMG_Load(path) : nullptr;
   SDL_Surface* rgb = raw ? SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_RGBA32, 0) : nullptr;
   if (raw) SDL_FreeSurface(raw);
+  const bool ok = rgb != nullptr;
   if (rgb) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, rgb->w, rgb->h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
@@ -350,15 +433,32 @@ void LoadBanner() {
     glGenerateMipmap(GL_TEXTURE_2D);
     SDL_FreeSurface(rgb);
   } else {
-    SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "UFG banner is missing: %s", IMG_GetError());
     const unsigned char dark[4] = {26, 20, 10, 255};
     glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, dark);
   }
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                  rgb ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, ok ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  return ok;
+}
+void LoadBanner() {
+  bannerTried = true;
+  if (!LoadPicture(bannerTexture, "media/textures/ufg/ufg_tifo.jpg"))
+    SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "UFG banner is missing: %s", IMG_GetError());
+}
+void LoadBadges() {
+  CrowdBadge badge[2];
+  {
+    std::lock_guard<std::mutex> lock(crowdBadges.mutex);
+    badge[0] = crowdBadges.home;
+    badge[1] = crowdBadges.away;
+    badgeVersion = crowdBadges.version.load();
+  }
+  for (int i = 0; i < 2; ++i) {
+    const bool ok = LoadPicture(badgeTexture[i], badge[i].path.c_str());
+    badgeKind[i] = !ok ? 0.f : badge[i].nation ? 2.f : 1.f;
+  }
 }
 bool InitializeCloth() {
   flagProgram = Link(kFlagVertex, kFlagFragment);
@@ -366,8 +466,32 @@ bool InitializeCloth() {
   if (!flagProgram || !tifoProgram) return false;
   flagUniforms.Find(flagProgram);
   tifoUniforms.Find(tifoProgram);
+  // The seats are a decoration: without their file or shader the concrete steps stay bare.
+  seatProgram = Link(kSeatVertex, kSeatFragment);
+  if (SDL_RWops* in = seatProgram ? SDL_RWFromFile("media/objects/stadiums/test/seat_rows.bin", "rb")
+                                  : nullptr) {
+    Sint32 count = 0;
+    std::vector<float> rows, packed;
+    if (SDL_RWread(in, &count, 4, 1) == 1 && count > 0 && count < 20000) {
+      rows.resize(size_t(count) * 7);
+      if (SDL_RWread(in, rows.data(), 28, size_t(count)) == size_t(count))
+        for (int i = 0; i < count; ++i) {
+          const float* r = &rows[size_t(i) * 7];
+          packed.insert(packed.end(), {r[0], r[1], r[2], r[3], r[4], r[5], r[6], 0.f});
+        }
+    }
+    SDL_RWclose(in);
+    if (!packed.empty()) {
+      std::vector<float> quad;
+      Quad(quad, 0, 0, 1, 1, 0);
+      Buffer(seatVao, seatMesh, quad, 3);
+      Instances(seatInstances, packed);
+      seatUniforms.Find(seatProgram);
+      seatCount = GLsizei(packed.size() / 8);
+    }
+  }
   std::vector<float> mesh;
-  constexpr int columns = 12, rows = 4;
+  constexpr int columns = 16, rows = 6;
   for (int y = 0; y < rows; ++y)
     for (int x = 0; x < columns; ++x)
       Quad(mesh, float(x) / columns, float(y) / rows, float(x + 1) / columns, float(y + 1) / rows,
@@ -399,40 +523,90 @@ void PlaceFlags(int quality, int importance) {
   auto add = [&](float x, float y, float z, float size, int kind, float yaw, float swing) {
     data.insert(data.end(), {x, y, z, size, random(), float(kind), yaw, swing});
   };
-  // Bearers on the pitch first: they are drawn only before kick-off.
-  for (const auto& b : kFlagBearers)
-    add(b.x, b.y, b.z + 1.75f, 3.1f, importance > 0 ? 6 : (b.x < 0 ? b.pattern : 3 + b.pattern),
-        b.yaw, .42f);
-  bearerCount = GLsizei(data.size() / 8);
-  // In the stands: thick behind the two goals, a few along the sides and in the upper tier.
-  const int density = (quality == 0 ? 1 : 2) * (importance > 0 ? 2 : 1);
-  auto kindAt = [&](float x) {
-    if (importance > 0 && random() < .38f) return 6;
-    return (x < 0 ? 0 : 3) + int(random() * 2.99f);
+  // What the supporters of one side wave. A national team: the flag of the country (7, 8) and here
+  // and there the UFG flag (6), no invented patterns; a club: its crest, its colours (0-2, 3-5)
+  // and the UFG flag.
+  auto kindOf = [&](int side) {
+    const float r = random();
+    const float ufgShare = importance > 0 ? .26f : .14f;
+    if (r < ufgShare) return 6;
+    const float badge = badgeKind[side > 0];
+    if (badge > 1.5f || (badge > .5f && r < ufgShare + .42f)) return side > 0 ? 8 : 7;
+    return (side > 0 ? 3 : 0) + int(random() * 2.99f);
   };
-  for (int end = -1; end <= 1; end += 2)
-    for (int i = 0; i < 9 * density; ++i) {
-      const float depth = 65.5f + 13.f * random();
-      float y = -34.f + 68.f * random();
-      if (importance > 0 && std::fabs(y) < 24.f)  // the banner hangs there
-        y = std::copysign(24.f + 11.f * random(), y);
-      add(end * depth, y, (depth - 64.f) * .393f + 1.5f, 1.05f + .75f * random(),
-          kindAt(float(end)), 1.5708f + .5f * (random() - .5f), .45f + .25f * random());
+  // Bearers on the pitch first: they are drawn only before kick-off. The pole is in their hands
+  // (the clip of tools/crowd/make_supporters.py).
+  for (const auto& b : kFlagBearers) {
+    const int side = b.x < 0 ? -1 : 1;
+    const int own = badgeKind[side > 0] > .5f ? (side > 0 ? 8 : 7)
+                                              : (side > 0 ? 3 : 0) + b.pattern;
+    add(b.x + kPoleAhead * std::sin(b.yaw), b.y - kPoleAhead * std::cos(b.yaw),
+        b.z + kPoleHeight, 3.1f, importance > 0 && b.x > -40.f ? 6 : own, b.yaw, .34f);
+  }
+  bearerCount = GLsizei(data.size() / 8);
+  // The two 3D supporters with flags in each group of the front rows (match.cpp).
+  const int groupColumns = crowdDetailColumns.load();
+  if (groupColumns > 0)
+    for (int side = -1; side <= 1; side += 2)
+      for (float off : {-1.667f, 1.667f}) {
+        if (std::fabs(off) > groupColumns * kSeatPitch * .5f) continue;
+        const float x = side * kFanGroupX + off,
+                    y = kFirstRowSide + kRowDepth + kFanDepth - kPoleAhead;
+        add(x, y, kFirstFloor + kRowRise + kPoleHeight, 1.45f,
+            badgeKind[side > 0] > .5f ? (side > 0 ? 8 : 7) : (side > 0 ? 3 : 0), 0.f, .30f);
+      }
+  // A flag in the hands of somebody on a step of the lower (upper) tier. depth: metres behind the
+  // first row; end stands: x is the side of the pitch and `along` runs along the goal line.
+  auto onStep = [&](bool endStand, float sign, float along, int row, bool upper, float size,
+                    int kind) {
+    const float first = (endStand ? kFirstRowEnd : kFirstRowSide) + (upper ? 14.8f : 0.f);
+    const float depth = first + row * kRowDepth + kFanDepth - .30f;
+    const float z = (upper ? 10.4f + .4f * row : kFirstFloor + kRowRise * row) + kPoleHeight;
+    const float swing = .34f + .22f * random();
+    if (endStand)
+      add(sign * depth, along, z, size, kind, -sign * 1.5708f + .4f * (random() - .5f), swing);
+    else
+      add(along, sign * depth, z, size, kind, .4f * (random() - .5f), swing);
+  };
+  // The fan clubs: twelve to fifteen flags in every sector, spread over it (never two at one
+  // spot), and one great flag carried over the heads.
+  const int perSector = quality == 0 ? 8 : importance > 0 ? 15 : 12;
+  for (int side = -1; side <= 1; side += 2) {
+    for (int i = 0; i < perSector; ++i) {  // behind "their" goal
+      float along = -25.f + 50.f * (i + .15f + .7f * random()) / perSector;
+      const bool bannerHere = importance > 0 && (side < 0 || TifoAtBothEnds(importance));
+      if (bannerHere) along = std::copysign(21.5f + 5.f * random(), along);
+      onStep(true, float(side), along, 1 + int(random() * 16.f), false, 1.25f + .75f * random(),
+             kindOf(side));
     }
-  for (int side = -1; side <= 1; side += 2)
-    for (int i = 0; i < 7 * density; ++i) {
-      const float depth = 46.f + 13.f * random(), x = -56.f + 112.f * random();
-      add(x, side * depth, (depth - 44.f) * .393f + 1.5f, .95f + .65f * random(), kindAt(x),
-          .5f * (random() - .5f), .45f + .25f * random());
+    for (int i = 0; i < perSector; ++i) {  // the two blocks of the far stand
+      const float along = side * (8.6f + 25.f * (i + .15f + .7f * random()) / perSector);
+      onStep(false, 1.f, along, 3 + int(random() * 15.f), false, 1.15f + .6f * random(),
+             kindOf(side));
     }
+    const int own = badgeKind[side > 0] > .5f ? (side > 0 ? 8 : 7) : (side > 0 ? 3 : 0);
+    // sheets: yaw makes F point away from the pitch
+    const int row = 10;
+    add(side * 28.f, kFirstRowSide + row * kRowDepth + kFanDepth,
+        kFirstFloor + row * kRowRise + 2.12f, 6.2f, own, 0.f, -1.f);
+    if (!(importance > 0 && (side < 0 || TifoAtBothEnds(importance))))
+      add(side * (kFirstRowEnd + 9 * kRowDepth + kFanDepth), 0.f,
+          kFirstFloor + 9 * kRowRise + 2.12f, 7.4f, own, -side * 1.5708f, -1.f);
+  }
+  // Everybody else: a few along the near stand, the corners and the upper tiers.
+  const int density = (quality == 0 ? 1 : 2) + (importance > 0 ? 1 : 0);
+  for (int i = 0; i < 7 * density; ++i) {
+    const float along = -56.f + 112.f * random();
+    onStep(false, -1.f, along, int(random() * 18.f), false, 1.f + .5f * random(),
+           kindOf(along < 0 ? -1 : 1));
+  }
   for (int i = 0; i < 8 * density; ++i) {
-    const bool behind = i % 2;
-    const float back = 2.f + 7.f * random(), along = (behind ? 40.f : 58.f) * (2.f * random() - 1.f);
-    const float s = i % 4 < 2 ? 1.f : -1.f;
-    if (behind && importance > 0) continue;  // behind the banner
-    const float x = behind ? s * (79.5f + back) : along, y = behind ? along : s * (59.5f + back);
-    add(x, y, 10.f + back * .50f + 1.5f, 1.1f + .7f * random(), kindAt(x), behind ? 1.5708f : 0.f,
-        .5f);
+    const bool endStand = i % 2;
+    const float sign = i % 4 < 2 ? 1.f : -1.f;
+    const float along = (endStand ? 40.f : 58.f) * (2.f * random() - 1.f);
+    if (endStand && importance > 0) continue;  // behind the banner
+    onStep(endStand, sign, along, 1 + int(random() * 12.f), true, 1.1f + .6f * random(),
+           kindOf(endStand ? int(sign) : along < 0 ? -1 : 1));
   }
   flagCount = GLsizei(data.size() / 8);
   glBindVertexArray(flagVao);
@@ -455,18 +629,29 @@ void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4&
     return;
   }
   const int importance = matchImportance.load(), quality = graphicsQuality.load();
-  const int key = quality * 16 + importance;
+  if (badgeVersion != crowdBadges.version.load()) {
+    LoadBadges();
+    flagKey = -1;
+  }
+  const int key = (quality * 16 + importance) * 16 + crowdDetailColumns.load();
   if (key != flagKey) {
     flagKey = key;
     PlaceFlags(quality, importance);
   }
-  if (importance > 0 && !bannerTried) LoadBanner();
+  if (!bannerTried) LoadBanner();  // the UFG flag is in the hands of some in every match
   const auto p = projection.GetTransposed(), v = view.GetTransposed();
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LESS);
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
   glDisable(GL_CULL_FACE);
+  if (seatCount > 0) {
+    glUseProgram(seatProgram);
+    seatUniforms.Set(p, v, timeSeconds, evening);
+    Colour(seatProgram, "club", crowdHomePrimary.load());
+    glBindVertexArray(seatVao);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, seatCount);
+  }
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, bannerTexture);
 
@@ -476,6 +661,14 @@ void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4&
   Colour(flagProgram, "home2", crowdHomeSecondary.load());
   Colour(flagProgram, "away1", crowdAwayPrimary.load());
   Colour(flagProgram, "away2", crowdAwaySecondary.load());
+  glUniform2f(glGetUniformLocation(flagProgram, "badges"), badgeKind[0], badgeKind[1]);
+  glUniform1i(glGetUniformLocation(flagProgram, "homeBadge"), 1);
+  glUniform1i(glGetUniformLocation(flagProgram, "awayBadge"), 2);
+  for (int i = 0; i < 2; ++i) {
+    glActiveTexture(GL_TEXTURE1 + i);
+    glBindTexture(GL_TEXTURE_2D, badgeTexture[i]);
+  }
+  glActiveTexture(GL_TEXTURE0);
   glBindVertexArray(flagVao);
   const int first = flagBearersShown.load() ? 0 : bearerCount;
   glBindBuffer(GL_ARRAY_BUFFER, flagInstances);
@@ -500,7 +693,10 @@ void DrawMobileCloth(const blunted::Matrix4& projection, const blunted::Matrix4&
     }
   }
   glBindVertexArray(0);
-  glBindTexture(GL_TEXTURE_2D, 0);
+  for (int i = 2; i >= 0; --i) {
+    glActiveTexture(GL_TEXTURE0 + i);
+    glBindTexture(GL_TEXTURE_2D, 0);
+  }
   glUseProgram(0);
   glEnable(GL_CULL_FACE);
 }

@@ -54,7 +54,7 @@ float AI_GetOffsideLine(Match* match, const MentalImage* mentalImage, int teamID
                         unsigned int futureSim_ms = 0);
 void AI_GetBestDribbleMovement(Match* match, int thisPlayerID, const MentalImage* mentalImage,
                                Vector3& desiredDirection, float& desiredVelocity,
-                               const TeamTactics& teamTactics);
+                               const TeamTactics& teamTactics, float drive = 0.0f);
 Vector3 AI_GetForceFieldMovement(const std::vector<ForceSpot>& forceField,
                                  const Vector3& currentPos, float attractorDampingDistance = 10);
 TimeNeeded AI_GetTimeNeededForDistance_ms(const Vector3& playerPos, const Vector3& playerMovement,

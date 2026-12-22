@@ -1,8 +1,0 @@
-Donor VAT: 33135 -> 22452 vertices; 50264 -> 34077 triangles; 32 rows/frame; 64 frames; texture 1024x2048
-Submesh 0 y=0,04811534..1,740646
-Submesh 1 y=1,441501..1,528095
-Submesh 2 y=1,661923..1,68554
-Submesh 3 y=1,535968..1,772135
-Submesh 4 y=0,07960428..1,000656
-Submesh 5 y=0,0008819369..0,1189655
-Submesh 6 y=0,9298056..1,504479

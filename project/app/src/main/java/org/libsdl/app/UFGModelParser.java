@@ -40,6 +40,32 @@ final class UFGModelParser {
     m.nextImportance = root.optInt("nextImportance");
     m.competitionType = root.optString("competitionType", "league");
     m.competitionName = root.optString("competitionName");
+    m.eventName = root.optString("eventName");
+    m.eventStage = root.optString("eventStage");
+    m.eventProgress = root.optString("eventProgress");
+    m.eventGood = root.optBoolean("eventGood");
+    m.pointsEarned = root.optInt("pointsEarned", -1);
+    m.pointsBonus = root.optInt("pointsBonus");
+    m.pointsTotal = root.optInt("pointsTotal");
+    m.introTifoMs = root.optInt("introTifoMs");
+    m.heroId = root.optInt("heroId");
+    m.heroSide = root.optInt("heroSide");
+    m.heroMs = root.optInt("heroMs");
+    m.heroLength = root.optInt("heroLength");
+    JSONArray goals = root.optJSONArray("goals");
+    if (goals != null)
+      for (int i = 0; i < goals.length(); i++) {
+        JSONObject g = goals.getJSONObject(i);
+        int added = g.optInt("added");
+        m.goals.add(new String[] {"" + g.optInt("side"), g.optInt("minute") + (added > 0 ? "+" + added : "") + "'",
+            g.optString("name"), g.optBoolean("own") ? "1" : ""});
+      }
+    org.json.JSONObject manager = root.optJSONObject("manager");
+    if (manager != null) {
+      String[] keys = {"points", "played", "w", "d", "l", "gf", "ga", "trophies", "streak"};
+      m.manager = new int[keys.length];
+      for (int i = 0; i < keys.length; i++) m.manager[i] = manager.optInt(keys[i]);
+    }
     m.seasonComplete = root.optBoolean("seasonComplete");
     m.forfeitConfirm = root.optBoolean("forfeitConfirm");
     m.resultSaved = root.optBoolean("resultSaved", true);

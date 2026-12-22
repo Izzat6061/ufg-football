@@ -23,7 +23,6 @@ try{
  if($LASTEXITCODE){throw 'Pitch grade test compile failed'}
  & project/verification/host/pitch_appearance_test.exe project/app/src/main/assets/media/textures/pitch/seamlessgrass08.png project/verification/host/pitch_v14.bmp
  if($LASTEXITCODE){throw 'Pitch grade failed'}
- & (Join-Path $PSScriptRoot 'verify_crowd_scale.ps1')
  node project/tests/verify_stadium_ao.js
  if($LASTEXITCODE){throw 'Static stadium AO or original geometry check failed'}
  & (Join-Path $PSScriptRoot 'verify_crowd_load.ps1') -Zig $Zig

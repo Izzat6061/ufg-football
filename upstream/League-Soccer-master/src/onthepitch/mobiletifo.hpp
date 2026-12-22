@@ -49,7 +49,9 @@ inline bool TifoAtBothEnds(int importance) { return importance >= kSemiFinal; }
 // The shot of the banner in the presentation: when the flight over the ground is over (it is
 // shorter when the supporters' close-up follows), ten seconds long.
 constexpr unsigned long kTifoShotLength_ms = 10000;
-inline unsigned long TifoShotStart_ms(bool fans) { return fans ? 7000 : 10000; }
+// 2027.55 close-ups of the best player of each team, right after the descent (or after the banner).
+constexpr unsigned long kHeroShot_ms = 2900, kHeroShots_ms = 2 * kHeroShot_ms;
+inline unsigned long TifoShotStart_ms(bool fans) { return fans ? 5600 : 10000; }
 // on the match clock: the banner has just left the rows when the shot begins
 inline float TifoStartSeconds(bool fans) { return TifoShotStart_ms(fans) * .001f - .6f; }
 

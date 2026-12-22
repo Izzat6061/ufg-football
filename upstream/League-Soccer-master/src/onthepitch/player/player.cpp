@@ -678,7 +678,7 @@ float Player::GetStat(const char* name) const {
   float multiplier = 1.0f;
   // if (team->GetID() == 0) multiplier = 0.5f; else multiplier = 1.0f;
   if (team->GetHumanGamerCount() == 0)
-    multiplier = 0.18f + 0.82f * team->GetMatch()->GetMatchDifficulty();
+    multiplier = team->GetMatch()->GetCpuProfile(team->GetID()).ability;
   multiplier *=
       0.7f +
       0.3f * GetFatigueFactorInv();  // todo: some stats are more affected by fatigue than others

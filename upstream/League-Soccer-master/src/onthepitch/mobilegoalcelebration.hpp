@@ -224,30 +224,66 @@ inline Vector3 GoalLocalAngles(const Quaternion& q) {
   return Vector3(std::atan2(-c.coords[1], b.coords[1]), std::atan2(-a.coords[2], a.coords[0]),
                  std::asin(std::clamp(a.coords[1], -1.f, 1.f)));
 }
+// 2027.55 the pose of a take at a fractional key. The keys are 33 ms apart; straight lines between
+// them change speed at every key, which reads as a slight mechanical tick in slow gestures. The
+// pose is the weighted mean of a short window (about +-45 ms) round the moment, so speed changes
+// smoothly and hands ease into and out of every move; the timing of the take stays the same.
+struct GoalKeys {
+  Vector3 root = Vector3(0);
+  std::array<Quaternion, GoalBoneCount> orientations{};
+  std::array<Vector3, GoalBoneCount> offsets{};
+};
+inline GoalKeys SampleGoalKeys(const ImportedGoalFrame* data, unsigned count, float frame) {
+  static constexpr float at[] = {-1.4f, -.7f, 0.f, .7f, 1.4f}, weight[] = {.10f, .24f, .32f, .24f, .10f};
+  GoalKeys r;
+  const float last = float(count - 1);
+  frame = std::clamp(frame, 0.f, last);
+  std::array<std::array<float, 4>, GoalBoneCount> sum{};
+  for (int s = 0; s < 5; s++) {
+    const float x = std::clamp(frame + at[s], 0.f, last), w = weight[s];
+    const unsigned a = std::min(unsigned(x), count - 1), b = std::min(a + 1, count - 1);
+    const float f = x - float(a);
+    for (int k = 0; k < 3; k++)
+      r.root.coords[k] += w * (data[a].root[k] * (1 - f) + data[b].root[k] * f);
+    for (int i = 0; i < GoalBoneCount; i++) {
+      const auto* from = data[a].q[i];
+      const auto* to = data[b].q[i];
+      float d = 0, q[4];
+      for (int k = 0; k < 4; k++) d += from[k] * to[k];
+      for (int k = 0; k < 4; k++) q[k] = from[k] * (1 - f) + (d < 0 ? -to[k] : to[k]) * f;
+      float e = 0;
+      for (int k = 0; k < 4; k++) e += q[k] * sum[i][k];
+      for (int k = 0; k < 4; k++) sum[i][k] += (e < 0 ? -w : w) * q[k];
+      for (int k = 0; k < 3; k++)
+        r.offsets[i].coords[k] += w * (data[a].offsets[i][k] * (1 - f) + data[b].offsets[i][k] * f);
+    }
+  }
+  for (int i = 0; i < GoalBoneCount; i++)
+    r.orientations[i] = Quaternion(sum[i][0], sum[i][1], sum[i][2], sum[i][3]).GetNormalized();
+  return r;
+}
+// Out of breath after the run: the chest works, the head stays level.
+inline void GoalBreath(std::array<Quaternion, GoalBoneCount>& q, float ms, float depth, float phase) {
+  const float b = depth * std::sin(ms * .001f * 2.f * GoalPi * .62f + phase);
+  Quaternion chest, head;
+  chest.SetAngleAxis(b, Vector3(1, 0, 0));
+  head.SetAngleAxis(-.8f * b, Vector3(1, 0, 0));
+  q[GoalMiddle] = (chest * q[GoalMiddle]).GetNormalized();
+  q[GoalNeck] = (head * q[GoalNeck]).GetNormalized();
+}
 // One captured track at a time (ms from its start) in its own frame: position = the root.
 inline GoalPose SampleGoalTrack(const ImportedGoalFrame* data, unsigned count,
                                 unsigned long duration, float ms) {
   GoalPose p;
   p.active = true;
   p.blend = 1;
-  const float frame = std::clamp(ms, 0.f, float(duration)) * float(count - 1) / float(duration);
-  const unsigned a = std::min(unsigned(frame), count - 1), b = std::min(a + 1, count - 1);
-  const float f = frame - float(a);
-  Vector3 root;
-  for (int k = 0; k < 3; k++)
-    root.coords[k] = data[a].root[k] * (1 - f) + data[b].root[k] * f;
-  p.position = root.Get2D();
-  p.pelvis = root.coords[2];
-  for (int i = 0; i < GoalBoneCount; i++) {
-    const auto* x = data[a].q[i];
-    const auto* y = data[b].q[i];
-    Quaternion from(x[0], x[1], x[2], x[3]), to(y[0], y[1], y[2], y[3]);
-    from.MakeSameNeighborhood(to);
-    p.orientations[i] = from.GetSlerped(f, to).GetNormalized();
-    p.weights[i] = 1;
-    for (int k = 0; k < 3; k++)
-      p.jointOffsets[i].coords[k] = data[a].offsets[i][k] * (1 - f) + data[b].offsets[i][k] * f;
-  }
+  const auto keys = SampleGoalKeys(
+      data, count, std::clamp(ms, 0.f, float(duration)) * float(count - 1) / float(duration));
+  p.position = keys.root.Get2D();
+  p.pelvis = keys.root.coords[2];
+  p.orientations = keys.orientations;
+  p.jointOffsets = keys.offsets;
+  p.weights.fill(1);
   return p;
 }
 inline GoalPose BlendGoalTracks(GoalPose a, const GoalPose& b, float w) {
@@ -297,11 +333,14 @@ inline GoalPose SampleGoalMate(const GoalScene& s, int actor, unsigned long ms) 
     if (since > 0) {
       const auto count = CmuGoalFrames[cue.clip];
       const auto length = CmuGoalDuration[cue.clip];
-      // Round the clip there and back: no jump at its end.
-      const float span = float(length) - cue.offset;
-      const float at = std::fmod(since, 2 * span);
+      // Round the clip there and back: no jump at its end, and he slows down before he turns round.
+      const float span = float(length) - cue.offset, ease = 260.f;
+      const float at = std::fmod(since, 2 * span), there = at < span ? at : 2 * span - at;
+      const float edge = std::min(there, span - there);
+      const float eased = edge < ease && since > ease ? edge * edge / (2 * ease) + ease / 2 : edge;
       auto cheer = SampleGoalTrack(CmuGoalData[cue.clip], count, length,
-                                   cue.offset + (at < span ? at : 2 * span - at));
+                                   cue.offset + (there < span / 2 ? eased : span - eased));
+      GoalBreath(cheer.orientations, since, .018f, float(actor) * 1.9f);
       cheer.position = Vector3(0);
       p = BlendGoalTracks(p, cheer, GoalEase(0, float(GoalMateBlend), since));
     }
@@ -328,20 +367,15 @@ inline GoalPose SampleGoalPose(const GoalScene& s, int actor, unsigned long ms) 
   p.blend = GoalEase(float(GoalStart), float(start), float(ms));
   const auto elapsed = ms > start ? std::min(ms - start, duration) : 0ul;
   const float frame = float(elapsed) * float(count - 1) / float(duration);
-  const unsigned a = std::min(unsigned(frame), count - 1), b = std::min(a + 1, count - 1);
-  const float f = frame - float(a);
-  Vector3 root;
-  for (int k = 0; k < 3; k++)
-    root.coords[k] = data[a].root[k] * (1 - f) + data[b].root[k] * f;
+  auto keys = SampleGoalKeys(data, count, frame);
+  if (style > 0 && ms > start)
+    GoalBreath(keys.orientations, float(ms - start), .020f * GoalEase(0, 600, float(ms - start)), 0);
   p.angle = GoalFacing(s.run);
-  p.position = s.landing + root.Get2D().GetRotated2D(p.angle);
-  p.pelvis = root.coords[2];
+  p.position = s.landing + keys.root.Get2D().GetRotated2D(p.angle);
+  p.pelvis = keys.root.coords[2];
+  p.jointOffsets = keys.offsets;
   for (int i = 0; i < GoalBoneCount; i++) {
-    const auto* x = data[a].q[i];
-    const auto* y = data[b].q[i];
-    Quaternion from(x[0], x[1], x[2], x[3]), to(y[0], y[1], y[2], y[3]);
-    from.MakeSameNeighborhood(to);
-    p.orientations[i] = from.GetSlerped(f, to).GetNormalized();
+    p.orientations[i] = keys.orientations[i];
     p.weights[i] = 1;
     // Slerp can overshoot an Euler bound between two individually valid keys.
     // Clamp only that tiny interpolation overshoot, using the rig's Y*Z*X order.
@@ -356,8 +390,6 @@ inline GoalPose SampleGoalPose(const GoalScene& s, int actor, unsigned long ms) 
       if ((a - old).GetLength() > .000001f)
         p.orientations[i].SetAngles(a.coords[0], a.coords[1], a.coords[2]);
     }
-    for (int k = 0; k < 3; k++)
-      p.jointOffsets[i].coords[k] = data[a].offsets[i][k] * (1 - f) + data[b].offsets[i][k] * f;
   }
   if (style <= 0)
     return p;

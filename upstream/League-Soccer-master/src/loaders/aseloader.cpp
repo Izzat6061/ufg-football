@@ -371,7 +371,7 @@ void ASELoader::BuildTriangleMesh(const s_tree* data,
   if (entry_material_ref)
     material_reference = atoi(entry_material_ref->values.at(0).c_str());
   const bool donorVat = material_reference >= 0 &&
-      materialList.at(material_reference).maps[1] == "media/objects/crowd/crowd_vat.png";
+      materialList.at(material_reference).maps[1].find("media/objects/crowd/crowd_vat") == 0;
   // VAT normals are reconstructed from the animated surface in the crowd
   // shader, so bind-pose tangents are unused. Quantized donor poses can contain
   // collapsed edges; do not normalize those zero tangents into NaNs.

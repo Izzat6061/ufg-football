@@ -95,6 +95,8 @@ public final class UFGActivity extends SDLActivity {
   @Override
   protected void onActivityResult(int request, int result, android.content.Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == UFGSaveBackup.SAVE || request == UFGSaveBackup.OPEN)
+      UFGSaveBackup.result(this, request, result, data);
     if (request == 2014 || request == 2015) {
       Runnable done = revealDone;
       revealDone = null;
@@ -176,6 +178,7 @@ public final class UFGActivity extends SDLActivity {
   }
   @Override
   protected void onCreate(Bundle state) {
+    UFGSaveBackup.restore(this);  // 2027.55: before the native side opens the saves
     super.onCreate(state);
     if (mLayout == null || mBrokenLibraries)
       return;
@@ -220,6 +223,7 @@ public final class UFGActivity extends SDLActivity {
     perfOverlay.postDelayed(perfRefresh, 2000);
     perfOverlay.postDelayed(fpsSample, 3000);
     perfOverlay.postDelayed(() -> UFGCrashReport.offer(this), 2500);
+    perfOverlay.postDelayed(() -> UFGSaveBackup.announce(this), 2500);
   }
   @Override
   protected void onNewIntent(android.content.Intent intent) {
@@ -385,6 +389,7 @@ public final class UFGActivity extends SDLActivity {
     if (controls != null)
       controls.suspend();
     super.onPause();
+    UFGSaveBackup.automatic(this);
   }
   @Override
   protected void onResume() {

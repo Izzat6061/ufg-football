@@ -452,7 +452,7 @@ float veloExpFactor(float velo) {
 
 void AI_GetBestDribbleMovement(Match* match, int thisPlayerID, const MentalImage* mentalImage,
                                Vector3& desiredDirection, float& desiredVelocity,
-                               const TeamTactics& teamTactics) {
+                               const TeamTactics& teamTactics, float drive) {
   Player* player = match->GetPlayer(thisPlayerID);
   Vector3 myPos = player->GetPosition();
   Vector3 myMov = player->GetMovement();
@@ -503,6 +503,14 @@ void AI_GetBestDribbleMovement(Match* match, int thisPlayerID, const MentalImage
     spot.power = 2.0f * powerMultiplier;  // 1.0f;
     spot.scale = 10.0f;                   // 16.0f;
     spot.exp = 1.0f;                      // 0.7f;
+    if (drive > 0.0f) {
+      // 2027.55: five opponents pushing from ten metres turned every carrier back towards his own
+      // goal. A man already passed hardly matters, and one in front is passed close by.
+      const float ahead = (oppPos.coords[0] - myPos.coords[0]) * -side;
+      spot.scale -= 4.0f * drive;
+      if (ahead < 0.5f)
+        spot.power *= 1.0f - 0.7f * drive;
+    }
     forceField.push_back(spot);
 
     if (GetDebugMode() == e_DebugMode_AI && team->GetID() == 0 && GetDebugOverlay()) {
@@ -541,7 +549,7 @@ void AI_GetBestDribbleMovement(Match* match, int thisPlayerID, const MentalImage
     spot.origin = oppGoalPos;
     spot.magnetType = e_MagnetType_Attract;
     spot.decayType = e_DecayType_Constant;
-    spot.power = offenseFactor * powerMultiplier;
+    spot.power = offenseFactor * powerMultiplier * (1.0f + 1.3f * drive);
     forceField.push_back(spot);
   }
 
@@ -552,6 +560,20 @@ void AI_GetBestDribbleMovement(Match* match, int thisPlayerID, const MentalImage
   desiredDirection = forceFieldMovement.GetNormalized(player->GetDirectionVec());
   desiredVelocity = clamp(forceFieldMovement.GetLength() * distanceToVelocityMultiplier,
                           idleVelocity, sprintVelocity);
+  if (drive > 0.0f) {
+    // Open grass in the running direction: run with the ball, do not stroll with it.
+    float open = 100.0f;
+    for (const PlayerImage& opp : opponentPlayerImages) {
+      const Vector3 to = (opp.position + opp.movement * future_sec - myPos).Get2D();
+      const float along = to.GetDotProduct(desiredDirection);
+      if (along > 0.0f && (to - desiredDirection * along).GetLength() < 1.5f + along * 0.45f)
+        open = std::min(open, along);
+    }
+    if (open > 9.0f)
+      desiredVelocity = sprintVelocity;
+    else if (open > 3.0f)
+      desiredVelocity = std::max(desiredVelocity, walkVelocity);
+  }
   desiredVelocity = RangeVelocity(desiredVelocity);
 }
 
@@ -1604,12 +1626,17 @@ Vector3 AI_GetShotDirection(Player* player, const Vector3& inputDirection,
       // sideFactor is mirrored by the team side below (goalPos.y = sideFactor * width * side).
       const float openSide=(keeperY>0.f?-1.f:1.f)*player->GetTeam()->GetSide();
       const float lean=std::fabs(sideFactor)>.05f?signSide(sideFactor):openSide;
-      sideFactor=(std::fabs(keeperY)>.3f?openSide:lean)*(.55f+.25f*finishing);
+      // 2027.55: into the corner (2.6 to 2.9 m from the middle), not two metres from the keeper.
+      sideFactor=(std::fabs(keeperY)>.3f?openSide:lean)*(.72f+.16f*finishing);
     }
   }
+  // 2027.55: a stick clearly to one side means that side of the goal, not a ball half a metre
+  // from the keeper: the rest of the way of the stick goes from 2 m to just inside the post.
+  if(touch&&std::fabs(sideFactor)>=.28f)
+    sideFactor=signSide(sideFactor)*(.62f+.38f*NormalizedClamp(std::fabs(sideFactor),.28f,.85f));
   const float longBand=touch&&shotMatch->IsInPlay()&&!shotMatch->IsInSetPiece()&&!shotMatch->GetPause()?
       ufg::LongShotBand(distance):0.f;
-  goalPos.coords[1] = sideFactor * goalHalfWidth * (touch?(.84f+.06f*longBand):.9f) * player->GetTeam()->GetSide();
+  goalPos.coords[1] = sideFactor * goalHalfWidth * (touch?.89f:.9f) * player->GetTeam()->GetSide();
   if(longBand>0.f){
     Vector3 blockers[16];std::size_t count=0;bool keeper=false;float keeperY=0;
     auto* opponents=player->GetTeam()->GetMatch()->GetTeam(1-player->GetTeamID());

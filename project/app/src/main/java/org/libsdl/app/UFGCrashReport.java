@@ -95,7 +95,7 @@ final class UFGCrashReport {
     }
   }
 
-  static String version(Activity activity) {
+  static String version(android.content.Context activity) {
     try {
       return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
     } catch (Throwable e) {

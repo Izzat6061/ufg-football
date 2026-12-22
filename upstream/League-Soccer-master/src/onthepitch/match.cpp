@@ -394,82 +394,60 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   ufg::crowdHomeSecondary=ufg::PackCrowdColor(homeSecondary.coords[0],homeSecondary.coords[1],homeSecondary.coords[2]);
   ufg::crowdAwayPrimary=ufg::PackCrowdColor(awayPrimary.coords[0],awayPrimary.coords[1],awayPrimary.coords[2]);
   ufg::crowdAwaySecondary=ufg::PackCrowdColor(awaySecondary.coords[0],awaySecondary.coords[1],awaySecondary.coords[2]);
-  // Each detailed fan is a 22k-vertex VAT mesh: keep them few on phones
-  // (GPU-bound on Adreno 618 at 20 ms/frame even at 62% resolution).
-  const int detailedFanCount = ufg::training::IsCrowdDisabled() ? 0 :
-                               (ufg::graphicsQuality.load() == 0 ? 0 :
-                               (ufg::graphicsQuality.load() == 1 ? 4 : 8));
-  ufg::crowdDetailColumns.store(detailedFanCount/4);
-  for (int i = 0; i < detailedFanCount; ++i) {
-    boost::intrusive_ptr<Node> fan =
-        loader.LoadObject(GetScene3D(), "media/objects/crowd/supporter.object");
-    const int sector = i / (detailedFanCount / 2);
-    const int local = i % (detailedFanCount / 2);
-    const int columns = detailedFanCount / 4;
-    const float x = (sector == 0 ? -19.0f : 19.0f) +
-                    (local % columns - (columns - 1) * 0.5f) * (4.0f/3.0f);
-    const float row = static_cast<float>(local / columns);
-    const Vector3 base(x, 44.65f + row * 0.80f, 0.849f + row * 0.30f);
-    fan->SetPosition(base);
+  ufg::SetCrowdBadges(teams[0]->GetTeamData()->GetLogoUrl(), teams[1]->GetTeamData()->GetLogoUrl());
+  // 2027.55 real 3D people in the first two rows of the two fan blocks of the far stand (12-13k
+  // vertices each, three different ones): `columns` seats wide during the match and wider for the
+  // supporters' shots of the presentation; the extra ones go once the match starts. The cards of
+  // their seats are left out by the shader (crowddetailcolumns).
+  const bool crowdOff = ufg::training::IsCrowdDisabled();
+  const int quality3D = crowdOff ? 0 : ufg::graphicsQuality.load();
+  crowdDetailBaseColumns = quality3D == 0 ? 0 : (quality3D == 1 ? 2 : 4);
+  const bool introCrowd = quality3D > 0 && !trailer.active;  // the trailer films its own shots
+  const int introColumns = !introCrowd ? crowdDetailBaseColumns : (quality3D == 1 ? 6 : 8);
+  static const char* const fanMeshes[] = {"media/objects/crowd/fan_amir.object",
+                                          "media/objects/crowd/fan_luka.object",
+                                          "media/objects/crowd/fan_marcus.object"};
+  auto addFan = [&](int mesh, const Vector3& position, float yaw, bool introOnly) {
+    boost::intrusive_ptr<Node> fan = loader.LoadObject(GetScene3D(), fanMeshes[mesh]);
+    fan->SetPosition(position);
     Quaternion facing;
-    const float pitchYaw = std::atan2(-base.coords[0], -base.coords[1]) * 0.28f;
-    facing.SetAngleAxis(pitchYaw + ((i % 3) - 1) * 0.025f, Vector3(0, 0, 1));
+    facing.SetAngleAxis(yaw, Vector3(0, 0, 1));
     fan->SetRotation(facing);
     crowdDetailNode->AddNode(fan);
-    if (!ufg::training::IsCrowdDisabled()) crowdDetailFans.push_back(fan);
-    crowdDetailBasePositions.push_back(base);
-  }
-  // 2027.6: for the pre-match presentation (supporters' close-up) each group gets one more
-  // column on both sides; the extra fans are parked under the pitch once the match starts.
-  crowdDetailBaseColumns = detailedFanCount / 4;
-  if (detailedFanCount > 0 && !trailer.active) {  // the trailer films its own shots
-    const int columns = detailedFanCount / 4;
-    const float offset = (columns + 1) * 0.5f * (4.0f / 3.0f);
-    for (int sector = 0; sector < 2; sector++)
-      for (int row = 0; row < 2; row++)
-        for (int side = -1; side <= 1; side += 2) {
-          boost::intrusive_ptr<Node> fan =
-              loader.LoadObject(GetScene3D(), "media/objects/crowd/supporter.object");
-          const Vector3 ibase((sector == 0 ? -19.0f : 19.0f) + side * offset,
-                              44.65f + row * 0.80f, 0.849f + row * 0.30f);
-          fan->SetPosition(ibase);
-          Quaternion facing;
-          const float ipitchYaw = std::atan2(-ibase.coords[0], -ibase.coords[1]) * 0.28f;
-          facing.SetAngleAxis(ipitchYaw + side * 0.02f, Vector3(0, 0, 1));
-          fan->SetRotation(facing);
-          crowdDetailNode->AddNode(fan);
-          if (!ufg::training::IsCrowdDisabled()) crowdIntroFans.push_back(fan);
-        }
-    ufg::crowdDetailColumns.store(columns + 2);
-  }
-  // 2027.54: bearers of the big flags on the pitch before kick-off, the same figures. Which clip
-  // one plays follows from where he stands (simple.vert): move him a few centimetres until it is
-  // the standing one with raised arms; the flag's pole (mobile_atmosphere.cpp) is in his hand.
-  if (detailedFanCount > 0 && !trailer.active && !ufg::training::IsTrainingActive()) {
-    for (const auto& bearer : ufg::kFlagBearers) {
-      float x = bearer.x;
-      for (int step = 0; step < 200; ++step) {
-        const float candidate = bearer.x + step * .013f;
-        if (ufg::CrowdStandingWithArmsUp(candidate, bearer.y)) {
-          x = candidate;
-          break;
-        }
-      }
-      boost::intrusive_ptr<Node> fan =
-          loader.LoadObject(GetScene3D(), "media/objects/crowd/supporter.object");
-      fan->SetPosition(Vector3(x, bearer.y, 0));
-      Quaternion facing;
-      facing.SetAngleAxis(bearer.yaw, Vector3(0, 0, 1));
-      fan->SetRotation(facing);
-      crowdDetailNode->AddNode(fan);
+    if (introOnly)
       crowdIntroFans.push_back(fan);
+    else {
+      crowdDetailFans.push_back(fan);
+      crowdDetailBasePositions.push_back(position);
+    }
+  };
+  if (quality3D > 0) {
+    for (int mesh = 0; mesh < 3; ++mesh)  // one mesh after another: they are drawn instanced
+      for (int side = -1; side <= 1; side += 2)
+        for (int row = 0; row < 2; ++row)
+          for (int column = 0; column < introColumns; ++column) {
+            if ((column * 2 + row + (side > 0 ? 1 : 0)) % 3 != mesh) continue;
+            const auto p = ufg::FanGroupPlace(side, row, column, introColumns);
+            // nobody stands exactly in line or looks exactly the same way
+            const float a = std::sin(column * 12.9f + row * 78.2f + side * 3.1f);
+            const float b = std::sin(column * 39.3f + row * 11.1f + side * 7.7f);
+            const bool inside = std::fabs(column - (introColumns - 1) * .5f) <
+                                crowdDetailBaseColumns * .5f;
+            addFan(mesh, Vector3(p.x + .05f * a, p.y + .04f * b, p.z), p.yaw + .16f * b, !inside);
+          }
+    // 2027.54: bearers of the big flags on the pitch before kick-off, the same people.
+    if (introCrowd && !ufg::training::IsTrainingActive()) {
+      int mesh = 0;
+      for (const auto& bearer : ufg::kFlagBearers)
+        addFan(mesh++ % 3, Vector3(bearer.x, bearer.y, 0), bearer.yaw, true);
     }
   }
+  ufg::crowdDetailColumns.store(introColumns);
   crowdDetailNode->SetLocalMode(e_LocalMode_Absolute);
   GetScene3D()->AddNode(crowdDetailNode);
   ufg::matchImportance.store(matchImportance);
-  ufg::tifoStart.store(ufg::TifoStartSeconds(detailedFanCount > 0));
-  ufg::flagBearersShown.store(detailedFanCount > 0 && !ufg::training::IsTrainingActive());
+  ufg::tifoStart.store(ufg::TifoStartSeconds(quality3D > 0));
+  ufg::flagBearersShown.store(introCrowd && !ufg::training::IsTrainingActive());
   ufg::stadiumCloth.store(!ufg::training::IsCrowdDisabled());
 #endif
 
@@ -753,6 +731,71 @@ Match::~Match() {
   ufg::CoachInstruction() = -1;
 }
 
+float Match::GetTeamDifficulty(int teamID) const {
+#if defined(__ANDROID__) && !defined(__aarch64__)
+  // PC preview only: UFG_HOME_DIFF=1 lets the home team play at a level of its own (balance runs).
+  static const char* home = std::getenv("UFG_HOME_DIFF");
+  if (home && teamID == 0)
+    return clamp(float(std::atof(home)), 0.0f, 1.0f);
+#endif
+  return clamp(matchDifficulty, 0.0f, 1.0f);
+}
+
+// UFG_MATCH_STATS: how a team attacks (every tenth of a second of open play).
+namespace {
+struct AttackStats {
+  double possession_s = 0, forward_m = 0;
+  int spells = 0, longSpells = 0, thirdEntries = 0, boxEntries = 0, backPasses = 0;
+  double longest_s = 0, spell_s = 0;
+  float lastX = 0;
+  bool inThird = false, inBox = false;
+} attackStats[2];
+int attackTeam = -1;
+void SampleAttack(Match* match) {
+  Player* carrier = match->GetDesignatedPossessionPlayer();
+  if (!carrier || !match->GetTeam(carrier->GetTeamID())->HasPossession())
+    return;
+  const int t = carrier->GetTeamID();
+  const Vector3 ball = match->GetBall()->Predict(0);
+  const float x = ball.coords[0] * -match->GetTeam(t)->GetSide();
+  AttackStats& a = attackStats[t];
+  if (t != attackTeam) {
+    if (attackTeam >= 0 && attackStats[attackTeam].spell_s > 8.0)
+      ++attackStats[attackTeam].longSpells;
+    attackTeam = t;
+    ++a.spells;
+    a.spell_s = 0;
+    a.lastX = x;
+    a.inThird = a.inBox = false;
+  }
+  a.possession_s += .1;
+  a.spell_s += .1;
+  a.longest_s = std::max(a.longest_s, a.spell_s);
+  a.forward_m += x - a.lastX;
+  a.lastX = x;
+  const bool third = x > pitchHalfW / 3.f;
+  const bool box = x > pitchHalfW - 16.5f && std::fabs(ball.coords[1]) < 20.2f;
+  a.thirdEntries += third && !a.inThird;
+  a.boxEntries += box && !a.inBox;
+  a.inThird = a.inThird || third;
+  a.inBox = a.inBox || box;
+}
+void PrintAttack(Match* match) {
+  for (int t = 0; t < 2; t++) {
+    const AttackStats& a = attackStats[t];
+    MatchData* d = match->GetMatchData();
+    std::printf("[attack] t=%lu team %d level %.2f poss_s %.0f spells %d long %d longest %.0f "
+                "fwd %.2f third %d box %d shots %d ontarget %d goals %d passes %d/%d fouls %d\n",
+                match->GetActualTime_ms() / 1000, t, match->GetTeamDifficulty(t), a.possession_s,
+                a.spells, a.longSpells, a.longest_s,
+                a.possession_s > 0 ? a.forward_m / a.possession_s : 0., a.thirdEntries,
+                a.boxEntries, d->GetShots(t), d->GetShotsOnTarget(t), match->GetScore(t),
+                d->GetPassesCompleted(t), d->GetPassAttempts(t), d->GetFouls(t));
+  }
+  std::fflush(stdout);
+}
+}  // namespace
+
 void Match::Exit() {
   // UFG_MATCH_STATS=1: one-line summary for automated CPU-vs-CPU balance runs.
   if (std::getenv("UFG_MATCH_STATS") && matchData) {
@@ -770,6 +813,9 @@ void Match::Exit() {
                   ufg::shotstats::sumMilli / 1000.0 / ufg::shotstats::count * 3.6,
                   ufg::shotstats::maxMilli / 1000.0, ufg::shotstats::count.load());
     std::printf("[match-stats] attacking runs %ld\n", ufg::shotstats::runs.load());
+    PrintAttack(this);
+    attackStats[0] = attackStats[1] = {};
+    attackTeam = -1;
     std::printf("[match-stats] AI carrier decisions %ld: carry %ld, take on %ld\n",
                 ufg::shotstats::carrierDecisions.load(), ufg::shotstats::carryDecisions.load(),
                 ufg::shotstats::takeOns.load());
@@ -1293,6 +1339,42 @@ void Match::SetCameraParams(float zoom, float height, float fov, float angleFact
   cameraUserAngleFactor = angleFactor;
 }
 
+Player* Match::GetIntroHero(unsigned long& time_ms, int& side) {
+#ifdef __ANDROID__
+  if (!IsMobilePreMatchPresentationActive() || trailer.active)
+    return nullptr;
+  const int shot = ufg::HeroShotAt(actualTime_ms, ufg::crowdDetailColumns.load() > 0,
+                                   matchImportance > 0, time_ms);
+  if (shot == 0)
+    return nullptr;
+  side = shot - 1;
+  if (introHeroes[side])
+    return introHeroes[side];
+  Player* best = nullptr;
+  float bestValue = -1.f;
+  for (const auto& entry : teams[side]->GetAllPlayers()) {
+    Player* p = entry.get();
+    if (!p->IsActive())
+      continue;
+    const auto role = p->GetFormationEntry().role;
+    const auto* card = ufg::FindDonorCard(p->GetPlayerData()->GetDatabaseID());
+    float value = card ? float(card->rating) : p->GetAverageStat() * 100.f;
+    if (role == e_PlayerRole_GK)
+      value -= 6.f;  // the stars in front of the goal come first
+    else if (role == e_PlayerRole_CF || role == e_PlayerRole_AM || role == e_PlayerRole_LM ||
+             role == e_PlayerRole_RM)
+      value += 1.5f;
+    if (value > bestValue) {
+      bestValue = value;
+      best = p;
+    }
+  }
+  return introHeroes[side] = best;
+#else
+  return nullptr;
+#endif
+}
+
 void Match::SkipMobilePreMatchPresentation() {
 #ifdef __ANDROID__
   if (!IsMobilePreMatchPresentationActive() || matchPhase != e_MatchPhase_PreMatch) return;
@@ -1427,7 +1509,10 @@ void Match::UpdateIngameCamera() {
 #else
     const bool introFans=false;
 #endif
-    const auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans,matchImportance>0);
+    auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans,matchImportance>0,!trailer.active);
+    unsigned long heroTime=0;int heroSide=0;
+    if(Player* hero=trailer.active?nullptr:GetIntroHero(heroTime,heroSide))
+      intro=ufg::SampleHeroShot(hero->GetPosition(),hero->GetBodyDirectionVec(),heroSide+1,heroTime,hero->GetPlayerData()->GetHeight());
     const Vector3 delta=intro.focus-intro.eye;
     const float horizontal=std::hypot(delta.coords[0],delta.coords[1]);
     cameraOrientation.SetAngleAxis(std::atan2(horizontal,intro.eye.coords[2]-intro.focus.coords[2]),Vector3(1,0,0));
@@ -1763,6 +1848,10 @@ void Match::Process() {
     CheckHumanoidCollisions();  // todo: should not read geoms during process
     // UFG_MATCH_STATS: bunching - teammate pairs within 3 m of each other, both more than
     // 10 m from the ball (where nothing calls them together), sampled twice a second.
+    if (ufg::shotstats::Enabled() && IsInPlay() && !IsInSetPiece() && GetActualTime_ms() % 100 == 0)
+      SampleAttack(this);
+    if (ufg::shotstats::Enabled() && GetActualTime_ms() % 30000 == 0)
+      PrintAttack(this);
     if (std::getenv("UFG_MATCH_STATS") && IsInPlay() && !IsInSetPiece() &&
         GetActualTime_ms() % 500 == 0) {
       const Vector3 ball = GetBall()->Predict(0).Get2D();
@@ -2250,18 +2339,20 @@ void Match::Process() {
       int team=0,index=0;std::sscanf(focusPlayer,"%d %d",&team,&index);
       std::vector<Player*> squad;GetActiveTeamPlayers(std::clamp(team,0,1),squad);
       officialPlayers.clear();
-      if(index<0&&!squad.empty())index=int(EnvironmentManager::GetInstance().GetTime_ms()/2500%squad.size());  // -1: each in turn
+      if(index==-1&&!squad.empty())index=int(EnvironmentManager::GetInstance().GetTime_ms()/2500%squad.size());  // -1: each in turn
       if(index>=0&&index<int(squad.size()))officialPlayers.push_back(squad[index]);
+      if(index==-2){static PlayerBase* taker=nullptr;if(GetBallRetainer())taker=GetBallRetainer();if(taker)officialPlayers.push_back(taker);}  // who last held the ball in his hands
       static int shownIndex=-2;
       if(index!=shownIndex&&index>=0&&index<int(squad.size())){shownIndex=index;auto* d=squad[index]->GetPlayerData();
         std::printf("[focus] %d: %s %s id %d\n",index,d->GetFirstName().c_str(),d->GetLastName().c_str(),d->GetDatabaseID());std::fflush(stdout);}
     }
     if(!officialPlayers.empty()){
       float around=float(std::atof(focus))*pi/180.f;
-      if(focusPlayer)around+=static_cast<Player*>(officialPlayers[0])->GetDirectionVec().GetAngle2D();  // relative to his facing
+      if(focusPlayer&&!std::getenv("UFG_FOCUS_WORLD"))around+=static_cast<Player*>(officialPlayers[0])->GetDirectionVec().GetAngle2D();  // relative to his facing
       const char* focusHeight=std::getenv("UFG_FOCUS_HEIGHT");  // 2027.44: look lower (hands, flag)
       const Vector3 at=officialPlayers[0]->GetPosition()+Vector3(0,0,focusHeight?float(std::atof(focusHeight)):1.75f);
-      const Vector3 position=at+Vector3(std::cos(around)*3.f,std::sin(around)*3.f,.35f),delta=at-position;
+      const char* focusFar=std::getenv("UFG_FOCUS_DISTANCE");const float far=focusFar?float(std::atof(focusFar)):3.f;
+      const Vector3 position=at+Vector3(std::cos(around)*far,std::sin(around)*far,.35f+far*.06f),delta=at-position;
       const float horizontal=sqrt(delta.coords[0]*delta.coords[0]+delta.coords[1]*delta.coords[1]);
       cameraNodePosition=position;cameraOrientation.SetAngleAxis(atan2(horizontal,position.coords[2]-at.coords[2]),Vector3(1,0,0));
       cameraNodeOrientation.SetAngleAxis(delta.GetAngle2D()+1.5f*pi,Vector3(0,0,1));cameraFOV=40;cameraNearCap=.3f;cameraFarCap=220;

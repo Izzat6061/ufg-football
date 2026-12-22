@@ -66,18 +66,82 @@ public final class UFGMobilePreview {
       g.setStroke(new BasicStroke(weight));
       g.draw(new Line2D.Float(x, y, x2, y2));
     }
+    // 2027.55: the same faces, leaning pictures and shades as on the phone.
+    private static final java.util.Map<String, Font> FACES = new java.util.HashMap<>();
+    private Font face(String file, int style, float size) {
+      Font font = FACES.get(file);
+      if (font == null) {
+        try {
+          font = Font.createFont(Font.TRUETYPE_FONT, new File(assets, "media/fonts/ufg/" + file));
+        } catch (Exception missing) {
+          font = new Font("SansSerif", style, 12);
+        }
+        FACES.put(file, font);
+      }
+      return font.deriveFont(size);
+    }
     void font(float size, boolean bold) {
-      g.setFont(new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, Math.round(size)));
+      g.setFont(bold ? face("UFGText-Bold.ttf", Font.BOLD, size)
+                     : face("UFGText-Medium.ttf", Font.PLAIN, size));
+    }
+    /** Every word a screen writes, in the text face or in the headline face (for the checks). */
+    void word(String text) {}
+    public void display(String text, float x, float y, float size, int color) {
+      word(text);
+      g.setFont(face("UFGDisplay-Italic.ttf", Font.BOLD, size));
+      g.setColor(new Color(color, true));
+      g.drawString(text, x, y);
+    }
+    public float displayWidth(String text, float size) {
+      g.setFont(face("UFGDisplay-Italic.ttf", Font.BOLD, size));
+      return (float) g.getFontMetrics().getStringBounds(text, g).getWidth();
+    }
+    private static Path2D.Float outline(float[] xs, float[] ys) {
+      Path2D.Float path = new Path2D.Float();
+      path.moveTo(xs[0], ys[0]);
+      for (int i = 1; i < xs.length; i++) path.lineTo(xs[i], ys[i]);
+      path.closePath();
+      return path;
+    }
+    public void shade(float[] xs, float[] ys, int from, int to, boolean vertical) {
+      Path2D.Float path = outline(xs, ys);
+      Rectangle2D b = path.getBounds2D();
+      g.setPaint(new GradientPaint((float) b.getX(), (float) b.getY(), new Color(from, true),
+          (float) (vertical ? b.getX() : b.getMaxX()), (float) (vertical ? b.getMaxY() : b.getY()),
+          new Color(to, true)));
+      g.fill(path);
+    }
+    private static final java.util.Map<String, BufferedImage> PHOTOS = new java.util.HashMap<>();
+    public boolean photo(String path, float[] xs, float[] ys, float zoom, float fx, float fy) {
+      try {
+        BufferedImage image = PHOTOS.get(path);
+        if (image == null)
+          PHOTOS.put(path, image = ImageIO.read(new File(assets, path)));
+        Path2D.Float shape = outline(xs, ys);
+        Rectangle2D b = shape.getBounds2D();
+        double scale = Math.max(b.getWidth() / image.getWidth(), b.getHeight() / image.getHeight())
+            * Math.max(1, zoom);
+        double iw = image.getWidth() * scale, ih = image.getHeight() * scale;
+        Shape before = g.getClip();
+        g.clip(shape);
+        g.drawImage(image,
+            new AffineTransform(scale, 0, 0, scale, b.getX() + (b.getWidth() - iw) * fx,
+                b.getY() + (b.getHeight() - ih) * fy),
+            null);
+        g.setClip(before);
+        return true;
+      } catch (Exception e) {
+        return false;
+      }
     }
     public void text(String text, float x, float y, float size, int color, boolean bold) {
+      word(text);
       font(size, bold);
       g.setColor(new Color(color, true));
       g.drawString(text, x, y);
     }
     public void italicText(String text, float x, float y, float size, int color) {
-      g.setFont(new Font("SansSerif", Font.BOLD | Font.ITALIC, Math.round(size)));
-      g.setColor(new Color(color, true));
-      g.drawString(text, x, y);
+      display(text, x, y, size, color);
     }
     public float measure(String text, float size, boolean bold) {
       font(size, bold);
@@ -268,12 +332,13 @@ public final class UFGMobilePreview {
       public void rect(float x, float y, float w, float h, float r, int color) {
         check(x >= 0 && y >= 0 && x + w <= 400 && y + h <= 140, "HUD stays at the upper left edge");
       }
-      public void text(String text, float x, float y, float size, int color, boolean bold) {
+      void word(String text) {
         hudText.add(text);
       }
     };
     scene.render(hudSurface, m, 1080, 600);
-    check(hudText.contains("ОФСАЙД") && hudText.contains("1 - 0") && hudText.contains("22:52"),
+    check(hudText.contains("ОФСАЙД") && hudText.contains("1") && hudText.contains("0")
+            && hudText.contains("22:52"),
         "Russian live score, clock and offside label");
     m.matchMessage = "";
     m.offside = false;

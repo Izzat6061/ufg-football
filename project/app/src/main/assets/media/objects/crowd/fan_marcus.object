@@ -1,0 +1,10 @@
+<object>
+ <geometry>
+ <filename>fan_marcus.ase</filename>
+ <name>supporter marcus</name>
+ <properties>
+ <dynamic>false</dynamic>
+ <physicable>false</physicable>
+ </properties>
+ </geometry>
+</object>

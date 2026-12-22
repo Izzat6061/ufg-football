@@ -117,6 +117,7 @@ final class UFGMobileView extends View {
     applyGraphics();
     setBackgroundColor(Color.TRANSPARENT);
     setFocusable(false);
+    scene.kit.animate = true;  // 2027.55: screens arrive, pictures drift, buttons catch the light
     post(poll);
   }
   private final Runnable poll = new Runnable() {
@@ -441,7 +442,18 @@ final class UFGMobileView extends View {
     // 2027.31: menu screens paint an opaque backdrop, but only inside the padding, so the live
     // match (or the frozen stadium behind the menu) showed in the cutout strip at the edge.
     if (UFGMobileScene.fullScreenMenu(model.kind))
-      canvas.drawColor(0xff0d2847);
+      canvas.drawColor(UFGMenuKit.INK);
+    // 2027.55: pause and statistics lie over the live stadium; beside the camera cutout, where
+    // nothing is drawn, the bright pitch would stand next to them as a stripe.
+    else if (UFGMobileScene.overStadium(model.kind)) {
+      final float viewW = getWidth(), viewH = getHeight();
+      trailerPaint.setColor(0xf20a0a0d);
+      canvas.drawRect(0, 0, getPaddingLeft(), viewH, trailerPaint);
+      canvas.drawRect(viewW - getPaddingRight(), 0, viewW, viewH, trailerPaint);
+      canvas.drawRect(getPaddingLeft(), 0, viewW - getPaddingRight(), getPaddingTop(), trailerPaint);
+      canvas.drawRect(getPaddingLeft(), viewH - getPaddingBottom(), viewW - getPaddingRight(), viewH,
+          trailerPaint);
+    }
     // In-match control tips are switched off for now (user request); updateTip() is kept
     // for later. scene.tip stays empty, so nothing is drawn.
     if (scene.revealTimeline != null && scene.revealTimeline.done(scene.timeMs))
@@ -450,15 +462,16 @@ final class UFGMobileView extends View {
     canvas.translate(getPaddingLeft(), getPaddingTop());
     canvas.scale(scale, scale);
     surface.c = canvas;
+    scene.kit.calm = scene.quality == 0;
     scene.render(surface, model, width / scale, height / scale);
     canvas.restore();
-    if (active && scene.revealPlayer != null)
+    if (active && (scene.revealPlayer != null || scene.kit.moving() && !UFGUiRefresh.live(model)))
       postInvalidateOnAnimation();
     else if (active
         && (model.transition || "broadcast".equals(model.kind) || "boot".equals(model.kind)
             || "loading".equals(model.kind) || "trailer".equals(model.kind)
             || ("playing".equals(model.kind) && model.introRunning())
-            || scene.prematch == 2))
+            || scene.prematch == 2 || scene.kit.alive))
       postInvalidateDelayed(33);
   }
   // 2026.21.13 control tips during the first three matches: one short hint at a time.
@@ -881,6 +894,12 @@ final class UFGMobileView extends View {
         return;
       case "market_starter":
         chooseStarter(hit.value);
+        return;
+      case "save_copy":  // 2027.55: the progress as one file the player keeps
+        UFGSaveBackup.saveAs(activity);
+        return;
+      case "save_restore":
+        UFGSaveBackup.pick(activity);
         return;
       case "local.help":
         scene.help = true;

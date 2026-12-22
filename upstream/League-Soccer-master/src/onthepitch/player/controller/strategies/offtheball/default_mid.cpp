@@ -3,6 +3,7 @@
 
 #include "../../../../../main.hpp"
 #include "../../../../AIsupport/showforball.hpp"
+#include "../../../../AIsupport/boxruns.hpp"
 
 DefaultMidfieldStrategy::DefaultMidfieldStrategy(ElizaController* controller)
     : Strategy(controller) {
@@ -74,6 +75,10 @@ void DefaultMidfieldStrategy::RequestInput(const MentalImage* mentalImage, Vecto
         desiredPosition = desiredPosition * 0.35f + ufg::ShowForBallSpot(in) * 0.65f;
       }
     }
+  }
+  if (Vector3 arrival; ufg::BoxRun(match, mentalImage, team, CastPlayer(), arrival)) {
+    desiredPosition = desiredPosition * 0.12f + arrival * 0.88f;
+    laziness = false;
   }
   if (defensiveComponents) {
     float mindset = AI_GetMindSet(CastPlayer()->GetDynamicFormationEntry().role);

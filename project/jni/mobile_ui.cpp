@@ -486,6 +486,106 @@ int FixtureImportance(const competition::View& v) {
   return CompetitionImportance(v.type, v.next.round, inRound, played + 1,
                                v.type == "league" && played + 1 == own);
 }
+// 2027.55: what the match on the pitch is played for, and what it brought. The statistics screen
+// only knew the tournament while its own section was open, so a final of the nations
+// championship ended under the title "friendly".
+struct MatchEvent {
+  std::string name, stage, progress;
+  int importance = 0, points = -1, bonus = 0, total = 0;
+  bool good = false, begun = false, counts = false;
+} matchEvent;
+std::string FixtureStage(const std::string& type, int round, int roundMatches) {
+  const bool knockout = type == "cup" || ((type == "champions" || type == "nations") && round >= 9);
+  if (!knockout)
+    return (type == "nations" ? "Групповой этап · тур " : "Тур ") + std::to_string(round);
+  if (type == "champions" && round == 9)
+    return "Стыковые матчи";
+  return roundMatches <= 1   ? "Финал"
+         : roundMatches == 2 ? "Полуфинал"
+         : roundMatches <= 4 ? "1/4 финала"
+         : roundMatches <= 8 ? "1/8 финала"
+                             : "1/16 финала";
+}
+int RoundMatches(const competition::View& v, int round) {
+  return int(std::count_if(v.fixtures.begin(), v.fixtures.end(),
+                           [round](const competition::Fixture& f) { return f.round == round; }));
+}
+void BeginMatchEvent(Match* match) {
+  matchEvent = {};
+  matchEvent.begun = true;
+  // Not the training cards, the trailer, or a room (one match would count on two phones).
+  matchEvent.counts = !trailerRun && !match->IsTrailer() && !room::Active() &&
+                      !ufg::training::IsTrainingActive();
+  matchEvent.importance = match->GetMatchImportance();
+  if (competitionMatch) {
+    const auto v = tournamentStore.Read();
+    matchEvent.name = CompetitionName();
+    for (const auto& f : v.fixtures)
+      if (f.id == competitionMatch)
+        matchEvent.stage = FixtureStage(v.type, f.round, RoundMatches(v, f.round));
+  } else if (careerMatch) {
+    matchEvent.name = "Карьера";
+  } else if (room::Active()) {
+    matchEvent.name = "Матч в комнате";
+  } else {
+    matchEvent.name = "Товарищеский матч";
+  }
+}
+// The match has a result: points for the player, and where it leaves them in the tournament.
+void SettleMatchEvent(int own, int other, bool forfeit) {
+  if (matchEvent.points >= 0)
+    return;
+  int outcome = forfeit || own < other ? -1 : own > other ? 1 : 0;
+  bool trophy = false;
+  matchEvent.progress.clear();
+  matchEvent.good = false;
+  if (competitionMatch) {
+    const auto v = tournamentStore.Read();
+    const auto f = std::find_if(v.fixtures.begin(), v.fixtures.end(),
+                                [](const auto& x) { return x.id == competitionMatch; });
+    if (f == v.fixtures.end())
+      return;
+    if (f->winner)
+      outcome = f->winner == v.user ? 1 : -1;
+    const bool group = matchEvent.importance <= kBigMatch;
+    if (!group || v.type == "cup") {
+      const bool last = matchEvent.importance == kFinal;
+      trophy = last && outcome > 0;
+      matchEvent.good = outcome > 0;
+      matchEvent.progress =
+          outcome <= 0 ? (last ? "Второе место в турнире" : "Команда выбывает из турнира")
+          : last       ? "Турнир выигран!"
+          : v.next.id  ? "Выход дальше: " + FixtureStage(v.type, v.next.round,
+                                                   RoundMatches(v, v.next.round))
+                       : "Выход в следующий раунд";
+    } else if (v.stage > 0 && v.type != "league") {  // the last match of the group stage
+      matchEvent.good = v.next.id != 0;
+      matchEvent.progress = v.next.id ? "Группа пройдена! Дальше: " +
+                                            FixtureStage(v.type, v.next.round,
+                                                         RoundMatches(v, v.next.round))
+                                      : "Группа не пройдена";
+    } else {
+      for (size_t i = 0; i < v.table.size(); ++i)
+        if (v.table[i].team == v.user) {
+          matchEvent.progress = std::to_string(i + 1) + " место · очков в таблице: " +
+                                std::to_string(v.table[i].points);
+          matchEvent.good = outcome >= 0;
+          trophy = v.type == "league" && v.complete && i == 0;
+        }
+      if (trophy)
+        matchEvent.progress = "Чемпион! " + matchEvent.progress;
+    }
+  }
+  if (!tournamentStore.Open("user/competitions.sqlite"))
+    return;
+  const int points = tournamentStore.Award(outcome, own, other, matchEvent.importance, trophy);
+  if (points < 0)
+    return;  // tried again with the next frame of the result screen
+  matchEvent.points = points;
+  matchEvent.bonus = points - competition::MatchPoints(outcome, 0);
+  matchEvent.total = tournamentStore.ReadManager().points;
+  ++epoch;
+}
 void CompetitionSnapshot(std::ostringstream& out) {
   auto v = competitionScreen == 4 ? tournamentStore.Read() : competition::View{};
   competitionDivision = v.league;
@@ -537,6 +637,20 @@ void CompetitionSnapshot(std::ostringstream& out) {
         << ",\"ga\":" << r.ga << ",\"outcome\":" << Q(r.outcome) << '}';
   }
   out << ']';
+}
+// 2027.55: the player's own record for the main menu (read again only after a change).
+void ManagerSnapshot(std::ostringstream& out) {
+  static unsigned long read = 0;
+  static competition::Manager m;
+  if (read != epoch + 1) {
+    read = epoch + 1;
+    if (tournamentStore.Open("user/competitions.sqlite"))
+      m = tournamentStore.ReadManager();
+  }
+  out << ",\"manager\":{\"points\":" << m.points << ",\"played\":" << m.played
+      << ",\"w\":" << m.w << ",\"d\":" << m.d << ",\"l\":" << m.l << ",\"gf\":" << m.gf
+      << ",\"ga\":" << m.ga << ",\"trophies\":" << m.trophies << ",\"streak\":" << m.streak
+      << '}';
 }
 std::vector<int> SavedOrder(int teamID) {
   std::vector<int> ids;
@@ -1612,6 +1726,20 @@ void Process(Gui2WindowManager* manager) {
     ++epoch;
   }
   CareerResult(activeMatch, currentID);
+  // 2027.55: every finished match counts for the player's points.
+  if (!activeMatch)
+    matchEvent.begun = false;
+  else if (!matchEvent.begun && currentID == e_PageID_Game)
+    BeginMatchEvent(activeMatch);
+  if (activeMatch && currentID == e_PageID_GameOver && matchEvent.begun && matchEvent.counts &&
+      matchEvent.points < 0 && (!competitionMatch || competitionResultSaved)) {
+    static Uint32 lastAward = 0;
+    if (!lastAward || SDL_GetTicks() - lastAward > 1000) {
+      lastAward = SDL_GetTicks();
+      const int side = mobileTeamSide == 1 ? 1 : 0;
+      SettleMatchEvent(activeMatch->GetScore(side), activeMatch->GetScore(1 - side), forfeitResult);
+    }
+  }
   if (!activeMatch && currentID != e_PageID_LoadingMatch && currentID >= 0)
     trailerRun = false;
   // A trailer left through the pause menu also returns to the menu by itself (under black).
@@ -2555,6 +2683,39 @@ void Process(Gui2WindowManager* manager) {
       Activate(control);
   }
 }
+// 2027.55: the goals of the running match for the pause and the statistics screens. The score is
+// watched where the screens are published, so the match code does not have to know about them.
+struct GoalLine {
+  int side, minute, added;
+  bool own;
+  std::string name;
+};
+std::vector<GoalLine> goalLines;
+void WatchGoals(Match* match) {
+  static int logged[2] = {0, 0};
+  if (!match || match->GetMatchTime_ms() == 0) {
+    goalLines.clear();
+    logged[0] = logged[1] = 0;
+    if (!match)
+      return;
+  }
+  for (int side = 0; side < 2; ++side) {
+    const int score = match->GetScore(side);
+    if (score < logged[side]) {
+      goalLines.clear();  // another match, or a score set by hand (walkover)
+      logged[0] = logged[1] = 0;
+    }
+    for (; logged[side] < score; ++logged[side]) {
+      const int now = int(match->GetMatchTime_ms() / 1000);
+      const int end = int(match->GetPeriodEnd_ms() / 1000);
+      const bool added = end > 0 && now >= end;
+      auto* scorer = match->GetLastGoalScorer();
+      goalLines.push_back({side, added ? end / 60 : now / 60 + 1,
+                           added ? (now - end) / 60 + 1 : 0, match->LastGoalWasOwnGoal(),
+                           scorer ? scorer->GetPlayerData()->GetLastName() : ""});
+    }
+  }
+}
 void Publish(Gui2WindowManager* manager) {
   auto* page = Page(manager);
   Observe(page);
@@ -2562,6 +2723,7 @@ void Publish(Gui2WindowManager* manager) {
   Match* match = GetGameTask()->GetMatch();
   resourceMaintenanceAllowed.store(!match || (match->GetPause() && id != e_PageID_Replay));
   const bool playing = id == e_PageID_Game && match && !match->GetPause() && worldFrames.load() > 1;
+  WatchGoals(match);
   if (!match) {
     broadcastPhase = 0;
     broadcastStarted = 0;
@@ -2848,6 +3010,8 @@ void Publish(Gui2WindowManager* manager) {
   // UFG_ROOM_SNAPSHOT_END
   if (kind == "competitions")
     CompetitionSnapshot(out);
+  if (!match && (kind == "home" || kind == "competitions"))
+    ManagerSnapshot(out);
   if (kind == "career") {
     // Built only when something changed (every career command bumps the epoch).
     static int careerJsonEpoch = -1;
@@ -2958,10 +3122,16 @@ void Publish(Gui2WindowManager* manager) {
         << ",\"actualMs\":" << match->GetMobilePresentationTime_ms()
         << ",\"matchImportance\":" << match->GetMatchImportance()
         << ",\"introMs\":" << match->MobilePresentationDuration_ms()
-        << ",\"introBannerMs\":"
-        << (match->GetMatchImportance() > 0
-                ? TifoShotStart_ms(crowdDetailColumns.load() > 0)
-                : 0ul);
+        << ",\"introBannerMs\":" << TifoShotStart_ms(crowdDetailColumns.load() > 0)
+        << ",\"introTifoMs\":" << (match->GetMatchImportance() > 0 ? kTifoShotLength_ms : 0ul);
+    {
+      unsigned long heroTime = 0;
+      int heroSide = 0;
+      if (Player* hero = match->GetIntroHero(heroTime, heroSide))
+        out << ",\"heroId\":" << hero->GetPlayerData()->GetDatabaseID()
+            << ",\"heroSide\":" << heroSide << ",\"heroMs\":" << heroTime
+            << ",\"heroLength\":" << kHeroShot_ms;
+    }
     if (match->IsTrailer() || trailerRun)
       out << ",\"trailerBlack\":"
           << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game
@@ -2988,6 +3158,23 @@ void Publish(Gui2WindowManager* manager) {
                                                     : match->GetTeam(1)->GetTeamData()->GetColor1());
     if (kind == "result" || kind == "breakStats" || kind == "breakHub" || kind == "pause") {
       out << ",\"stats\":" << MatchStatistics(match);
+      out << ",\"goals\":[";
+      for (size_t i = 0; i < goalLines.size() && i < 24; ++i) {
+        const GoalLine& g = goalLines[i];
+        out << (i ? "," : "") << "{\"side\":" << g.side << ",\"minute\":" << g.minute
+            << ",\"added\":" << g.added << ",\"own\":" << (g.own ? "true" : "false")
+            << ",\"name\":" << Q(g.name) << '}';
+      }
+      out << ']';
+      if (matchEvent.begun) {
+        out << ",\"eventName\":" << Q(matchEvent.name) << ",\"eventStage\":" << Q(matchEvent.stage);
+        if (kind == "result" && matchEvent.points >= 0)
+          out << ",\"eventProgress\":" << Q(matchEvent.progress)
+              << ",\"eventGood\":" << (matchEvent.good ? "true" : "false")
+              << ",\"pointsEarned\":" << matchEvent.points
+              << ",\"pointsBonus\":" << matchEvent.bonus
+              << ",\"pointsTotal\":" << matchEvent.total;
+      }
       if (kind == "result" && competitionMatch && competitionResultSaved) {
         auto v = tournamentStore.Read();
         for (const auto& f : v.fixtures)

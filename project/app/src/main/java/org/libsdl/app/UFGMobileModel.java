@@ -33,6 +33,16 @@ final class UFGMobileModel {
       season = 1, competitionStage, nextFixture, nextHome, nextAway, nextRound, addedMinutes,
       periodEnd, matchPhase, homeColor = 0xff2f6fd6, awayColor = 0xffd63a3a;
   String competitionType = "league", competitionName = "";
+  // 2027.55: what the match is played for and what it brought (-1: no result yet).
+  String eventName = "", eventStage = "", eventProgress = "";
+  boolean eventGood;
+  int pointsEarned = -1, pointsBonus, pointsTotal;
+  // Goals of the running match: side ("0" home, "1" away), minute as text, name, "1" = own goal.
+  final List<String[]> goals = new ArrayList<>();
+  // 2027.55 presentation: length of the banner shot and the player shown after it.
+  int introTifoMs, heroId, heroSide, heroMs, heroLength;
+  // The player's own record: points, played, w, d, l, gf, ga, trophies, streak.
+  int[] manager;
   /** Division actually played this season (second tier after a relegation). */
   int competitionDivision, divisionLevel = 1, divisionSwaps;
   String partnerDivision = "";

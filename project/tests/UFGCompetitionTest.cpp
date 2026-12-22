@@ -123,6 +123,33 @@ int main(int argc, char** argv) {
     assert(perRound[10] == 4 && perRound[11] == 2 && perRound[12] == 1 && !perRound.count(9));
     assert(v.complete && v.history.size() == 1 && v.history[0].position == 1 &&
            v.history[0].outcome == "Победитель");
+    // 2027.55: the wins of the bracket are in the table and in the history too: 6 matches, 18.
+    assert(v.table[0].team == user && v.table[0].played == 6 && v.table[0].points == 18);
+    assert(v.history[0].points == 18 && v.history[0].played == 6);
+    // The player's own points: 3 for a win and more for a play-off; kept over a restart.
+    assert(MatchPoints(1, 0) == 3 && MatchPoints(0, 5) == 1 && MatchPoints(-1, 5) == 0);
+    assert(MatchPoints(1, 5) > MatchPoints(1, 4) && MatchPoints(1, 4) > MatchPoints(1, 1));
+    assert(store.ReadManager().points == 0);
+    assert(store.Award(1, 3, 1, 5, true) == MatchPoints(1, 5));
+    assert(store.Award(-1, 0, 3, 0, false) == 0 && store.Award(0, 1, 1, 0, false) == 1);
+    {
+      Store again;
+      assert(again.Open(natPath));
+      const auto m = again.ReadManager();
+      assert(m.points == MatchPoints(1, 5) + 1 && m.played == 3 && m.w == 1 && m.d == 1 &&
+             m.l == 1 && m.gf == 4 && m.ga == 5 && m.trophies == 1 && m.streak == 0);
+    }
+    // A save made before 2027.55 has no such record: it is added up from the saved results.
+    sqlite3* old = nullptr;
+    assert(sqlite3_open(natPath.c_str(), &old) == SQLITE_OK);
+    assert(sqlite3_exec(old, "DROP TABLE manager", nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(old);
+    {
+      Store again;
+      assert(again.Open(natPath));
+      const auto m = again.ReadManager();
+      assert(m.points == 18 && m.played == 6 && m.w == 6 && m.trophies == 1 && m.streak == 6);
+    }
     assert(store.NextSeason());
     assert(store.Read().number == 2 && store.Read().clubs.size() == 16);
     std::filesystem::remove(natPath);

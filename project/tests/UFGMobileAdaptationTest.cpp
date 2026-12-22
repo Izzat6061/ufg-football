@@ -47,7 +47,7 @@ int main() {
       direction = next;
     }
   }
-  assert(std::fabs(MobileDribbleSpeed(1, .5f, 3, 4.8f) - 4.8f) < .001f);
+  assert(std::fabs(MobileDribbleSpeed(1, .7f, 3, 4.8f) - 4.8f) < .001f);
   assert(MobileDribbleSpeed(1, -1, 3, 4.8f) <= 3.35f);
   auto forward = Vector3(0);
   for (int n = 0; n < 100; n++)
@@ -96,5 +96,5 @@ int main() {
   smooth.Clear();
   assert(!smooth.valid);
   std::puts(
-      "PASS V19 arrival braking, 3m own/incoming buffer lifecycle, 260deg/s bounded steering, <=60deg no artificial brake, full-speed forward press, 1.4m matchup, phased demand-driven tactical cache");
+      "PASS V19 arrival braking, 3m own/incoming buffer lifecycle, 260deg/s bounded steering, <=45deg no artificial brake, full-speed forward press, 1.4m matchup, phased demand-driven tactical cache");
 }

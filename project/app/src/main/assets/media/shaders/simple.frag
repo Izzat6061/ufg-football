@@ -3,7 +3,7 @@
 #pragma optimize(on)
 
 uniform sampler2D map_albedo;
-uniform sampler2D map_normal;
+uniform highp sampler2D map_normal;
 uniform sampler2D map_specular;
 uniform sampler2D map_illumination;
 

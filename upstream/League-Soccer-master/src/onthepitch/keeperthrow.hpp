@@ -23,6 +23,12 @@ inline int KeeperThrowStyle(bool longOrHighPass, float targetDistance) {
   return longOrHighPass || targetDistance >= kKeeperOneHandThrowDistance ? 1 : 0;
 }
 
+// 2027.55: the taker of a throw-in holds the ball in his hands too, so he was given the
+// goalkeeper's one-handed throw for every receiver further than 18 m ("American football").
+// The clips with specialvar1 5 (tools/mocap/throw_in.py) are his alone: the ball held over the
+// head and thrown with both hands.
+inline constexpr int kThrowInClip = 5;
+
 // Whether the human of the keeper's team should control him now.
 inline bool HumanControlsHoldingKeeper(bool keeperHoldsBall, bool inPlay, bool setPiece,
                                        unsigned long held_ms) {
@@ -67,6 +73,34 @@ inline void KeeperThrowAwayFromOwnGoal(float& dirX, float ownGoalX) {
 inline bool KeeperHandOverDisabled() {
   static const bool off = std::getenv("UFG_KEEPER_CPU") != nullptr;
   return off;
+}
+
+// 2027.55: how far from the hands of the save clip (metres on the ground and up) the ball may be
+// for the glove to still meet it: the arm is stretched to it (ApplyKeeperHandIK) or misses it.
+inline constexpr float kGloveReach = .42f, kGloveReachUp = .36f;
+// From the strike until he knows where the ball goes: 250 ms, 170 ms for the quickest.
+// Not every shot is seen early: up to 170 ms more (unsighted, wrong-footed), another amount for
+// every strike (shot_ms, its time on the match clock) but the same during its flight.
+inline unsigned long KeeperReaction_ms(float reaction, unsigned long shot_ms) {
+  const float quick = std::fmin(std::fmax(reaction, 0.f), 1.f);
+  const unsigned roll = (static_cast<unsigned>(shot_ms / 10) * 2654435761u) >> 16;
+  const float unsighted = float(roll & 1023u) / 1023.f;
+  return static_cast<unsigned long>(250.f - 80.f * quick + (210.f - 60.f * quick) * unsighted * unsighted);
+}
+inline constexpr float kKeeperSideStep = 2.6f;  // m/s across the goal while the shot is in flight
+// How far (m) he pushes off beyond the recorded dive in the time until the touch: a leg drive of
+// 0.9-1.5 m/s by his reactions, never more than half a metre.
+inline float DivePush(float seconds, float reaction) {
+  const float drive = .9f + .6f * std::fmin(std::fmax(reaction, 0.f), 1.f);
+  return std::fmin(.05f + drive * std::fmax(seconds, 0.f), .50f);
+}
+// How far a dive leaves the glove from the ball, in units of its reach: up to 1 is a save.
+inline float DiveMiss(float aside, float up) {
+  const float a = std::fmax(aside, 0.f) / kGloveReach, u = std::fabs(up) / kGloveReachUp;
+  return std::sqrt(a * a + u * u);
+}
+inline bool GloveReaches(float aside, float up) {
+  return aside <= kGloveReach && std::fabs(up) <= kGloveReachUp;
 }
 
 // 2027.26: whether a ball (position, velocity; metres, m/s) is a shot that will cross the

@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
   manager->RegisterLoader("png", &images);
   manager->RegisterLoader("jpg", &images);
   pool.RegisterManager(e_ResourceType_Surface, manager);
-  const char* filename = argc > 1 ? argv[1] : "media/objects/crowd/supporter.ase";
+  const char* filename = argc > 1 ? argv[1] : "media/objects/crowd/fan_amir.ase";
   boost::intrusive_ptr<Resource<GeometryData>> mesh(new Resource<GeometryData>(filename));
   ASELoader loader;
   loader.Load(filename, mesh);
@@ -71,7 +71,7 @@ int main(int argc, char** argv) {
     triangles += part.verticesDataSize / 45;
   }
   if (argc == 1) {
-    check(triangles == 34077, "expected donor supporter triangle count");
+    check(triangles == 20631, "expected supporter triangle count");
     check(bool(parts[0].material.normalTexture), "VAT resource resolved");
     const auto bounds = mesh->GetResource()->GetAABB();
     const float height = bounds.maxxyz.coords[2] - bounds.minxyz.coords[2];
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     const auto& part = parts[0];
     const int uvOffset = part.verticesDataSize / 5 * 2;
     for (int i = 2; i < part.verticesDataSize / 5; i += 3)
-      check(part.vertices[uvOffset + i] >= 1 && part.vertices[uvOffset + i] <= 22452,
+      check(part.vertices[uvOffset + i] >= 1 && part.vertices[uvOffset + i] <= 12681,
             "VAT vertex identifiers survive production ASE loading");
 
     // Permanent regression for the v9 crash: remove only optional SCENE

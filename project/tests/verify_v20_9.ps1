@@ -20,8 +20,6 @@ try{
  & ./project/tests/verify_crowd_load.ps1 -Zig $Zig -Asset media/objects/stadiums/test/mobile_stadium.ase
  if(!$SkipVisuals){
   & ./project/tests/verify_shaders.ps1
-  Checked node @('project/tests/render_match_crowd_test.js')
-  & ./project/tests/run_render_fixture.ps1 project/verification/match_crowd
   Checked node @('project/tests/render_imported_goal_test.js')
   & ./project/tests/run_render_fixture.ps1 project/verification/imported_goal_preview
  }

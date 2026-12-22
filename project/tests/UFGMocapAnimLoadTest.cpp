@@ -121,7 +121,16 @@ int main(int argc, char** argv) {
       const bool touched = football->GetFirstTouch(ball, touch);
       const std::string type = anim.GetAnimType();
       bool good = anim.GetVariable("ufg_mocap") == "1" && anim.GetFrameCount() > 20;
-      if (type == "shot") {  // kicks: ball touched on the turf at frame 30 of 70
+      if (name.rfind("ufg_throwin_", 0) == 0) {
+        // 2027.55 the throw-in (tools/mocap/throw_in.py): both hands, over the head, his own style.
+        good = anim.GetVariable("specialvar1") == "5" && anim.GetIncomingVelocity() == 0.f &&
+               anim.GetOutgoingVelocity() == 0.f;
+        if (type == "movement")
+          good = good && !touched;
+        else
+          good = good && (type == "shortpass" || type == "highpass") && touched && touch > 20 &&
+                 ball.coords[2] >= 1.8f && ball.coords[2] <= 2.4f;
+      } else if (type == "shot") {  // kicks: ball touched on the turf at frame 30 of 70
         good = good && touched && touch == 30 && anim.GetFrameCount() == 70 &&
                ball.coords[2] >= 0.1f && ball.coords[2] <= 0.12f;
       } else if (type == "movement") {  // runs and get-ups: no ball, sane velocities

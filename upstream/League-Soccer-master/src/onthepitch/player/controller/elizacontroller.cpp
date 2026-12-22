@@ -437,7 +437,9 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
       huntDistanceThreshold *= 0.5f * CastPlayer()->GetFatigueFactorInv() +
                                0.5f * (1.0f - NormalizedClamp(CastPlayer()->GetAverageVelocity(10),
                                                               idleVelocity, sprintVelocity));
-      huntDistanceThreshold *= 0.25f + GetMatch()->GetMatchDifficulty() * 0.75f;
+      // 2027.55: the level is the opponent's; a human's own team-mates always defend at their best.
+      if (team->GetHumanGamerCount() == 0)
+        huntDistanceThreshold *= GetMatch()->GetCpuProfile(team->GetID()).hunt;
 
       if (forceMagnet) {
         // make sure the movement command magnets get the best input (which is then used as 'hint'
@@ -1069,7 +1071,16 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
   // name says it all
   // PES 5/6: CPU holds the ball slightly more before forcing a pass,
   // preventing an endless chain of aimless one-touch passing.
-  const float aiDiff = clamp(GetMatch()->GetMatchDifficulty(), 0.0f, 1.0f);
+  const float aiDiff = clamp(GetMatch()->GetTeamDifficulty(team->GetID()), 0.0f, 1.0f);
+  // 2027.55 (cpuprofile.hpp): the team goes forward, and once it has had the ball for its
+  // patience it goes for goal instead of playing it square again.
+  const bool computer = team->GetHumanGamerCount() == 0;
+  const ufg::CpuProfile level = GetMatch()->GetCpuProfile(team->GetID());
+  const float drive = computer ? level.drive : 0.6f;
+  const float goalDistanceNow =
+      (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).Get2D().GetLength();
+  const float urgency = ufg::AttackUrgency(team->GetController()->GetAttackTime_ms() * .001f,
+                                           level.patience_s, goalDistanceNow);
   float passThreshold = (smartPassing ? 0.10f : 0.12f) - longPossessionFactor * 0.06f + (1.0f - aiDiff) * 0.09f;
   // UFG 2027: under pressure (an opponent within 2.5 m) the carrier releases the ball earlier
   // and accepts a simpler pass, instead of dribbling into the tackle.
@@ -1184,7 +1195,7 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
       const bool progressiveCandidate =
           mateTacticalRating > tacticalRating + tacticalImprovementThreshold;
       const bool supportCandidate =
-          !carrying &&
+          !carrying && (!computer || urgency < 0.75f) &&
           AITactics::ShouldConsiderSupportPass(tacticalRating, sit.spaceRating, mateTacticalRating,
                                                mateSit.spaceRating, longPossessionFactor);
 
@@ -1218,6 +1229,10 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
                             oneTouchIsHard;
 
         totalRating /= totalWeight2;
+        totalRating += ufg::ForwardPassBonus(
+            (mates.at(i)->GetPosition().coords[0] - player->GetPosition().coords[0]) *
+                -team->GetSide(),
+            drive, computer ? urgency : 0.0f);
         if (smartPassing) {
           // A team-mate with an opponent at his shoulder is a risky ball; a free one with room
           // ahead of him is the ball a good player plays.
@@ -1327,6 +1342,7 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
     // corner the keeper leaves free, deeper into it for better finishers.
     {
       const float finishing = clamp(player->GetStat("technical_shot"), 0.0f, 1.0f);
+      const float aiDiff = computer ? level.composure : 1.0f;
       const float goalDistance =
           (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).GetLength();
       float keeperY = 0.0f;
@@ -1356,6 +1372,10 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
                             (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).Get2D().GetLength() < 12.0f;
     if (!wideByline && odds + random(0.0f, shotNoise) > shotThreshold) {
       PlayerCommand command;
+      const float miss = ufg::ShotSpread(
+          clamp(player->GetStat("technical_shot"), 0.0f, 1.0f), aiDiff,
+          (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).GetLength(),
+          CastPlayer()->GetClosestOpponentDistance());
       command.desiredFunctionType = e_FunctionType_Shot;
       command.useDesiredMovement = false;
       command.useDesiredLookAt = false;
@@ -1363,8 +1383,7 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
           rawInputVelocityFloat;  // this is so we can use sprint/dribble buttons as shot modifiers
       command.touchInfo.desiredDirection =
           (Vector3((pitchHalfW + 1.0f) * -team->GetSide(),
-                   y + random(-(1.0f - player->GetStat("technical_shot")) * (1.0f + (1.0f - aiDiff) * 0.9f),
-                              (1.0f - player->GetStat("technical_shot")) * (1.0f + (1.0f - aiDiff) * 0.9f)),
+                   y + random(-miss, miss),
                    0) -
            (CastPlayer()->GetPosition() + CastPlayer()->GetMovement() * 0.2f))
               .GetNormalized(Vector3(-team->GetSide(), 0, 0));
@@ -1395,7 +1414,8 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
 
   e_Velocity enumVelocity = e_Velocity_Idle;
   AI_GetBestDribbleMovement(match, player->GetID(), _mentalImage, rawInputDirection,
-                            rawInputVelocityFloat, team->GetTeamData()->GetTactics());
+                            rawInputVelocityFloat, team->GetTeamData()->GetTactics(),
+                            computer ? drive * (0.65f + 0.35f * urgency) : 0.0f);
 }
 
 void ElizaController::_AddPass(std::vector<PlayerCommand>& commandQueue, Player* target,

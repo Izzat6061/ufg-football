@@ -19,6 +19,7 @@
 #include "../../mobilecameraimpact.hpp"
 #include "../../crashnote.hpp"
 #include "../../shotsolver.hpp"
+#include "../../strike.hpp"
 #include "onthepitch/mobiledribble.hpp"
 
 #include <algorithm>
@@ -162,6 +163,18 @@ void Humanoid::Process() {
 
   currentAnim->frameNum++;
   previousAnim->frameNum++;
+  playedFrames = 1;
+  // 2027.55: turns are played at a match tempo (the recorded ones take 0.5 s and more): every
+  // second or third frame of the clip is skipped, the way and the pose together, so the feet stay
+  // on the grass. Never over the contact with the ball.
+  if (const float tempo = TurnTempo(); tempo > 0.0f) {
+    turnCarry += tempo;
+    if (turnCarry >= 1.0f) {
+      turnCarry -= 1.0f;
+      currentAnim->frameNum++;
+      playedFrames = 2;
+    }
+  }
 
   assert(team);
   int teamID = team->GetID();
@@ -473,7 +486,8 @@ void Humanoid::Process() {
   bool controlledBallCollision = CastPlayer()->IsControlledBallCollisionTriggered();
   if (controlledBallCollision)
     CastPlayer()->ResetControlledBallCollisionTrigger();
-  if (enableControlledBallCollisions && controlledBallCollision && currentAnim->touchFrame == -1) {
+  if (enableControlledBallCollisions && controlledBallCollision && currentAnim->touchFrame == -1 &&
+      !CarrierShieldsBall()) {
     if (player->GetDebug())
       printf("HIT: controlledcollision\n");
     Vector3 currentBallVec = match->GetBall()->GetMovement();
@@ -545,6 +559,36 @@ void Humanoid::Process() {
     bumpyRideBias = curve(bumpyRideBias, 1.0f);
     bumpyRideBias = curve(bumpyRideBias, 0.5f);
     Vector3 currentBallVec = match->GetBall()->GetMovement();
+
+    // 2027.55: a save needs the glove on the ball. touchPos is where the ball was expected to be,
+    // so the test above says nothing about the hands: a dive at a shot nobody could reach
+    // (missDiveReach) still turned the ball back a metre or more away from him. The clip knows
+    // where its hands meet the ball; the arms are drawn up to ufg::kGloveReach further
+    // (ApplyKeeperHandIK), beyond that the ball goes past him.
+    if (currentAnim->functionType == e_FunctionType_Deflect && match->GetBallRetainer() != player &&
+        currentAnim->positions.size() > (unsigned int)currentAnim->frameNum) {
+      const Vector3 body = startPos + currentAnim->positions.at(currentAnim->frameNum) +
+                           currentAnim->actionSmuggleOffset + currentAnim->actionSmuggleSustainOffset +
+                           currentAnim->movementSmuggleOffset;
+      Quaternion ignored;
+      Vector3 travelled;  // the clip's ball includes the way he has travelled in it, body too
+      currentAnim->anim->GetKeyFrame("player", currentAnim->frameNum, ignored, travelled);
+      const Vector3 glove =
+          body.Get2D() + (desiredBallPosition - travelled.Get2D())
+                             .GetRotated2D(startAngle + currentAnim->rotationSmuggleOffset);
+      const Vector3 gap = match->GetBall()->Predict(0) - glove;
+      const bool reached = ufg::GloveReaches(gap.Get2D().GetLength(), gap.coords[2]) &&
+                           std::fabs(match->GetBall()->Predict(0).coords[0]) < pitchHalfW + .11f;
+      if (ufg::shotstats::Enabled())
+        printf("[glove] t=%lu team=%d gap=%.2f z=%.2f %s %s\n", match->GetActualTime_ms(),
+               team->GetID(), gap.Get2D().GetLength(), gap.coords[2], reached ? "saved" : "PAST",
+               currentAnim->anim->GetName().c_str());
+      if (!reached)
+        fullBallDistance = touchableDistance + 1.0f;
+    }
+
+    if (fullBallDistance < touchableDistance && CarrierShieldsBall())
+      fullBallDistance = touchableDistance + 1.0f;  // he reaches in and does not get it
 
     if (fullBallDistance < touchableDistance &&
         fabs(desiredBallHeight - match->GetBall()->Predict(0).coords[2]) < 1.0f) {
@@ -791,7 +835,10 @@ void Humanoid::Process() {
         // alter direction, if neeeded
         Vector3 ballDirection = currentAnim->originatingCommand.touchInfo.desiredDirection;
         Vector3 inputDirection = currentAnim->originatingCommand.touchInfo.inputDirection;
-        if (CastPlayer()->GetExternalController())
+        // 2027.55: a stick let go during the wind-up keeps the corner chosen with the button.
+        if (CastPlayer()->GetExternalController() &&
+            (CastPlayer()->GetExternalController()->GetDirection().GetLength() > .3f ||
+             !AI_IsTouchPlayer(CastPlayer())))
           inputDirection = CastPlayer()->GetExternalController()->GetDirection();
         // CPU shots carry their aim in desiredDirection and no stick input. With a zero
         // input AI_GetShotDirection aims at the centre of the goal, which pulled every
@@ -861,14 +908,22 @@ void Humanoid::Process() {
         }
 #endif
         match->GetBall()->Touch(touchVec);
-        if (ufg::shotstats::Enabled())
-          ufg::shotstats::Add(touchVec.GetLength());
+        bool placed = false;
 #ifdef __ANDROID__
         if (swipeShot)
           match->GetBall()->SetRotation(Vector3(0.f, 0.f, swipeSpin), 1.f);
         else
 #endif
+          placed = bumpyRideBias < .2f &&
+                   PlaceShot(touchVec, decayingPositionOffset.GetLength(), cpuAim);
+#ifdef __ANDROID__
+        if (!swipeShot && !placed)
+#else
+        if (!placed)
+#endif
         match->GetBall()->SetRotation(xRot, yRot, zRot, 0.7f * (1.0f - bumpyRideBias));
+        if (ufg::shotstats::Enabled())
+          ufg::shotstats::Add(touchVec.GetLength());
         match->GetBall()->TriggerBallTouchSound(
             pow(NormalizedClamp(touchVec.GetLength(), 4.0f, 40.0f), 0.7f));
 
@@ -933,35 +988,6 @@ void Humanoid::Process() {
       }
 
       else if (currentAnim->functionType == e_FunctionType_Interfere) {
-        // UFG 2027 close control: a human dribbler with the ball at his feet shields it. A
-        // standing tackle that reaches the ball only wins it with a chance set by the tackler's
-        // tackling against the dribbler's dribbling and control (less when he is sprinting with
-        // a long touch). Before, every tackle that reached the ball won it.
-        bool shielded = false;
-        if (Player* carrier = match->GetTeam(1 - team->GetID())->GetDesignatedTeamPossessionPlayer()) {
-          const float footDistance =
-              (match->GetBall()->Predict(0).Get2D() - carrier->GetPosition().Get2D()).GetLength();
-          // 2027.26: for 0.9 s after a human won the ball with a pressing tackle he is protected
-          // (the poked ball may still be a step away), so the CPU cannot win it straight back.
-          const unsigned long now = match->GetActualTime_ms(), won = carrier->GetTackleWinTime_ms();
-          const bool freshWin = won > 0 && now >= won && now - won < 900;
-          if (carrier->GetExternalController() &&
-              (carrier->HasPossession() || freshWin) && footDistance < (freshWin ? 1.5f : 0.75f) &&
-              match->GetBall()->Predict(0).coords[2] < 0.5f) {
-            const float dribble = clamp(carrier->GetStat("technical_dribble"), 0.0f, 1.0f);
-            const float control = clamp(carrier->GetStat("technical_ballcontrol"), 0.0f, 1.0f);
-            const float tackle = clamp(CastPlayer()->GetStat("technical_standingtackle"), 0.0f, 1.0f);
-            const bool sprinting = carrier->GetFloatVelocity() > sprintVelocity * 0.85f;
-            // 2027.26: base .20 -> .30, cap .60 -> .72: an average dribbler (.6/.6) against an
-            // average tackler kept the ball only 37% of the time, so CPU pressing took it back at
-            // once; now ~47%, plus .35 right after the human won it.
-            const float keep = clamp(0.30f + 0.35f * dribble + 0.20f * control - 0.40f * tackle +
-                                         (sprinting ? -0.12f : 0.08f) + (freshWin ? 0.35f : 0.0f),
-                                     0.05f, freshWin ? 0.90f : 0.72f);
-            shielded = random(0.0f, 1.0f) < keep;
-          }
-        }
-        if (!shielded) {
         radian xRot = 0;
         radian yRot = 0;
         Vector3 touchVec =
@@ -1000,7 +1026,6 @@ void Humanoid::Process() {
         if (controlled) match->GetMatchData()->RecordBallTouch(team->GetID());
         if (controlled && CastPlayer()->GetExternalController())
           CastPlayer()->SetTackleWinTime_ms(match->GetActualTime_ms());
-        }  // !shielded
       }
 
       else if (currentAnim->functionType == e_FunctionType_Deflect &&
@@ -1182,7 +1207,8 @@ void Humanoid::Process() {
     spatialState.movementSmuggleMovement =
         (currentAnim->movementSmuggle / (float)(currentAnim->anim->GetEffectiveFrameCount() + 1)) *
         value * 100.0f;
-    currentAnim->movementSmuggleOffset += spatialState.movementSmuggleMovement / 100.0f;
+    currentAnim->movementSmuggleOffset +=
+        spatialState.movementSmuggleMovement * float(playedFrames) / 100.0f;
   } else {
     spatialState.movementSmuggleMovement = Vector3(0);
   }
@@ -1284,6 +1310,147 @@ void Humanoid::Process() {
   animApplyBuffer.offsets = offsets;
 }
 
+float Humanoid::TurnTempo() const {
+  const Animation* anim = currentAnim->anim;
+  const auto type = currentAnim->functionType;
+  if (!match->IsInPlay() || match->IsInSetPiece() || match->GetBallRetainer() == player ||
+      currentAnim->frameNum + 3 >= anim->GetFrameCount() ||
+      !(type == e_FunctionType_Movement ||
+        ((type == e_FunctionType_BallControl || type == e_FunctionType_Trap) &&
+         currentAnim->touchFrame >= 0 && currentAnim->frameNum > currentAnim->touchFrame)) ||
+      !anim->GetVariable("incoming_special_state").empty() ||
+      !anim->GetVariable("outgoing_special_state").empty())
+    return 0.0f;
+  return ufg::TurnTempo(anim->GetOutgoingAngle(), MobileDirectTouch(),
+                        match->GetCpuProfile(team->GetID()).drive);
+}
+// 2027.55: whether the human with the ball at his feet keeps it when this opponent plays at it.
+// Every touch asks, whatever clip it comes with: the chance used to protect him only from the
+// "interfere" clip, but most balls were taken by a plain dribble touch or after a bump.
+bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
+  const auto& command = currentAnim->originatingCommand;
+  const ShotStyle style =
+      ResolveShotStyle((command.modifier & e_PlayerCommandModifier_Chip) != 0,
+                       (command.modifier & e_PlayerCommandModifier_Finesse) != 0);
+  Ball* ball = match->GetBall();
+  const Vector3 origin = ball->Predict(0);
+  const float goalX = pitchHalfW * -team->GetSide();
+  const float along = std::fabs(goalX - origin.coords[0]);
+  const Vector3 aim = command.touchInfo.desiredDirection.Get2D().GetNormalized(Vector3(0));
+  const float forward = aim.coords[0] * -team->GetSide();
+  // A free kick keeps the flight solved over the wall (GetShotVector).
+  if (style == ShotStyle::Chip || forward < .2f || along < 2.f || along > 42.f ||
+      (match->IsInSetPiece() && along > 14.f))
+    return false;
+  ufg::StrikeInput in;
+  in.aimY = origin.coords[1] + aim.coords[1] * along / forward;
+  if (std::fabs(in.aimY) > 14.f)
+    return false;
+  const auto bell = [] { return (random(-1.f, 1.f) + random(-1.f, 1.f)) * .7f; };
+  const float power = command.touchInfo.desiredPower;
+  in.hold = computer ? clamp((power - .45f) / .6f, 0.f, 1.f) : ufg::HoldFromPower(power);
+  in.distance = (Vector3(goalX, 0, 0) - origin.Get2D()).GetLength();
+  in.finishing = player->GetStat("technical_shot");
+  in.shotPower = player->GetStat("physical_shotpower");
+  in.finesse = style == ShotStyle::Finesse;
+  in.pressure = 1.f - NormalizedClamp(CastPlayer()->GetClosestOpponentDistance(), .7f, 2.2f);
+  // Off balance: the ball is not where the clip meets it, or he runs away from the goal.
+  const Vector3 run = spatialState.movement.Get2D();
+  const float away = run.GetLength() > 2.f
+                         ? clamp(.35f - run.GetNormalized(aim).GetDotProduct(aim), 0.f, 1.f)
+                         : 0.f;
+  in.clean = clamp(1.f - .5f * NormalizedClamp(offset, .04f, .16f) - .45f * away -
+                       .25f * NormalizedClamp(origin.coords[2], .5f, 1.4f),
+                   0.f, 1.f);
+  in.errorY = bell() * (computer ? 1.45f : 1.f);
+  in.errorZ = bell();
+  const ufg::Strike strike = ufg::PlanStrike(in);
+  // The curl leaves the ball the way the clip strikes it: across the body.
+  const float body = spatialState.bodyDirectionVec.GetAngle2D(aim);
+  const float curl = strike.curl * (body < 0.f ? 1.f : -1.f);
+  const Vector3 spin(aim.coords[1] * strike.topspin, aim.coords[0] * strike.topspin, curl);
+
+  float y = strike.y, z = strike.z;  // aimed at, corrected by where the ball really comes
+  Vector3 best = velocity;
+  bool good = false;
+  for (int i = 0; i < 6 && !good; i++) {
+    const float t = along / std::max(8.f, strike.speed * .9f);
+    const Vector3 flat(goalX - origin.coords[0], y - origin.coords[1], 0);
+    best = (flat.GetNormalized(aim) +
+            Vector3(0, 0, (z - origin.coords[2] + 4.905f * t * t) / flat.GetLength()))
+               .GetNormalized(aim) *
+           strike.speed;
+    ball->SetMomentum(best);
+    ball->SetRotation(spin, 1.f);
+    Vector3 before = origin;
+    for (int ms = 10; ms < 2900; ms += 10) {
+      const Vector3 at = ball->Predict(ms);
+      const float left = (goalX - at.coords[0]) * -team->GetSide();
+      if (left <= 0.f) {
+        const float whole = (goalX - before.coords[0]) * -team->GetSide();
+        const float k = whole / std::max(1e-4f, whole - left);
+        const float gapY = strike.y - (before.coords[1] + (at.coords[1] - before.coords[1]) * k);
+        const float gapZ = strike.z - (before.coords[2] + (at.coords[2] - before.coords[2]) * k);
+        good = std::fabs(gapY) < .04f && std::fabs(gapZ) < .04f;
+        y += clamp(gapY, -3.f, 3.f);
+        z += clamp(gapZ, -2.f, 2.f);
+        break;
+      }
+      before = at;
+    }
+  }
+  velocity = best;
+  return true;
+}
+
+bool Humanoid::CarrierShieldsBall() {
+  switch (currentAnim->functionType) {
+    case e_FunctionType_Shot:
+    case e_FunctionType_Deflect:
+    case e_FunctionType_Catch:
+    case e_FunctionType_Sliding:
+    case e_FunctionType_Header:
+      return false;
+    default:
+      break;
+  }
+  if (CastPlayer()->GetFormationEntry().role == e_PlayerRole_GK || !match->IsInPlay() ||
+      match->IsInSetPiece())
+    return false;
+  Player* carrier = match->GetTeam(1 - team->GetID())->GetDesignatedTeamPossessionPlayer();
+  if (!carrier || !carrier->GetExternalController())
+    return false;
+  const Vector3 ball = match->GetBall()->Predict(0);
+  const Vector3 toBall = ball.Get2D() - carrier->GetPosition().Get2D();
+  const Vector3 toRival = spatialState.position.Get2D() - carrier->GetPosition().Get2D();
+  const unsigned long now = match->GetActualTime_ms(), won = carrier->GetTackleWinTime_ms();
+  // 2027.26: for 0.9 s after a human won the ball he is protected (the poked ball may still be a
+  // step away), so the CPU cannot win it straight back.
+  const bool freshWin = won > 0 && now >= won && now - won < 900;
+  const bool his = carrier->HasPossession() || freshWin ||
+                   (match->GetLastTouchPlayer() == carrier &&
+                    now - carrier->GetLastTouchTime_ms() < 700);
+  if (!his || ball.coords[2] > 0.5f || toBall.GetLength() > (freshWin ? 1.5f : 0.95f))
+    return false;
+  if (now < carrier->GetShieldUntil_ms() || currentAnim->functionType == e_FunctionType_Trip)
+    return true;  // just beaten, or stumbling after a bump: he does not come away with the ball
+  ufg::BallDuel duel;
+  duel.dribble = carrier->GetStat("technical_dribble");
+  duel.control = carrier->GetStat("technical_ballcontrol");
+  duel.tackle = CastPlayer()->GetStat("technical_standingtackle");
+  duel.level = team->GetHumanGamerCount() == 0 ? match->GetCpuProfile(team->GetID()).tackle : 0.0f;
+  duel.sprinting = carrier->GetFloatVelocity() > sprintVelocity * 0.85f;
+  duel.freshWin = freshWin;
+  duel.bodyBetween = toRival.GetNormalized(Vector3(0)).GetDotProduct(
+                         toBall.GetNormalized(Vector3(0))) < 0.1f;
+  const Vector3 stick = carrier->GetExternalController()->GetDirection().Get2D();
+  duel.cutting = stick.GetLength() > 0.3f && carrier->GetMovement().GetLength() > 1.0f &&
+                 std::fabs(stick.GetAngle2D(carrier->GetMovement().Get2D())) > 0.6f;
+  if (random(0.0f, 1.0f) >= ufg::KeepsBall(duel))
+    return false;
+  carrier->SetShieldUntil_ms(now + ufg::BeatenMs(duel.level));
+  return true;
+}
 // UFG_MOBILE_RETARGET_METHOD_BEGIN
 bool Humanoid::MobileMovementRetarget() const {
   auto* footballer=dynamic_cast<Player*>(player);
@@ -1701,9 +1868,14 @@ void Humanoid::SelectRetainAnim() {
   query.outgoingVelocity = e_Velocity_Idle;
   query.properties.Set("incoming_retain_state", "right_elbow");
   query.properties.Set("outgoing_retain_state", "right_elbow");
+  query.properties.Set("specialvar1", real(ufg::kThrowInClip));  // only a throw-in asks for it
 
   DataSet dataSet;
   anims->CrudeSelection(dataSet, query);
+  if (dataSet.empty()) {  // no such clip (an incomplete asset folder): the keeper's hold
+    query.properties.Set("specialvar1", "0");
+    anims->CrudeSelection(dataSet, query);
+  }
 
   assert(dataSet.size() != 0);
 
@@ -2065,7 +2237,13 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     query.properties.Set("specialvar2", command.specialVar2);
   // 2027.26: a keeper's throw from the hands - two-handed over the head for a short throw,
   // one-handed overarm (CMU mocap, specialvar1 1) for a long one (keeperthrow.hpp).
-  if (match->GetBallRetainer() == player && !command.useSpecialVar1 &&
+  const bool throwIn = match->GetBallRetainer() == player &&
+                       team->GetController()->GetPieceTaker() == player &&
+                       team->GetController()->GetSetPieceType() == e_SetPiece_ThrowIn &&
+                       CastPlayer()->GetFormationEntry().role != e_PlayerRole_GK;
+  if (throwIn && !command.useSpecialVar1) {
+    query.properties.Set("specialvar1", real(ufg::kThrowInClip));
+  } else if (match->GetBallRetainer() == player && !command.useSpecialVar1 &&
       (command.desiredFunctionType == e_FunctionType_ShortPass ||
        command.desiredFunctionType == e_FunctionType_LongPass ||
        command.desiredFunctionType == e_FunctionType_HighPass)) {
@@ -2082,6 +2260,18 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
 
   DataSet dataSet;
   anims->CrudeSelection(dataSet, query);
+  // 2027.55: a keeper caught in a slow step may still dive from the spot. Only the dives along his
+  // step were offered, so a step the wrong way before the shot meant no dive to the side at all.
+  if (command.desiredFunctionType == e_FunctionType_Deflect && match->GetBallRetainer() != player &&
+      query.incomingVelocity == e_Velocity_Walk && spatialState.floatVelocity < 4.2f) {
+    CrudeSelectionQuery still = query;
+    still.incomingVelocity = e_Velocity_Idle;
+    DataSet more;
+    anims->CrudeSelection(more, still);
+    for (const int id : more)
+      if (std::find(dataSet.begin(), dataSet.end(), id) == dataSet.end())
+        dataSet.push_back(id);
+  }
   // if (command.desiredFunctionType == e_FunctionType_Special) printf("size: %i\n",
   // dataSet.size());
   if (dataSet.size() == 0) {
@@ -2548,29 +2738,90 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     // goes in past his hands (see the Deflect touch in this file and Match::IsKeeperBeatenShot).
     Player* shooter = match->GetTeam(1 - team->GetID())->GetLastTouchPlayer();
     const Vector3 ballNow = match->GetBall()->Predict(0), ballVel = match->GetBall()->GetMovement();
-    if (selectedAnimID == -1 && command.desiredFunctionType == e_FunctionType_Deflect && shooter &&
+    // 2027.55: also when some clip was found: the first one "in reach" often left the hands half
+    // a metre from the ball although another dive meets it.
+    if (command.desiredFunctionType == e_FunctionType_Deflect && shooter &&
         match->GetLastTouchTeamID() != team->GetID() &&
         ufg::ShotThreatensGoalMouth(ballNow.coords[0], ballNow.coords[1], ballNow.coords[2],
                                     ballVel.coords[0], ballVel.coords[1], ballVel.coords[2],
-                                    pitchHalfW * team->GetSide())) {
+                                    pitchHalfW * team->GetSide(), 1.6f)) {
+      // 2027.55: the keeper plans the save. For every clip and every moment to start it: how far
+      // would the glove be from the ball when the two should meet (ufg::DiveMiss), the push-off of
+      // that time included? He waits for the moment of the best one and steps across until then; a
+      // ball nobody can reach gets the dive that comes closest. Before, the first clip "in reach"
+      // was taken - hands up for a low ball, a long dive for one that came straight at him.
+      // He knows the flight only when his reaction time after the strike is over.
+      const float reaction = clamp(CastPlayer()->GetStat("physical_reaction"), 0.0f, 1.0f);
+      const unsigned long seen_ms = match->GetActualTime_ms() - shooter->GetLastTouchTime_ms();
+      const float toLine_s =
+          (pitchHalfW * team->GetSide() - ballNow.coords[0]) / ballVel.coords[0];
+      struct Dive {
+        int id;
+        float miss;
+        int wait;
+      };
+      std::vector<Dive> dives;
+      if (seen_ms >= ufg::KeeperReaction_ms(reaction, shooter->GetLastTouchTime_ms()))
+        for (const int candidate : dataSet) {
+          Animation* clip = anims->GetAnim(candidate);
+          const int frame = atoi(clip->GetVariable("touchframe").c_str());
+          Vector3 hands;  // from where the clip starts, his way in it included
+          if (!std::static_pointer_cast<FootballAnimationExtension>(clip->GetExtension("football"))
+                   ->GetTouchPos(frame, hands))
+            continue;
+          const float push = ufg::DivePush(frame * 0.01f, reaction);
+          Dive best{candidate, 1000.0f, 0};
+          for (int wait = 0; wait <= 90; wait += wait < 10 ? 1 : 3) {
+            const Vector3 at = match->GetBall()->Predict((wait + frame) * 10);
+            if (std::fabs(at.coords[0]) > pitchHalfW + 3.0f)
+              break;  // (too late is a dive as well: he never watches a goal standing)
+            const Vector3 gap = (at - spatialState.position).GetRotated2D(-spatialState.angle) - hands;
+            const float aside = gap.Get2D().GetLength();
+            const float late = std::max(0.0f, std::fabs(at.coords[0]) - (pitchHalfW - .05f));
+            const float miss = ufg::DiveMiss(aside - push, at.coords[2] - hands.coords[2]) +
+                               aside * .1f + (late > 0.0f ? 1.0f + late : 0.0f);
+            if (miss < best.miss)
+              best = {candidate, miss, wait};
+          }
+          if (best.miss < 1000.0f)
+            dives.push_back(best);
+        }
+      std::sort(dives.begin(), dives.end(), [](const Dive& a, const Dive& b) { return a.miss < b.miss; });
+      selectedAnimID = -1;
+      const MentalImage* before = currentMentalImage;
+      currentMentalImage = match->GetMentalImage(0);
       missDiveReach = true;
-      selectedAnimID = GetBestCheatableAnimID(
-          dataSet, command.useDesiredMovement, command.desiredDirection,
-          command.desiredVelocityFloat, command.useDesiredLookAt, desiredBodyDirectionRel,
-          positions_tmp, touchFrame_tmp, radiusOffset_tmp, touchPos_tmp, fullActionSmuggle_tmp,
-          actionSmuggle_tmp, rotationSmuggle_tmp, hasteFactor, localInterruptAnim,
-          preferPassAndShot);
+      const float bestMiss = dives.empty() ? 0.0f : dives.front().miss;
+      // now, or a little later and better? With the ball almost there he goes in any case.
+      const int latest = toLine_s < .24f ? 90 : 1;
+      if (!dives.empty() && dives.front().wait <= latest)
+        for (const Dive& dive : dives) {
+          if (dive.wait > latest)
+            continue;
+          DataSet one;
+          one.push_back(dive.id);
+          selectedAnimID = GetBestCheatableAnimID(
+              one, command.useDesiredMovement, command.desiredDirection, command.desiredVelocityFloat,
+              command.useDesiredLookAt, desiredBodyDirectionRel, positions_tmp, touchFrame_tmp,
+              radiusOffset_tmp, touchPos_tmp, fullActionSmuggle_tmp, actionSmuggle_tmp,
+              rotationSmuggle_tmp, hasteFactor, localInterruptAnim, preferPassAndShot);
+          if (selectedAnimID == -1)
+            continue;
+          const float push = ufg::DivePush(touchFrame_tmp * 0.01f, reaction);
+          const float wanted = fullActionSmuggle_tmp.Get2D().GetLength();
+          fullActionSmuggle_tmp = wanted > push ? fullActionSmuggle_tmp.Get2D() * (push / wanted)
+                                                : fullActionSmuggle_tmp.Get2D();
+          actionSmuggle_tmp = fullActionSmuggle_tmp;
+          break;
+        }
       missDiveReach = false;
-      if (selectedAnimID != -1) {
-        // 2027.28: no "beaten" flag and no pull towards the ball: the dive plays as captured and
-        // the ball is saved only if it really meets his hands.
-        fullActionSmuggle_tmp = Vector3(0);
-        actionSmuggle_tmp = Vector3(0);
-        if (std::getenv("UFG_KEEPER_DEBUG"))
-          std::printf("[keeper] t=%lu team=%d dives at an unreachable shot (%s)\n",
-                      match->GetActualTime_ms(), team->GetID(),
-                      anims->GetAnim(selectedAnimID)->GetName().c_str());
-      }
+      currentMentalImage = before;
+      if (selectedAnimID != -1 && std::getenv("UFG_KEEPER_DEBUG"))
+        std::printf("[keeper] t=%lu team=%d dive, gap %.2f, %.2f s to the line, touch in %.2f s at "
+                    "z %.2f, move %.2f, of %d clips, speed %.1f (%s)\n",
+                    match->GetActualTime_ms(), team->GetID(), bestMiss, toLine_s, touchFrame_tmp * .01f,
+                    touchPos_tmp.coords[2], fullActionSmuggle_tmp.GetLength(), int(dataSet.size()),
+                    spatialState.floatVelocity, anims->GetAnim(selectedAnimID)->GetName().c_str());
     }
   } else if (command.desiredFunctionType == e_FunctionType_ShortPass ||
              command.desiredFunctionType == e_FunctionType_LongPass ||
@@ -3012,12 +3263,14 @@ signed int Humanoid::GetBestCheatableAnimID(
   e_FunctionType functionType = StringToFunctionType(anims->GetAnim(*iter)->GetAnimType());
   const bool rocketBlock=(functionType==e_FunctionType_Interfere||functionType==e_FunctionType_Trap)&&
       AI_IsFreshMobilePowerShot(match,team->GetID());
-  const bool rocketSave=functionType==e_FunctionType_Deflect&&AI_IsFreshMobilePowerShot(match,team->GetID(),1200);
+  // 2027.55: with shots of 90 to 125 km/h (they were 160 to 190) the keeper needs no handicap
+  // for "rockets": the flight time and his real reach decide. Only the pace costs him a little.
+  const bool rocketSave=false;
   // Any hard shot from the opponent (CPU shots too, not only the mobile power shot): a keeper
   // only reaches the corners of a 24+ m/s strike with good reactions. Before this the full
   // deflect reach (x1.8 radius, +0.4 m) applied to every CPU shot, so nearly all were saved.
   const bool hardShot=functionType==e_FunctionType_Deflect&&!rocketSave&&
-      match->GetLastTouchTeamID()!=team->GetID()&&match->GetBall()->GetMovement().GetLength()>24.f;
+      match->GetLastTouchTeamID()!=team->GetID()&&match->GetBall()->GetMovement().GetLength()>33.f;
   const float keeperReaction=clamp(player->GetStat("physical_reaction"),0.f,1.f);
 
   radian rotationSmuggle_ret_tmp = 0;
@@ -3098,7 +3351,7 @@ signed int Humanoid::GetBestCheatableAnimID(
       const int touchTime_ms = (animTouchFrame - entry) * 10;
 
       // out of bounds?
-      if (match->GetBallRetainer() != player) {
+      if (match->GetBallRetainer() != player && !missDiveReach) {
         Vector3 absBallPos = match->GetBall()->Predict(touchTime_ms);
         if (fabs(absBallPos.coords[0]) > pitchHalfW + lineHalfW + 0.11f ||
             fabs(absBallPos.coords[1]) > pitchHalfH + lineHalfW + 0.11f) {
@@ -3184,7 +3437,7 @@ signed int Humanoid::GetBestCheatableAnimID(
           !(functionType == e_FunctionType_Deflect && (hardShot || rocketSave)))
         ballDistanceZ = std::max(ballDistanceZ - 0.15f, 0.0f);
 
-      if (ballDistanceZ < (missDiveReach ? 0.7f : 0.22f)) {
+      if (ballDistanceZ < (missDiveReach ? 1.6f : 0.22f)) {
         // default touch can be 'cheated' towards best, has biggest 'radius'
         float touchFrameAwkwardness =
             NormalizedClamp(abs(defaultTouchFrame - animTouchFrame), 0.0f, 4.0f);
@@ -3216,11 +3469,14 @@ signed int Humanoid::GetBestCheatableAnimID(
 
         if (functionType == e_FunctionType_Deflect && missDiveReach) {
           radiusFactor *= 3.0f;  // 2027.26: a dive toward an unreachable shot
-          radiusCheatOffset += 1.2f;
+          radiusCheatOffset += 2.2f;
         } else if (functionType == e_FunctionType_Deflect) {
           // Realistic keeper reach: fast corner shots & rockets genuinely beat the keeper.
           const float touchSeconds = std::clamp(animTouchFrame * .01f, 0.f, .55f);
-          const float shotPenalty = rocketSave ? 0.35f : (hardShot ? 0.52f : 1.0f);
+          const float shotPenalty =
+              rocketSave ? 0.35f
+                         : 1.f - .35f * NormalizedClamp(match->GetBall()->GetMovement().GetLength(),
+                                                        22.f, 35.f);
           radiusFactor *= (0.85f + .22f * keeperReaction) * shotPenalty;
           const float rawCheat = (.03f + touchSeconds * (.28f + .26f * keeperReaction)) * shotPenalty;
           radiusCheatOffset += rocketSave ? std::min(rawCheat, 0.06f)

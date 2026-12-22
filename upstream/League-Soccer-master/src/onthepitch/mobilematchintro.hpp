@@ -20,12 +20,32 @@ inline float IntroEase(float x) {
 inline blunted::Vector3 IntroOrbit(float angle, float radius, float height) {
   return blunted::Vector3(std::cos(angle) * radius, std::sin(angle) * radius, height);
 }
-// 2027.6 supporters' shot: a 3 s close-up of the 3D supporter group in the first rows at
-// x = +19 m (match.cpp places them at y 44.65-45.45 m), filmed from the touchline moat with a
-// slow lateral dolly, between the stadium descent and the line-up tracking shot. Only when the
-// detailed supporters exist (graphics quality above low); otherwise the descent keeps 10 s.
+// 2027.6, 2027.55 supporters' shots between the stadium descent and the line-up tracking shot:
+// 2.3 s with the home fan club and 2.1 s with the visitors (the 3D groups of mobilecrowd.hpp at
+// x -14 and +14 m, steps from y 44.8 m), filmed from the walkway behind the advertising boards.
+// Only when the 3D supporters exist (graphics quality above low); otherwise the descent keeps 10 s.
+constexpr unsigned long kFanShot_ms = 5600, kAwayFanShot_ms = 7900;
 inline bool IntroFanShot(unsigned long ms, bool fans) {
-  return fans && ms >= 7000 && ms < 10000;
+  return fans && ms >= kFanShot_ms && ms < 10000;
+}
+inline MatchIntroFrame SampleFanShot(unsigned long ms) {
+  using blunted::Vector3;
+  MatchIntroFrame f;
+  const bool away = ms >= kAwayFanShot_ms;
+  const float t = (ms - (away ? kAwayFanShot_ms : kFanShot_ms)) * .001f;
+  // A slow, steady dolly along the first row; the flags over the group stay in the frame.
+  const float k = t / 2.3f;
+  if (!away) {
+    f.eye = Vector3(-15.9f + 1.2f * k, 40.3f + .25f * k, 2.10f + .10f * k);
+    f.focus = Vector3(-12.0f + .3f * k, 46.2f, 2.62f + .06f * k);
+    f.fov = 57 - 4 * k;
+  } else {
+    f.eye = Vector3(15.8f - 1.2f * k, 40.3f + .25f * k, 2.20f - .05f * k);
+    f.focus = Vector3(12.1f - .3f * k, 46.2f, 2.66f);
+    f.fov = 56 - 3 * k;
+  }
+  f.eye = f.eye + Vector3(std::sin(t * .8f) * .018f, 0, std::sin(t * 1.1f + .7f) * .010f);
+  return f;
 }
 // 2027.54 the operator on the pitch films the banner behind the goal while the fans raise it: he
 // starts low, with the flag bearers left and right in the frame, walks slowly towards it,
@@ -43,7 +63,35 @@ inline MatchIntroFrame SampleTifoShot(float seconds) {
   f.fov = 52.f - 6.f * tilt - 6.5f * close;
   return f;
 }
-inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, bool tifo = false) {
+// 2027.55 0: no close-up now, 1 / 2: of the home / the away player. `time_ms`: since its start.
+inline int HeroShotAt(unsigned long ms, bool fans, bool tifo, unsigned long& time_ms) {
+  const unsigned long start = TifoShotStart_ms(fans) + (tifo ? kTifoShotLength_ms : 0ul);
+  if (ms < start || ms >= start + kHeroShots_ms)
+    return 0;
+  time_ms = (ms - start) % kHeroShot_ms;
+  return ms - start < kHeroShot_ms ? 1 : 2;
+}
+// He stands at `at` and looks along `ahead`. A slow quarter-front arc at the height of his eyes,
+// from the waist to the head, closing in a little.
+inline MatchIntroFrame SampleHeroShot(const blunted::Vector3& at, const blunted::Vector3& ahead,
+                                      int side, unsigned long time_ms, float height) {
+  using blunted::Vector3;
+  MatchIntroFrame f;
+  const float t = time_ms * .001f, k = t / (kHeroShot_ms * .001f);
+  const float turn = side == 1 ? 1.f : -1.f;
+  const Vector3 look = ahead.Get2D().GetNormalized(Vector3(1, 0, 0));
+  const Vector3 from = look.GetRotated2D(turn * (.72f - .34f * k));
+  const float head = height * .93f;
+  f.eye = at.Get2D() + from * (2.55f - .35f * k) +
+          Vector3(std::sin(t * 1.0f) * .010f, 0, head - .22f + .05f * k + std::sin(t * 1.4f) * .007f);
+  // he stands off the middle of the picture, his name on the other side
+  const Vector3 across(-from.coords[1], from.coords[0], 0);
+  f.focus = at.Get2D() + across * (turn * .30f) + Vector3(0, 0, head - .20f + .03f * k);
+  f.fov = 34;
+  return f;
+}
+inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, bool tifo = false,
+                                        bool heroes = false) {
   using blunted::Vector3;
   MatchIntroFrame f;
   if (tifo && ms >= TifoShotStart_ms(fans)) {
@@ -51,22 +99,13 @@ inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, boo
       return SampleTifoShot((ms - TifoShotStart_ms(fans)) * .001f);
     ms -= kTifoShotLength_ms;  // the rest of the presentation is the usual one
   }
-  if (IntroFanShot(ms, fans)) {
-    const float k = IntroEase((ms - 7000) / 3000.f);
-    // Hold the group in a low three-quarter view; drift right and push in slightly.
-    // The eye stays in the walkway behind the advertising boards (y 40 m, 1 m high) and in
-    // front of the first row (y 44.65 m).
-    f.eye = Vector3(15.8f + 3.0f * k, 40.6f + .45f * k, 1.65f + .12f * k);
-    f.focus = Vector3(19.0f + .2f * k, 45.0f, 1.85f);
-    f.fov = 44 - 7 * k;
-    // Gentle steadicam drift (no jittery bounce).
-    const float t = (ms - 7000) * .001f;
-    f.eye = f.eye + Vector3(std::sin(t * 0.8f) * .018f, 0, std::sin(t * 1.1f + 0.7f) * .010f);
-    return f;
-  }
-  // With the supporters' shot the descent is played in 7 s.
-  if (fans && ms < 7000)
-    ms = ms * 10000 / 7000;
+  if (heroes && ms >= TifoShotStart_ms(fans))  // (the close-ups themselves need the players)
+    ms = std::max(TifoShotStart_ms(fans), ms < kHeroShots_ms ? 0ul : ms - kHeroShots_ms);
+  if (IntroFanShot(ms, fans))
+    return SampleFanShot(ms);
+  // With the supporters' shots the descent is played in kFanShot_ms.
+  if (fans && ms < kFanShot_ms)
+    ms = ms * 10000 / kFanShot_ms;
   // Corner position kept from v20.17 (47, -30, 8.2): angle -32.55 deg, radius 55.76 m.
   const float cornerAngle = -0.5681f, cornerRadius = 55.76f;
   // 2026.21.6: 24 s presentation - slower descent (0-10 s), long low tracking shot under
@@ -93,31 +132,5 @@ inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, boo
   }
   f.handoff = IntroEase((float(ms) - 21000) / 3000.f);
   return f;
-}
-
-struct IntroLife {
-  float breathZ = 0.f;
-  float swayX = 0.f;
-  float headYaw = 0.f;
-  float headPitch = 0.f;
-  float weight = 0.f;
-};
-// Render-only organic micro-motion for players during pre-match close-ups so they
-// breathe, shift weight and glance around instead of standing like frozen statues.
-inline IntroLife IntroPlayerLiveliness(int playerID, unsigned long ms, unsigned long durationMs = 24000) {
-  IntroLife l;
-  if (ms >= durationMs)
-    return l;
-  const float fadeOut = IntroEase(float(durationMs - ms) / 2000.f);
-  const unsigned seed = unsigned(playerID) * 2654435761u;
-  const float phase = float(seed & 255u) * 0.02454f;
-  const float rate = 0.72f + float((seed >> 8) & 7u) * 0.07f;
-  const float t = float(ms) * 0.001f * rate;
-  l.weight = fadeOut;
-  l.breathZ = std::sin(t * 2.1f + phase) * 0.020f * fadeOut;
-  l.swayX = std::sin(t * 0.85f + phase * 1.7f) * 0.022f * fadeOut;
-  l.headYaw = std::sin(t * 0.62f + phase * 2.3f) * 0.24f * fadeOut;
-  l.headPitch = std::sin(t * 0.95f + phase * 1.1f) * 0.085f * fadeOut;
-  return l;
 }
 }

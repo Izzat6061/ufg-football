@@ -93,7 +93,7 @@ void LoadMaterials(Renderer3D* renderer3D, const Material* material,
     boost::intrusive_ptr<Resource<Surface>> surface = material->diffuseTexture;
     r3dMaterial.pitchSurface = pitchappearance::IsPitchAlbedo(surface->GetIdentString());
     r3dMaterial.crowdAtlas = surface->GetIdentString().find("crowd01.png") != std::string::npos;
-    r3dMaterial.crowdVAT = surface->GetIdentString().find("crowd_donor.png") != std::string::npos;
+    r3dMaterial.crowdVAT = surface->GetIdentString().find("crowd_donor") != std::string::npos;
     r3dMaterial.goalNet = surface->GetIdentString().find("goalnetting.png") != std::string::npos;
     // 2027.28: the ident is the bare file name ("ad_skill.png"), not the path, so the
     // "textures/adboards/" test of 2026.21.9 never matched and the LED effect never ran.

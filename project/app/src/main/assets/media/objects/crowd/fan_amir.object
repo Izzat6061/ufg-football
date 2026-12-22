@@ -1,7 +1,7 @@
 <object>
  <geometry>
- <filename>supporter.ase</filename>
- <name>donor supporter</name>
+ <filename>fan_amir.ase</filename>
+ <name>supporter amir</name>
  <properties>
  <dynamic>false</dynamic>
  <physicable>false</physicable>

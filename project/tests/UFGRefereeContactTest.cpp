@@ -45,13 +45,13 @@ int main() {
   expect("contact away from the ball", facts(6.f, 0.f, .9f, false, false, true, 6.f), ContactCall::PlayOn);
   // Offences that must still be called.
   expect("runs through the carrier's back", facts(4.f, -1.f, .8f, false, false, false), ContactCall::Foul);
-  expect("sprints through the back without the ball", facts(6.2f, -2.f, .9f, false, false, true),
+  expect("sprints through the back without the ball", facts(6.6f, -2.f, .9f, false, false, true),
          ContactCall::Caution);
-  expect("played the ball but went through the man at sprint", facts(6.f, -1.f, .8f, true, true, true),
+  expect("played the ball but went through the man at sprint", facts(6.8f, -1.f, .8f, true, true, true),
          ContactCall::Foul);
-  expect("tackle from the side knocks him down without the ball", facts(4.5f, .5f, .1f, false, true, true),
+  expect("tackle from the side knocks him down without the ball", facts(5.2f, .5f, .1f, false, true, true),
          ContactCall::Foul);
-  expect("charge head-on into a stationary carrier", facts(5.f, .2f, -.8f, false, false, true),
+  expect("charge head-on into a stationary carrier", facts(5.6f, .2f, -.8f, false, false, true),
          ContactCall::Foul);
   if (failures) return 1;
   std::printf("PASS: referee contact judgement (initiative, side, ball played) - 11 scenarios\n");

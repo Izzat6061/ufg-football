@@ -124,7 +124,8 @@ int main(int argc, char** argv) {
         while (startedAt >= 0 && nextTimed < plan.size() && now - startedAt >= plan[nextTimed].first) {
           const std::string& item = plan[nextTimed].second;
           const auto eq = item.find('=');
-          ufg::ui::Command(0, item.substr(0, eq), eq == std::string::npos ? "" : item.substr(eq + 1));
+          ufg::ui::Command(item[0] == '@' ? atoi(Field(s, "epoch").c_str()) : 0,
+                           item.substr(item[0] == '@', eq == std::string::npos ? eq : eq - (item[0] == '@')), eq == std::string::npos ? "" : item.substr(eq + 1));
           printf("[host] t=%.2f sent %s\n", now - startedAt, item.c_str());
           fflush(stdout);
           nextTimed++;
@@ -176,10 +177,12 @@ int main(int argc, char** argv) {
       float x = 1, y = 0;
       double turnAt = 0, passAt = 2, passEnd = 0;
       const auto t0 = std::chrono::steady_clock::now();
+      const char* fast = std::getenv("UFG_HOST_SPEED");  // match time, as the game runs
+      const double tempo = fast ? std::max(1.0, atof(fast)) : 1.0;
       for (;;) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        std::this_thread::sleep_for(std::chrono::milliseconds(tempo > 1 ? 2 : 8));
         const double t =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            tempo * std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         auto* touch = blunted::TouchGamepad::GetInstance();
         if (!touch || !blunted::TouchGamepad::IsGameplayMode())
           continue;
@@ -193,7 +196,12 @@ int main(int argc, char** argv) {
           passEnd = t + .09;
           passAt = t + 1.7 + u(rng) * 1.2;
         }
-        touch->SubmitSnapshot(x, y, t < passEnd ? 1u : 0u, true, .25f);
+        // UFG_HOST_PRESS=1: only defends, holding Press with a free stick.
+        static const bool press = std::getenv("UFG_HOST_PRESS") != nullptr;
+        if (press)
+          touch->SubmitSnapshot(0, 0, std::fmod(t, 3.0) < 2.9 ? 512u : 0u, true, .25f);
+        else
+          touch->SubmitSnapshot(x, y, t < passEnd ? 1u : 0u, true, .25f);
       }
     }).detach();
   }

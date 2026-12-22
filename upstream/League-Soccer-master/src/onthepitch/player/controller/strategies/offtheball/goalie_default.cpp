@@ -2,6 +2,7 @@
 
 #include "../../../../../main.hpp"
 #include "../../../../gameplaytuning.hpp"
+#include "../../../../keeperthrow.hpp"
 #include "base/geometry/triangle.hpp"
 
 GoalieDefaultStrategy::GoalieDefaultStrategy(ElizaController* controller) : Strategy(controller) {
@@ -257,7 +258,11 @@ void GoalieDefaultStrategy::RequestInput(const MentalImage* mentalImage, Vector3
       // intercept ball
       // todo: doesn't yet walk backwards if ball is too high
 
-      maxVelocity = sprintVelocity;
+      // 2027.55: against a struck ball there is time for a side step or two, not for a sprint
+      // along the line - that sprint is what made him reach every corner.
+      const float ballPace = match->GetBall()->GetMovement().GetLength();
+      maxVelocity = sprintVelocity +
+                    (ufg::kKeeperSideStep - sprintVelocity) * NormalizedClamp(ballPace, 13.f, 20.f);
 
       Line ballToGoal;
       ballToGoal.SetVertex(0, mentalImage->GetBallPrediction(10).Get2D());

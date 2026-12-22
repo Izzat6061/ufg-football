@@ -21,7 +21,7 @@ public final class UFGV20UiTest {
       UFGMobilePreview.draw(scene, m, size[0], size[1],
           new File(out, "saved_league_" + size[0] + ".png").toString(), assets);
       for (String id :
-          new String[] {"competition_start", "competition_change", "competition_change_club"}) {
+          new String[] {"local.prematchCup", "competition_change", "competition_change_club"}) {
         UFGMobileScene.Hit hit = scene.hits.stream()
                                      .filter(h -> h.id.equals(id))
                                      .findFirst()
@@ -41,24 +41,27 @@ public final class UFGV20UiTest {
           UFGMobilePreview.draw(scene, m, size[0], size[1],
               new File(out, "difficulty_" + type + "_" + level + "_" + size[0] + ".png").toString(),
               assets);
-          UFGMobilePreview.check(
-              scene.hits.stream().filter(h -> h.id.equals("local.difficulty")).count() == 5,
-              "five competition difficulty chips");
+          // The level is chosen in the pre-match dialog; the start command carries it.
+          scene.prematchCompetition = true;
+          scene.prematch = 1;
+          scene.prematchChoice = level;
+          UFGMobilePreview.draw(scene, m, size[0], size[1],
+              new File(out, "level_" + type + "_" + level + "_" + size[0] + ".png").toString(), assets);
+          UFGMobilePreview.check(scene.hits.stream().filter(h -> h.id.equals("pm.opt")).count() == 5,
+              "five competition difficulty levels");
           for (int index = 0; index < 5; index++) {
             final String value = Integer.toString(index);
-            UFGMobileScene.Hit chip =
-                scene.hits.stream()
-                    .filter(h -> h.id.equals("local.difficulty") && h.value.equals(value))
-                    .findFirst()
-                    .orElseThrow(AssertionError::new);
+            UFGMobileScene.Hit chip = scene.hits.stream()
+                                          .filter(h -> h.id.equals("pm.opt") && h.value.equals(value))
+                                          .findFirst()
+                                          .orElseThrow(AssertionError::new);
             UFGMobilePreview.check(scene.at(chip.x + chip.w / 2, chip.y + chip.h / 2) == chip,
-                "difficulty chip is unobstructed");
+                "difficulty level is unobstructed");
           }
-          UFGMobileScene.Hit start = scene.hits.stream()
-                                         .filter(h -> h.id.equals("competition_start"))
-                                         .findFirst()
-                                         .orElseThrow(AssertionError::new);
-          UFGMobilePreview.check(Float.parseFloat(start.value) == level * .25f,
+          String[] start = scene.prematchStartCommand();
+          scene.prematch = 0;
+          UFGMobilePreview.check(start[0].equals("competition_start")
+                  && Float.parseFloat(start[1].split(" ")[0]) == level * .25f,
               "competition launch carries selected difficulty");
         }
       m.kind = "home";

@@ -3,6 +3,7 @@
 
 #include "../../../../../main.hpp"
 #include "../../../../AIsupport/showforball.hpp"
+#include "../../../../AIsupport/boxruns.hpp"
 
 DefaultOffenseStrategy::DefaultOffenseStrategy(ElizaController* controller) : Strategy(controller) {
   name = "default offense";
@@ -82,6 +83,10 @@ void DefaultOffenseStrategy::RequestInput(const MentalImage* mentalImage, Vector
         desiredPosition = desiredPosition * 0.35f + ufg::ShowForBallSpot(in) * 0.65f;
       }
     }
+  }
+  if (Vector3 arrival; ufg::BoxRun(match, mentalImage, team, CastPlayer(), arrival)) {
+    desiredPosition = desiredPosition * 0.12f + arrival * 0.88f;
+    laziness = false;
   }
   if (defensiveComponents) {
     float mindset = AI_GetMindSet(CastPlayer()->GetDynamicFormationEntry().role);

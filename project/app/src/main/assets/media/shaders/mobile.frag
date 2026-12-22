@@ -1,7 +1,7 @@
 #version 150
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 uniform sampler2D map_albedo;
-uniform sampler2D map_normal;
+uniform highp sampler2D map_normal;
 uniform sampler2D map_specular;
 uniform sampler2D map_illumination;
 uniform vec3 materialparams;
@@ -40,7 +40,6 @@ float pitchFootprint(vec2 uv){
   return max(minor,major/clamp(pitchdetailanisotropy,1.0,16.0));
 }
 uniform float crowddetailcolumns;
-uniform vec3 crowdhomeprimary,crowdhomesecondary,crowdawayprimary,crowdawaysecondary;
 in vec4 frag_position;
 in vec3 frag_normal;
 in vec3 frag_texcoord;
@@ -50,31 +49,17 @@ in vec3 frag_world_position;
 flat in uint frag_crowd_seed;
 flat in vec2 frag_crowd_shirt_band;
 flat in vec3 frag_crowd_atlas;
+flat in vec4 frag_crowd_cells;
+flat in vec3 frag_crowd_cloth;
 in float frag_local_height;
 in vec2 frag_glove;
 out vec4 stdout;
-int supporterVariant(int id,int row){
-  uint rowSeed=uint(row+8192)*747796405u;rowSeed^=rowSeed>>16;
-  int step=(rowSeed&1u)==0u?1:2;
-  return ((id*step+int(rowSeed%3u))%3+3)%3;
-}
-vec3 supporterCloth(vec3 original,float mask,float worldX,uint seed){
-  // 2027.35: half the fans wear club colours (was four in ten), like a home crowd.
-  // 2027.36: eight in ten, like the owner's reference stands (a sea of the clubs' colours);
-  // the remaining muddy browns/reds of the source cards read as a dull mass.
-  if(seed%10u>=8u)return original; // Uncoloured fans need no clothing-mask work.
-  // Warm skin/hair is never club-tinted; preserve the source face/hand pixels.
-  bool skin=original.r>original.g*1.07&&original.r>original.b*1.15;
-  float luma=dot(original,vec3(0.2126,0.7152,0.0722));
-  float cloth=mask*(skin?0.0:1.0)*smoothstep(0.018,0.045,luma)*(1.0-smoothstep(0.88,1.0,luma));
-  vec3 primary=worldX<0.0?crowdhomeprimary:crowdawayprimary;
-  vec3 secondary=worldX<0.0?crowdhomesecondary:crowdawaysecondary;
-  vec3 team=(seed%2u==0u)?secondary:primary;  // 2027.36: both club colours equally (was 1 in 5)
-  // Four of ten stable person seeds wear club colours, not the whole stand.
-  float teamLuma=dot(team,vec3(.2126,.7152,.0722));
-  team=mix(vec3(teamLuma),team,.74);  // 2027.36: shirts in the sun, not flag-bright (.84)
-  float fabric=(0.58+0.42*clamp(luma/0.55,0.0,1.0))*(0.82+float((seed>>20)&7u)*0.025);
-  return mix(original,max(team,vec3(0.012))*fabric,cloth*0.92);
+// 2027.55 the pictures of the supporters store the shirt as shade*(1,0,1) plus the rest: skin, hair
+// and denim never have both red and blue over green, so the shirt - and nothing else - takes the
+// colour of the team, also between texels and in the mip levels (tools/crowd/make_supporters.py).
+vec3 fanCloth(vec3 c,vec3 cloth){
+  float shade=max(min(c.r,c.b)-c.g,0.0);
+  return max(c-vec3(shade,0.0,shade),0.0)+cloth*shade*1.55;
 }
 // 2027.34 one sun for every surface, the players' planar shadows (simple.vert) and the ball's
 // shadow: ~47 degrees high, from behind the far left stand (the near half of a TV frame is lit,
@@ -146,26 +131,21 @@ void main() {
   vec2 sampleUV = frag_texcoord.st;
   vec4 base;
   if (crowdparams.x > 0.5 && crowdparams.x < 1.5) {
-    vec2 seatCenter=frag_crowd_shirt_band;
     if(frag_crowd_atlas.z>.5)discard;
-    uint seed=frag_crowd_seed;
-    float action=frag_crowd_atlas.y;
-    vec2 uv=vec2((frag_crowd_atlas.x+frag_texcoord.x*165.0)/4096.0,
-        (action+clamp(frag_texcoord.y,.5/256.0,1.0-.5/256.0))/4.0);
-    // Different neighbours/animation frames must never enter implicit texture
-    // derivatives. Bound atlas mip footprints before they cross portrait cells.
-    vec2 dx=dFdx(frag_texcoord.xy)*vec2(165.0/4096.0,.25);
-    vec2 dy=dFdy(frag_texcoord.xy)*vec2(165.0/4096.0,.25);
-    float footprint=max(length(dx*vec2(4096,1024)),length(dy*vec2(4096,1024)));
-    float bounded=min(1.0,8.0/max(footprint,.001));
-    base=textureGrad(map_albedo,uv,dx*bounded,dy*bounded);
-    float shirtTop=action<1.5?.38:.20,shirtBottom=action<1.5?.68:.59;
-    float shirt=smoothstep(shirtTop,shirtTop+.035,frag_texcoord.y)*
-        (1.0-smoothstep(shirtBottom-.035,shirtBottom,frag_texcoord.y));
-    base.rgb=supporterCloth(base.rgb,shirt,seatCenter.x,seed);
-    // 2027.35: no two neighbours wear the same shade - a stable per-person tone of -9..+9%,
-    // so the stand reads as many different people rather than a repeated card.
-    base.rgb*=.91+float((seed>>12)&15u)*.012;
+    // Cells of 128x256 in 4096x2048. Neighbours must never enter the implicit derivatives or the
+    // mip footprint of a cell.
+    vec2 q=vec2(frag_crowd_atlas.y>.5?1.0-frag_texcoord.x:frag_texcoord.x,frag_texcoord.y);
+    q=clamp(q,vec2(.75/128.0,.75/256.0),vec2(1.0-.75/128.0,1.0-.75/256.0));
+    vec2 dx=dFdx(frag_texcoord.xy)/vec2(32.0,8.0),dy=dFdy(frag_texcoord.xy)/vec2(32.0,8.0);
+    float footprint=max(length(dx*vec2(4096.0,2048.0)),length(dy*vec2(4096.0,2048.0)));
+    float bounded=.8*min(1.0,10.0/max(footprint,.001));
+    base=textureGrad(map_albedo,(frag_crowd_cells.xy+q)/vec2(32.0,8.0),dx*bounded,dy*bounded);
+    if(footprint<9.0&&frag_crowd_atlas.x>.02)  // far away nobody sees the frame between two frames
+      base=mix(base,textureGrad(map_albedo,(frag_crowd_cells.zw+q)/vec2(32.0,8.0),dx*bounded,dy*bounded),frag_crowd_atlas.x);
+    base.rgb=fanCloth(base.rgb,frag_crowd_cloth);
+    // the legs stand in the shade of the row in front
+    base.rgb*=mix(1.0,.55,smoothstep(.50,.92,frag_texcoord.y));
+    base.a=smoothstep(.16,.44,base.a);
   }else if(adboard>1.5){
     // 2027.28 LED perimeter screens: all adverts in one atlas (8 pages). Each 16 m section runs
     // its own programme - an advert for 7 s, then a bright scan line rolls down and reveals the
@@ -218,11 +198,7 @@ void main() {
     base.rgb*=.86+.14*smoothstep(.0,.25,min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y))*2.0);
   }else base=texture(map_albedo,sampleUV,playerskin>0.5?-.85:(pitchsurface>0.5?-.55:0.0));
   if(crowdparams.x>1.5){
-    // The detailed donor wears a neutral grey shirt. The luminance/skin guard
-    // leaves its dark hair, eyes and warm skin untouched, with no extra map.
-    float shirt=smoothstep(frag_crowd_shirt_band.x,frag_crowd_shirt_band.x+0.06,frag_local_height)*
-      (1.0-smoothstep(frag_crowd_shirt_band.y-0.06,frag_crowd_shirt_band.y,frag_local_height));
-    base.rgb=supporterCloth(base.rgb,shirt,frag_world_position.x,frag_crowd_seed);
+    base.rgb=fanCloth(base.rgb,frag_crowd_cloth);
   }
   if(goalnet>.5){
     // 2027.48 goal net: the texture is thin white threads (alpha 1) around holes (alpha 0),
@@ -388,8 +364,9 @@ void main() {
     // grey mass; the average level stays where 2027.17 put it.
     // 2027.36: the reference stands are crisp, individual people (high local contrast) in the
     // clubs' colours; same average level, firmer contrast than before.
-    base.rgb=mix(vec3(crowdLuma),base.rgb,1.15)*.56;
-    base.rgb=max(base.rgb+(base.rgb-vec3(crowdLuma*.56))*.62,0.0);
+    // 2027.55: the new people have their own light, real skin and denim: less colour, same level.
+    base.rgb=mix(vec3(crowdLuma),base.rgb,1.02)*.60;
+    base.rgb=max(base.rgb+(base.rgb-vec3(crowdLuma*.60))*.22,0.0);
   }
   bool concrete=frag_texcoord.z < -100.0 && crowdparams.x<.5 && pitchsurface<.5;
   if(concrete)base.rgb*=.70; // 2027.17: concrete a little darker (was .80), calmer stadium
@@ -434,8 +411,9 @@ void main() {
   }
   vec3 normal = normalize(frag_normal);
   if (crowdparams.x > 1.5) {
-    normal = normalize(cross(dFdx(frag_world_position), dFdy(frag_world_position)));
-    if (!gl_FrontFacing) normal = -normal;
+    vec3 facet = normalize(cross(dFdx(frag_world_position), dFdy(frag_world_position)));
+    if (!gl_FrontFacing) facet = -facet;
+    normal = normalize(mix(normal, facet, frag_glove.x));
   } else if (materialbools.x > 0.5 && crowdparams.x < 0.5) {
     vec3 bump = texture2D(map_normal, frag_texcoord.st).xyz * 2.0 - 1.0;
     if (pitchsurface > 0.5) {

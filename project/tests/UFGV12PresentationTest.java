@@ -20,9 +20,8 @@ public final class UFGV12PresentationTest {
     Capture(Graphics2D g, File a) {
       super(g, a);
     }
-    public void text(String t, float x, float y, float size, int c, boolean b) {
+    void word(String t) {
       words.add(t);
-      super.text(t, x, y, size, c, b);
     }
     public boolean image(String p, float x, float y, float w, float h) {
       pictures.add(p);
@@ -83,7 +82,7 @@ public final class UFGV12PresentationTest {
     check(scene.hits.isEmpty(), "no gameplay input during celebration");
     m.broadcastElapsed = m.celebrationWipeStart + 380;
     c = render(scene, m, assets, out, "UFG_29_UFG_Wipe.png");
-    check(c.words.contains("UFG"), "full donor brand wipe");
+    check(c.pictures.contains(UFGMenuKit.LOGO), "full brand wipe");
     m.broadcastPhase = 3;
     m.broadcastElapsed = 2000;
     c = render(scene, m, assets, out, "UFG_30_Replay.png");
@@ -93,11 +92,11 @@ public final class UFGV12PresentationTest {
     m.broadcastPhase = 4;
     m.broadcastElapsed = 380;
     c = render(scene, m, assets, out, "UFG_31_Return_Wipe.png");
-    check(c.words.contains("UFG"), "second wipe before kickoff");
+    check(c.pictures.contains(UFGMenuKit.LOGO), "second wipe before kickoff");
     m.broadcastPhase = 5;
     m.broadcastElapsed = 400;
     c = render(scene, m, assets, out, "UFG_32_Return_Clear.png");
-    check(!c.words.contains("UFG") && scene.hits.isEmpty(),
+    check(!c.pictures.contains(UFGMenuKit.LOGO) && scene.hits.isEmpty(),
         "return overlay releases without controls leaking");
 
     // Exercise the actual Android-free geometry recording path used by JNI/GLES.
@@ -168,9 +167,10 @@ public final class UFGV12PresentationTest {
     c = render(scene, m, assets, out, "UFG_34_Home_RU.png");
     check(!c.pictures.contains("ufg_ronaldo.png") && !c.pictures.contains("ufg_menu_player.png"),
         "Ronaldo artwork must not appear in main menu");
-    // 2026.21 home: hero MATCH tile, three mode cards, quick match and squad.
-    for (String label : new String[] {"UFG", "МАТЧ", "КАРЬЕРА", "ТРАНСФЕРЫ", "ИГРА В КОМНАТЕ",
-             "БЫСТРЫЙ МАТЧ", "СОСТАВ"})
+    check(c.pictures.contains(UFGMenuKit.LOGO), "home carries the logo of the game");
+    // 2027.55 home: three posters, four small sheets and the quick match.
+    for (String label : new String[] {"ЧЕМПИОНАТЫ", "КУБОК НАЦИЙ", "КАРЬЕРА", "ТРАНСФЕРЫ", "ТРЕНИРОВКА",
+             "КОМНАТА 1 НА 1", "БЫСТРЫЙ МАТЧ", "СОСТАВ"})
       check(c.words.contains(label), "home contains branding and navigation label " + label);
     // Settings is the gear icon in the top-right corner (no text label).
     check(scene.hits.stream().anyMatch(hit -> hit.id.equals("settings")), "settings gear target");

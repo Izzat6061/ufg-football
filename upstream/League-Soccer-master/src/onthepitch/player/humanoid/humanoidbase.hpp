@@ -466,7 +466,7 @@ protected:
   // their weight. The engine skeleton has 13 joints and the clips keep arms nearly straight,
   // which read as "robotic" on the phone.
   void ApplyBodyLife();
-  boost::intrusive_ptr<Node> lifeNodes[5];  // middle, l/r shoulder, l/r elbow
+  boost::intrusive_ptr<Node> lifeNodes[6];  // middle, l/r shoulder, l/r elbow, neck
   float lifeElbowFlex[2] = {0.f, 0.f};
   float lifeIdle = 0.f;
   unsigned long lifePrevious_ms = 0;
@@ -531,6 +531,7 @@ protected:
   SpatialState spatialState;
 
   Vector3 previousPosition2D;
+  int playedFrames = 1;  // of the clip in this tick (2: a fast turn, humanoid.cpp TurnTempo)
 
   e_InterruptAnim interruptAnim;
   int reQueueDelayFrames;

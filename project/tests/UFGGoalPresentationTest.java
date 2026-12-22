@@ -20,9 +20,17 @@ public final class UFGGoalPresentationTest {
       panels.add(new float[] {x, y, w, h});
       super.rect(x, y, w, h, r, color);
     }
-    public void text(String text, float x, float y, float size, int color, boolean bold) {
+    void word(String text) {
       words.add(text);
-      super.text(text, x, y, size, color, bold);
+    }
+    public void shade(float[] xs, float[] ys, int from, int to, boolean vertical) {
+      float left = 1e9f, right = -1e9f;
+      for (float x : xs) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+      panels.add(new float[] {left, ys[0], right - left, ys[2] - ys[0]});
+      super.shade(xs, ys, from, to, vertical);
     }
     void reset() {
       words.clear();
@@ -57,8 +65,8 @@ public final class UFGGoalPresentationTest {
       UFGMobileScene scene = new UFGMobileScene();
       scene.timeMs = 0;
       scene.render(c, m, dim[0], dim[1]);
-      check(c.words.contains("Cristiano Ronaldo") && c.words.contains("Real Madrid")
-              && c.words.contains("44′"),
+      check(c.words.contains("CRISTIANO RONALDO")
+              && c.words.stream().anyMatch(t -> t.contains("Real Madrid")) && c.words.contains("44'"),
           "one compact lower third contains scorer, club and captured goal minute");
       check(
           !c.words.contains("ГОЛ!") && c.words.stream().noneMatch(t -> t.contains("Голов в матче")),
@@ -66,7 +74,7 @@ public final class UFGGoalPresentationTest {
       check(c.panels.stream().noneMatch(
                 r -> r[0] < dim[0] * .5f && r[0] + r[2] > dim[0] * .5f && r[1] > dim[1] * .4f),
           "no central score/versus block obscures scorer");
-      check(c.panels.stream().anyMatch(r -> r[1] > dim[1] * .6f && r[3] == 64 && r[2] <= 420),
+      check(c.panels.stream().anyMatch(r -> r[1] > dim[1] * .6f && r[3] == 78 && r[2] <= 500),
           "restrained single lower third");
       check(scene.hits.size() == 1 && scene.hits.get(0).id.equals("broadcast_skip_goal"),
           "only safe celebration skip, including offline time zero");
@@ -81,20 +89,20 @@ public final class UFGGoalPresentationTest {
       c.reset();
       m.scorerOwnGoal = true;
       scene.render(c, m, dim[0], dim[1]);
-      check(c.words.stream().anyMatch(t -> t.contains("АВТОГОЛ")),
+      check(c.words.stream().anyMatch(t -> t.toUpperCase().contains("АВТОГОЛ")),
           "own goal remains clearly identified");
       c.reset();
       m.broadcastElapsed = 5000;
       m.seconds = 2701;
       scene.render(c, m, dim[0], dim[1]);
-      check(!c.words.contains("Cristiano Ronaldo") && c.panels.stream().noneMatch(r -> r[1] > 100),
+      check(!c.words.contains("CRISTIANO RONALDO") && c.panels.stream().noneMatch(r -> r[1] > 100),
           "lower third leaves the rest of celebration clear");
       check(c.words.contains("43:20") && !c.words.contains("45:01"),
           "scoreboard stays at captured goal time through celebration");
       c.reset();
       m.broadcastElapsed = 100;
       scene.render(c, m, dim[0], dim[1]);
-      check(!c.words.contains("Cristiano Ronaldo"), "brief entry delay avoids first cut clutter");
+      check(!c.words.contains("CRISTIANO RONALDO"), "brief entry delay avoids first cut clutter");
       m.broadcastPhase = 3;
       scene.render(c, m, dim[0], dim[1]);
       check(scene.hits.size() == 1 && scene.hits.get(0).id.equals("broadcast_skip"),

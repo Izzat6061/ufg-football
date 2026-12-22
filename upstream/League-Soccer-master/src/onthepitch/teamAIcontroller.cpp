@@ -126,6 +126,11 @@ void TeamAIController::Process() {
   CalculateSituation();
   if (!teamHasPossession)
     ClearPassRequest();
+  // 2027.55: how long this attack has lasted; a loose ball does not end it, the opponent's does.
+  if (!match->IsInPlay() || match->IsInSetPiece() || oppTeamHasUniquePossession)
+    attackTime_ms = 0;
+  else
+    attackTime_ms += 10;
 
   float startDistance =
       30.0f + 20.0f * offensivenessBias;  // distance from goal where we start holding the opponents
@@ -319,6 +324,8 @@ void TeamAIController::Process() {
             neededRating -= .10f;
           if (team->GetHumanGamerCount() > 0)
             neededRating -= .05f;
+          else
+            neededRating -= .14f * match->GetCpuProfile(team->GetID()).drive;
         }
 
         // from a certain distance, running is not very useful (can't pass that far)
@@ -1427,10 +1434,10 @@ void TeamAIController::UpdateTactics() {
 
   float offenseBias = clamp(0.5f + (goalFactor - 0.5f) * (timeFactor * 1.0f), 0.0f, 1.0f);
   if (team->GetHumanGamerCount() == 0) {
-    const float aiDiff = clamp(match->GetMatchDifficulty(), 0.0f, 1.0f);
+    const float aiDiff = match->GetTeamDifficulty(team->GetID());
     // Scale CPU team aggressiveness and defensive compactness with difficulty:
     // Beginner leaves real passing lanes open and collapses slower; Expert holds a tight block.
-    offenseBias = clamp(offenseBias * (0.72f + 0.28f * aiDiff), 0.0f, 1.0f);
+    offenseBias = clamp(offenseBias + 0.22f * match->GetCpuProfile(team->GetID()).drive, 0.0f, 1.0f);
     const float defWidth = liveTeamTactics.GetReal("position_defense_width_factor", 0.5f);
     const float defMicro = liveTeamTactics.GetReal("position_defense_microfocus_strength", 0.5f);
     const float offDepth = liveTeamTactics.GetReal("position_offense_depth_factor", 0.5f);
@@ -1439,7 +1446,7 @@ void TeamAIController::UpdateTactics() {
     liveTeamTactics.Set("position_defense_microfocus_strength",
                         clamp(defMicro * (0.45f + 0.55f * aiDiff), 0.0f, 1.0f));
     liveTeamTactics.Set("position_offense_depth_factor",
-                        clamp(offDepth * (0.78f + 0.22f * aiDiff), 0.0f, 1.0f));
+                        clamp(offDepth * (0.90f + 0.10f * aiDiff), 0.0f, 1.0f));
   }
   // todo: add off/def slider/tactics
   // if (team->GetHumanGamerCount() == 0) offenseBias = offenseBias * 0.8f + 0.2f; // let's assume

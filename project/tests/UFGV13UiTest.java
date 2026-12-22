@@ -56,7 +56,7 @@ public final class UFGV13UiTest {
       s.competitionTab = tab;
       s.scroll = 0;
       draw(s, m, assets, out, "V13_0" + (4 + tab) + "_Tournament_" + tab);
-      check(s.hits.stream().filter(h -> h.id.equals("competition_start")).count()
+      check(s.hits.stream().filter(h -> h.id.equals("local.prematchCup")).count()
               == (tab == 0 ? 1 : 0),
           "one start entry on tournament overview only");
     }
@@ -65,7 +65,7 @@ public final class UFGV13UiTest {
     s.competitionTab = 0;
     draw(s, m, assets, out, "V13_08_Next_Season");
     check(s.hits.stream().anyMatch(h -> h.id.equals("competition_next_season"))
-            && s.hits.stream().noneMatch(h -> h.id.equals("competition_start")),
+            && s.hits.stream().noneMatch(h -> h.id.equals("local.prematchCup")),
         "next season only after completion");
     m.kind = "squad";
     m.clubID = 3;

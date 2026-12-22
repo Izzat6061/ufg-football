@@ -17,6 +17,7 @@
 #include "mobilecareer.hpp"
 #include "mobiletrailer.hpp"
 #include "mobiletifo.hpp"
+#include "cpuprofile.hpp"
 #include <map>
 
 #include "../data/matchdata.hpp"
@@ -240,8 +241,11 @@ public:
     if (trailer.active) return ufg::trailer::PresentationDuration;
     // 2027.54: an important match has one more shot, of the supporters' banner.
     return static_cast<unsigned long>(MobilePreMatchPresentationDuration_ms) +
-           (matchImportance > 0 ? ufg::kTifoShotLength_ms : 0ul);
+           (matchImportance > 0 ? ufg::kTifoShotLength_ms : 0ul) + ufg::kHeroShots_ms;
   }
+  // 2027.55: the player in the close-up of the presentation now (null: none) and since when.
+  Player* GetIntroHero(unsigned long& time_ms, int& side);
+  Player* introHeroes[2] = {nullptr, nullptr};
   void ApplyTrainingFormation(bool spawnProps = false);
   int GetMatchImportance() const { return matchImportance; }
   bool IsMobilePreMatchPresentationActive() const {
@@ -323,6 +327,11 @@ public:
 
   float GetMatchDurationFactor() const { return matchDurationFactor; }
   float GetMatchDifficulty() const { return matchDifficulty; }
+  // 2027.55: the level a computer team plays at.
+  float GetTeamDifficulty(int teamID) const;
+  ufg::CpuProfile GetCpuProfile(int teamID) const {
+    return ufg::CpuProfileFor(GetTeamDifficulty(teamID));
+  }
 
   std::vector<Vector3>& GetAnimPositionCache(Animation* anim) {
     return animPositionCache.find(anim)->second;

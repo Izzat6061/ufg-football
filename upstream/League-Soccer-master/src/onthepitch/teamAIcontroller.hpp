@@ -56,6 +56,8 @@ public:
 
   unsigned long GetEndApplyAttackingRun_ms() { return endApplyAttackingRun_ms; }
   Player* GetAttackingRunPlayer() { return attackingRunPlayer; }
+  // 2027.55: how long the team has been attacking without losing the ball.
+  unsigned long GetAttackTime_ms() const { return attackTime_ms; }
 
   unsigned long GetEndApplyTeamPressure_ms() { return endApplyTeamPressure_ms; }
   Player* GetTeamPressurePlayer() { return teamPressurePlayer; }
@@ -102,6 +104,7 @@ protected:
 
   unsigned long endApplyAttackingRun_ms;
   Player* attackingRunPlayer;
+  unsigned long attackTime_ms = 0;
   unsigned long endApplyTeamPressure_ms;
   Player* teamPressurePlayer;
   unsigned long endApplyKeeperRush_ms;

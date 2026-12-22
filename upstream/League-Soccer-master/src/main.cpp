@@ -740,7 +740,9 @@ int main(int argc, const char** argv) {
 
   graphicsSequence = std::shared_ptr<TaskSequence>(
       new TaskSequence("graphics", 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && !defined(__aarch64__)
+      std::getenv("UFG_HOST_SPEED") && std::atof(std::getenv("UFG_HOST_SPEED")) > 1 ? 1500 : 0, true  // preview: a balance run needs no picture
+#elif defined(__ANDROID__)
       0, true // UFG_ROOM: Swappy is the sole Android frame pacer; ignore legacy 33ms cap.
 #else
       config->GetInt("graphics3d_frametime_ms", 0), true

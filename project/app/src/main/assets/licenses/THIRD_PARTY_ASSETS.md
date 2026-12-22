@@ -165,3 +165,19 @@ Each crest in `databases/default/images_teams/nations/<code>.png` is an original
 
 - `media/sounds/whistle_go.wav` (start "pip"), `whistle_half.wav` (two blasts), `whistle_full.wav` (three blasts) are cut and re-assembled by `tools/audio/make_whistles.py` from `whistle2.wav` / `whistle3.wav`, i.e. from "Referee whistle blow (gymnasium)" by splicesound (Freesound #218318), CC0 1.0 (see the 2027.28 entry). Hashes in `licenses/audio_sources.json`.
 - `databases/default/images_competitions/ufg_nations.png`, the emblem of «Кубок Наций UFG» (gold cup over a globe, "UFG" ribbon), is the image supplied by the project owner (source PNG SHA-256 5feb53c17d3e2d395fe7101de5a5ede098d5194507f48437ee9dd8893822d0f5), cut out of its background and scaled by `tools/nations/emblem_cut.py`. It replaces the generated cup logo of 2027.51.
+
+## 2027.55: supporters, flags, menu typefaces and pictures
+
+- Supporters (`media/objects/crowd/fan_{amir,luka,marcus}.*`, `crowd_donor_*.png`, `crowd_vat_*.png` and the
+  people of `media/textures/stadium/crowd01.png`) are derived by `tools/crowd/make_supporters.py` from the three
+  MakeHuman / MPFB characters described under 2027.46 (exports of MakeHuman with its bundled assets are CC0):
+  new clothes, new poses keyed in the project. Two further people of the picture come from the previous
+  `crowd01.png` of the donor project. The previous 3D supporter was removed.
+- `databases/default/images_teams/nations/flags/<code>.png` are the national flags of `tools/nations/flags/*.svg`
+  (public domain, see the 2027.51 section), drawn whole for the supporters' flags.
+- `media/fonts/ufg/UFGDisplay-Italic.ttf`, `UFGText-Medium.ttf`, `UFGText-Bold.ttf`: Sofia Sans Extra Condensed and
+  Sofia Sans Semi Condensed, Copyright The Sofia Sans Project Authors, SIL Open Font License 1.1
+  (`media/fonts/ufg/OFL.txt`; https://github.com/google/fonts). Changed by `tools/graphics/menu_fonts.py`: one weight,
+  Latin and Cyrillic only, Russian letter forms by default, renamed as the licence asks.
+- `media/ui/menu_*.jpg` are pictures taken in the game itself; `media/ui/logo.png` is the owner's UFG word mark.
+- The two-handed throw-in clips (`ufg_throwin_*.anim`) are keyed in the project (`tools/mocap/throw_in.py`).

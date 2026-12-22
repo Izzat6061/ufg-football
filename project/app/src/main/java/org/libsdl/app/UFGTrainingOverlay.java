@@ -32,8 +32,8 @@ final class UFGTrainingOverlay extends View {
   // ufg::training::Mode / Phase / ShotResult
   static final int FREE_KICK = 4, PENALTY = 5, MATCH = 7, CORNER = 8;
   static final int PLACEMENT = 1, READY = 2, FLIGHT = 3, RESULT = 4;
-  private static final int ACCENT = 0xff1f7cf2, INK = 0xff111a2b, GREY = 0xff6b778a;
-  private static final int WHITE = 0xf7ffffff, PRESSED = 0xffe3edfb;
+  private static final int ACCENT = 0xffe5142e, INK = 0xff141418, GREY = 0xff77777f;
+  private static final int WHITE = 0xf7ffffff, PRESSED = 0xfffbe3e6;
 
   static final class Card {
     int id, shot, power;
@@ -322,14 +322,14 @@ final class UFGTrainingOverlay extends View {
     float band = u * .13f;
     fill(0x99000000);
     c.drawRect(0, 0, w, band, paint);
-    text(c, "Место штрафного", w / 2, band * .38f, u * .028f, 0xffc4ccd8, Paint.Align.CENTER);
+    text(c, "Место штрафного", w / 2, band * .38f, u * .028f, 0xffcfcfd6, Paint.Align.CENTER);
     text(c, "Ведите мяч пальцем по полю", w / 2, band * .78f, u * .040f, 0xffffffff,
         Paint.Align.CENTER);
     float bw = u * .34f, bh = u * .085f;
     doneButton.set(w - bw - u * .06f, h - bh - u * .06f, w - u * .06f, h - u * .06f);
     boolean down = "done".equals(pressed);
     float k = bh * .22f;
-    fill(down ? 0xff1966c9 : ACCENT);
+    fill(down ? 0xffb80c22 : ACCENT);
     c.drawRoundRect(doneButton, k, k, paint);
     float size = bh * .38f;
     text(c, "Подтвердить", doneButton.centerX() - size * .3f, doneButton.centerY() + size * .36f, size,
@@ -382,7 +382,7 @@ final class UFGTrainingOverlay extends View {
     pickerClose.set(pickerPanel.right - head, pickerPanel.top, pickerPanel.right, pickerPanel.top + head);
     text(c, "✕", pickerClose.centerX(), pickerClose.centerY() + u * .014f, u * .036f,
         "close".equals(pressed) ? ACCENT : GREY, Paint.Align.CENTER);
-    fill(0xffe6eaf0);
+    fill(0xffe8e8ec);
     c.drawRect(pickerPanel.left, pickerPanel.top + head - 1, pickerPanel.right, pickerPanel.top + head, paint);
 
     float listTop = pickerPanel.top + head, listBottom = pickerPanel.bottom - u * .02f;
@@ -402,7 +402,7 @@ final class UFGTrainingOverlay extends View {
       boolean current = card.id == takerId || (takerId < 0 && card.name.equals(takerName));
       boolean down = ("card:" + i).equals(pressed);
       if (current || down) {
-        fill(current ? 0xffe8f1fe : 0xfff2f4f7);
+        fill(current ? 0xfffde8ea : 0xfff3f3f5);
         c.drawRect(r, paint);
       }
       float tx = r.left + u * .035f;
@@ -412,14 +412,14 @@ final class UFGTrainingOverlay extends View {
           rowH * .2f, GREY, Paint.Align.LEFT);
       text(c, Integer.toString(card.shot), r.right - u * .045f, r.top + rowH * .62f, rowH * .36f,
           ACCENT, Paint.Align.RIGHT);
-      fill(0xffeef1f5);
+      fill(0xfff0f0f3);
       c.drawRect(r.left + u * .035f, r.bottom - 1, r.right - u * .02f, r.bottom, paint);
     }
     c.restore();
     if (pickerMaxScroll > 0) {  // scroll bar
       float track = listBottom - listTop, thumb = Math.max(u * .05f, track * track / (track + pickerMaxScroll));
       float ty = listTop + (track - thumb) * (pickerScroll / pickerMaxScroll);
-      fill(0x551f7cf2);
+      fill(0x55e5142e);
       c.drawRoundRect(pickerPanel.right - u * .012f, ty, pickerPanel.right - u * .006f, ty + thumb,
           u * .004f, u * .004f, paint);
     }

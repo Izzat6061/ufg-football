@@ -37,9 +37,17 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
   private final Runnable repaint;
   private int cacheBytes;
   private boolean closed;
-  private static final int MAX_BYTES = 12 * 1024 * 1024;
-  private static final Typeface NORMAL = Typeface.create("sans-serif", Typeface.NORMAL),
-                                BOLD = Typeface.create("sans-serif", Typeface.BOLD);
+  // 2027.55: the menus show pictures of the game (media/ui); a match gives them back.
+  private static final int MAX_BYTES = 26 * 1024 * 1024;
+  // The game's own faces (Sofia Sans, SIL OFL); the system font only if a file is missing.
+  private static Typeface normal, bold, display;
+  private static Typeface face(AssetManager assets, String file, int style) {
+    try {
+      return Typeface.createFromAsset(assets, "media/fonts/ufg/" + file);
+    } catch (RuntimeException missing) {
+      return Typeface.create("sans-serif", style);
+    }
+  }
   Canvas c;
   UFGCanvasSurface(AssetManager assets) {
     this(assets, null);
@@ -47,6 +55,11 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
   UFGCanvasSurface(AssetManager assets, Runnable repaint) {
     this.assets = assets;
     this.repaint = repaint;
+    if (normal == null) {
+      normal = face(assets, "UFGText-Medium.ttf", Typeface.NORMAL);
+      bold = face(assets, "UFGText-Bold.ttf", Typeface.BOLD);
+      display = face(assets, "UFGDisplay-Italic.ttf", Typeface.BOLD_ITALIC);
+    }
   }
   public void rect(float x, float y, float w, float h, float r, int color) {
     p.setColor(color);
@@ -71,6 +84,56 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     p.setColor(color);
     p.setStyle(Paint.Style.FILL);
     c.drawPath(polygonPath, p);
+  }
+  private void outline(float[] xs, float[] ys) {
+    polygonPath.reset();
+    polygonPath.moveTo(xs[0], ys[0]);
+    for (int i = 1; i < xs.length; i++) polygonPath.lineTo(xs[i], ys[i]);
+    polygonPath.close();
+  }
+  public void shade(float[] xs, float[] ys, int from, int to, boolean vertical) {
+    float x0 = xs[0], x1 = xs[0], y0 = ys[0], y1 = ys[0];
+    for (int i = 1; i < xs.length; i++) {
+      x0 = Math.min(x0, xs[i]);
+      x1 = Math.max(x1, xs[i]);
+      y0 = Math.min(y0, ys[i]);
+      y1 = Math.max(y1, ys[i]);
+    }
+    outline(xs, ys);
+    p.setColor(0xffffffff);
+    p.setStyle(Paint.Style.FILL);
+    p.setShader(new LinearGradient(
+        x0, y0, vertical ? x0 : x1, vertical ? y1 : y0, from, to, Shader.TileMode.CLAMP));
+    c.drawPath(polygonPath, p);
+    p.setShader(null);
+  }
+  private final Matrix photoMatrix = new Matrix();
+  public boolean photo(String path, float[] xs, float[] ys, float zoom, float fx, float fy) {
+    Bitmap bitmap = bitmap(path, 0);
+    if (bitmap == null)
+      return false;
+    float x0 = xs[0], x1 = xs[0], y0 = ys[0], y1 = ys[0];
+    for (int i = 1; i < xs.length; i++) {
+      x0 = Math.min(x0, xs[i]);
+      x1 = Math.max(x1, xs[i]);
+      y0 = Math.min(y0, ys[i]);
+      y1 = Math.max(y1, ys[i]);
+    }
+    float bw = bitmap.getWidth(), bh = bitmap.getHeight(), w = x1 - x0, h = y1 - y0;
+    float scale = Math.max(w / bw, h / bh) * Math.max(1, zoom);
+    photoMatrix.setScale(scale, scale);
+    photoMatrix.postTranslate(x0 + (w - bw * scale) * fx, y0 + (h - bh * scale) * fy);
+    // A bitmap shader keeps the leaning edges smooth (a path clip has hard steps on the GPU).
+    android.graphics.BitmapShader shader =
+        new android.graphics.BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+    shader.setLocalMatrix(photoMatrix);
+    outline(xs, ys);
+    p.setColor(0xffffffff);
+    p.setStyle(Paint.Style.FILL);
+    p.setShader(shader);
+    c.drawPath(polygonPath, p);
+    p.setShader(null);
+    return true;
   }
   public void stroke(float x, float y, float w, float h, float r, int color, float weight) {
     p.setColor(color);
@@ -111,8 +174,19 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     c.drawLine(x, y, xx, yy, p);
   }
   private void font(float size, boolean bold) {
-    p.setTypeface(bold ? BOLD : NORMAL);
+    p.setTypeface(bold ? UFGCanvasSurface.bold : normal);
     p.setTextSize(size);
+  }
+  public void display(String text, float x, float y, float size, int color) {
+    p.setTypeface(display);
+    p.setTextSize(size);
+    p.setColor(color);
+    c.drawText(text, x, y, p);
+  }
+  public float displayWidth(String text, float size) {
+    p.setTypeface(display);
+    p.setTextSize(size);
+    return p.measureText(text);
   }
   public void text(String text, float x, float y, float size, int color, boolean bold) {
     font(size, bold);
@@ -120,10 +194,7 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     c.drawText(text, x, y, p);
   }
   public void italicText(String text, float x, float y, float size, int color) {
-    p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD_ITALIC));
-    p.setTextSize(size);
-    p.setColor(color);
-    c.drawText(text, x, y, p);
+    display(text, x, y, size, color);
   }
   public float measure(String text, float size, boolean bold) {
     font(size, bold);
@@ -144,7 +215,7 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
           BitmapFactory.Options o = new BitmapFactory.Options();
           o.inJustDecodeBounds = true;
           BitmapFactory.decodeStream(input, null, o);
-          int limit = path.startsWith("ufg_") ? 1536
+          int limit = path.startsWith("ufg_") || path.startsWith("media/ui/") ? 1536
               : crestBucket > 0               ? crestBucket * 2
                                               : 256,
               sample = 1;
@@ -238,8 +309,11 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     c.restore();
   }
   public void pushLayer(float cx, float cy, float scale, float dy, float alpha) {
-    c.saveLayerAlpha(
-        0, 0, c.getWidth(), c.getHeight(), Math.round(Math.max(0, Math.min(1, alpha)) * 255));
+    if (alpha >= .995f)
+      c.save();  // moving without fading needs no off-screen layer
+    else
+      c.saveLayerAlpha(
+          0, 0, c.getWidth(), c.getHeight(), Math.round(Math.max(0, Math.min(1, alpha)) * 255));
     c.translate(cx, cy + dy);
     c.scale(scale, scale);
     c.translate(-cx, -cy);
@@ -251,7 +325,7 @@ final class UFGCanvasSurface implements UFGMobileScene.Surface {
     java.util.Iterator<java.util.Map.Entry<String, Bitmap>> iterator = images.entrySet().iterator();
     while (iterator.hasNext()) {
       java.util.Map.Entry<String, Bitmap> entry = iterator.next();
-      if (entry.getKey().startsWith("ufg_")) {
+      if (entry.getKey().startsWith("ufg_") || entry.getKey().startsWith("media/ui/")) {
         if (entry.getValue() != null)
           cacheBytes -= entry.getValue().getAllocationByteCount();
         iterator.remove();

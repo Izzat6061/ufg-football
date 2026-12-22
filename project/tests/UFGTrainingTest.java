@@ -24,6 +24,11 @@ public final class UFGTrainingTest {
         ratings.add(new float[] {x, y - size, x + measure(s, size, bold), y + size * .22f});
       super.text(s, x, y, size, c, bold);
     }
+    public void display(String s, float x, float y, float size, int c) {
+      if (s.matches("\\d{2}") && size >= 17)
+        ratings.add(new float[] {x, y - size * .72f, x + displayWidth(s, size), y});
+      super.display(s, x, y, size, c);
+    }
     void separate() {
       for (float[] r : ratings)
         for (float[] p : portraits)
