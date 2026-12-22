@@ -32,17 +32,17 @@ import import_goal_motion as g  # noqa: E402
 
 STEP = 3  # 30 ms frames
 
-# name, CMU take, start s, end s, designed arm script (None: the actor's own arms)
 # 2027.20: captured motion only (the arm-keyed celebrations of 2027.17 looked robotic and their
-# swaying still frame slid the feet). name, CMU take, start s, end s, turn in degrees (clips that
+# swaying still frame slid the feet). name, CMU take, start s, end s, turn in degrees, lean of the
+# captured spine in degrees (see upright) (clips that
 # travel are turned away from the camera axis, so the player does not run into the lens).
 CLIPS = [
-    ('very_happy', '79_69', .70, 5.10, 0),
+    ('very_happy', '79_69', .70, 5.10, 0, 13),
     # 2027.27: flex (79_94) dropped: the retargeted actor stands on hyperextended knees (the
     # knee behind the hip-ankle line, ~165 deg from the toes in every frame) - in game the legs
     # looked narrow and knock-kneed.
-    ('happy_clap', '80_43', 1.00, 5.50, 0),
-    ('jump', '13_40', .30, 2.50, 0),
+    ('happy_clap', '80_43', 1.00, 5.50, 0, 20),
+    ('jump', '13_40', .30, 2.50, 0, 0),
     # joy_jumps (142_09) and elated (142_06) were dropped: skipping across the turf, their feet
     # sweep along the ground faster than any contact (40-80 cm/s), which reads as sliding.
 ]
@@ -171,6 +171,52 @@ def captured_frames(motion, start, end, kind):
         root = np.array(clip.root[f], float)
         if kind:
             arm_script(kind, f * .01, local, root)
+        out.append((root, local))
+    return out
+
+
+def turn_about(axis, angle):
+    x, y, z = axis
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + math.sin(angle) * k + (1 - math.cos(angle)) * k @ k
+
+
+def upright(frames, lean):
+    """2027.54: an upright chest and a head that looks at the stand.
+
+    The marker sets of subjects 79 and 80 put the spine 15-25 degrees behind the engine's: the
+    players applauded leaning back, belly out, the face to the sky, and in the close shot the neck
+    looked broken. The chest is turned forward by `lean` degrees about the player's own side axis
+    (the arms go with it), then chest and head keep a third of what is still beyond a natural
+    range. Changes local rotations 1 and 2 in place of the captured ones."""
+    def soft(v, lo, hi, keep=.33):
+        return lo + (v - lo) * keep if v < lo else hi + (v - hi) * keep if v > hi else v
+
+    def rise(world, axis):
+        return math.degrees(math.asin(float(np.clip((world @ np.array(axis, float))[2], -1, 1))))
+
+    out = []
+    for root, local in frames:
+        local = [r.copy() for r in local]
+        chest = local[0] @ local[1]
+        head = chest @ local[2]
+        side = chest @ np.array([1., 0., 0.])
+        side[2] = 0
+        side /= np.linalg.norm(side)
+        pitch = rise(chest, (0, -1, 0))
+        chest = turn_about(side, math.radians(pitch - soft(pitch - lean, -18, 9))) @ chest
+        side = head @ np.array([1., 0., 0.])
+        side[2] = 0
+        side /= np.linalg.norm(side)
+        pitch = rise(head, (0, -1, 0))
+        head = turn_about(side, math.radians(pitch - soft(pitch - lean * .7, -8, 11))) @ head
+        front = head @ np.array([0., -1., 0.])
+        roll = rise(head, (1, 0, 0))
+        head = turn_about(front, math.radians(roll - soft(roll, -5, 5))) @ head
+        if abs(rise(head, (1, 0, 0))) > abs(roll) + 1e-6:  # the other way round
+            head = turn_about(front, -2 * math.radians(roll - soft(roll, -5, 5))) @ head
+        local[1] = local[0].T @ chest
+        local[2] = chest.T @ head
         out.append((root, local))
     return out
 
@@ -344,6 +390,85 @@ def keep_arms_out_of_torso(frames, radii=(.17, .13, .30)):
     return fixed
 
 
+def gaussian(values, sigma):
+    """Smooths along axis 0 (sigma in frames), the ends held."""
+    n = int(math.ceil(sigma * 3))
+    k = np.exp(-.5 * (np.arange(-n, n + 1) / sigma) ** 2)
+    k /= k.sum()
+    padded = np.concatenate([np.repeat(values[:1], n, 0), values, np.repeat(values[-1:], n, 0)])
+    return np.stack([np.tensordot(k, padded[i:i + 2 * n + 1], 1) for i in range(len(values))])
+
+
+def tracks(frames):
+    """[(root, local 3x3)] -> root [n, 3], quaternions [n, 13, 4] with continuous signs."""
+    roots = np.array([r for r, _ in frames], float)
+    q = np.array([[m.matrix_to_quat(r) for r in local] for _, local in frames])
+    for i in range(1, len(q)):
+        flip = (q[i] * q[i - 1]).sum(-1) < 0
+        q[i][flip] *= -1
+    return roots, q
+
+
+def frames_of(roots, q):
+    q = q / np.linalg.norm(q, axis=-1, keepdims=True)
+    return [(r.copy(), [m.quat_to_matrix(x) for x in row]) for r, row in zip(roots, q)]
+
+
+def human_tempo(frames, limit=520., upper_sigma=1.7, lower_sigma=.9, slowest=1.7):
+    """2027.54: no jerks and no arm faster than a person's in a celebration.
+
+    The takes were retargeted frame by frame: marker noise and fast swings (up to 930 deg/s at a
+    shoulder) played back as mechanical snaps. The upper body is smoothed (sigma 50 ms), the legs
+    a little, and where an arm still turns faster than `limit` deg/s the time itself stretches
+    (at most `slowest` times, eased, not in the air: a jump keeps its gravity)."""
+    roots, q = tracks(frames)
+    upper, lower = [1, 2, 3, 4, 5, 6], [0, 7, 8, 9, 10, 11, 12]
+    smooth = q.copy()
+    smooth[:, upper] = gaussian(q[:, upper], upper_sigma)
+    smooth[:, lower] = gaussian(q[:, lower], lower_sigma)
+    q = smooth / np.linalg.norm(smooth, axis=-1, keepdims=True)
+    roots = gaussian(roots, lower_sigma)
+    dt = STEP * .01
+    turn = np.degrees(2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(-1)), 0, 1)))
+    need = np.clip(turn[:, [3, 4, 5, 6]].max(1) / (limit * dt), 1., slowest)
+    air = np.abs(np.diff(roots[:, 2])) / dt > .8
+    need[air] = 1.
+    need = np.maximum(need, gaussian(need[:, None], 2.)[:, 0])
+    need = gaussian(need[:, None], 2.)[:, 0]
+    time = np.r_[0., np.cumsum(need * dt)]
+    out_r, out_q = [], []
+    for t in np.arange(0., time[-1] + 1e-6, dt):
+        i = int(np.clip(np.searchsorted(time, t, side='right') - 1, 0, len(need) - 1))
+        f = float(np.clip((t - time[i]) / (time[i + 1] - time[i]), 0, 1))
+        out_r.append(roots[i] * (1 - f) + roots[i + 1] * f)
+        out_q.append(q[i] * (1 - f) + q[i + 1] * f)
+    return frames_of(np.array(out_r), np.array(out_q))
+
+
+def level_feet(frames, contact=.05):
+    """2027.54: a planted boot lies flat (the donor boots are flat since fit_limbs.py).
+
+    The CMU ankle bone sits 6-12 degrees toes-up on our foot in every frame: that constant is
+    taken out of the clip, and a foot near the turf never lifts its toes by more than 4 degrees."""
+    shift = []
+    for ankle in (11, 12):
+        pitch, height = [], []
+        for hip, local, offsets in frames:
+            pos, world = g.fk(local, hip, offsets)
+            pitch.append(math.asin(float(np.clip((world[ankle] @ [0., -1., 0.])[2], -1, 1))))
+            height.append(pos[ankle][2])
+        pitch, height = np.array(pitch), np.array(height)
+        low = height < height.min() + contact
+        rest = float(np.median(pitch[low]))
+        shift.append(round(math.degrees(rest), 1))
+        # Per frame: how much of the toes-up angle to take away, smoothed over the clip.
+        extra = np.where(low, np.maximum(0., pitch - rest - math.radians(4)), 0.)
+        extra = gaussian(extra[:, None], 1.5)[:, 0]
+        for (hip, local, offsets), more in zip(frames, extra):
+            local[ankle] = local[ankle] @ rotate_x(rest + more)
+    return shift
+
+
 def to_goal_frames(frames):
     feet, foot_weights, foot_joints, target_bind = g.native_foot_mesh(ROOT)
     ankles = [min(g.fk(local, root)[0][11][2], g.fk(local, root)[0][12][2]) for root, local in frames]
@@ -371,6 +496,7 @@ def to_goal_frames(frames):
     align_knees(staged)
     limit_arms_behind(staged)
     keep_arms_out_of_torso(staged)
+    level_feet(staged)
     for hip, local, offsets in staged:
         qs = np.array([g.quaternion(r) for r in local])
         if out:
@@ -381,7 +507,7 @@ def to_goal_frames(frames):
 
 def header(clips):
     v = lambda a: '{' + ','.join(f'{x:.6f}f' for x in a) + '}'
-    lines = ['// UFG_MODIFIED_NOTICE: generated by tools/mocap/cmu_celebrations.py, 2026-12-06.',
+    lines = ['// UFG_MODIFIED_NOTICE: generated by tools/mocap/cmu_celebrations.py, 2026-12-22.',
              '// CMU Graphics Lab Motion Capture Database (tools/mocap/CMU_NOTICE.md).',
              '#pragma once', '#include "importedgoaldata.hpp"', 'namespace ufg {',
              f'constexpr int CmuGoalCount={len(clips)};']
@@ -411,14 +537,16 @@ def main():
                    default=ROOT / 'upstream/League-Soccer-master/src/onthepitch/cmugoaldata.hpp')
     a = p.parse_args()
     clips, report = [], []
-    for name, take, start, end, turn in CLIPS:
+    for name, take, start, end, turn, lean in CLIPS:
         motion = m.load_bvh(a.sources / f'{take}.bvh')
         t0 = 1 / motion.fps  # frame 0 of a CMU take is its T-pose
         raw = captured_frames(motion, t0 + start, t0 + end, None)
         if turn:
             r = rotate_z(np.radians(turn))
             raw = [(r @ root, [r @ local[0]] + local[1:]) for root, local in raw]
-        frames, locked = to_goal_frames(raw)
+        if lean:
+            raw = upright(raw, lean)
+        frames, locked = to_goal_frames(human_tempo(raw))
         clips.append((name, frames))
         hips = np.array([h for h, _, _ in frames])
         report.append({'name': name, 'take': take, 'source_s': [start, end], 'turn_deg': turn,

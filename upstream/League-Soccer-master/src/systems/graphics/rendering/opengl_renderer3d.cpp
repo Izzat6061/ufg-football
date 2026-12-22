@@ -689,6 +689,7 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   GLint encoding=GL_LINEAR;
   glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_BACK,GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING,&encoding);
   mobileManualGamma=glGetError()!=GL_NO_ERROR||encoding!=GL_SRGB;
+  ufg::surfaceNeedsEncoding.store(mobileManualGamma);
   Log(e_Notice,"OpenGLRenderer3D","ColourOutput",mobileManualGamma?"Linear EGL surface: shader sRGB encoding":"sRGB EGL surface: hardware encoding");
 
   static auto gles_cleardepth = +[](GLclampd d) { glClearDepthf((GLclampf)d); };

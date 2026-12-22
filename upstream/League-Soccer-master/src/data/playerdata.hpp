@@ -39,6 +39,7 @@ public:
   std::string GetHairStyle() { return hairStyle; }
   std::string GetHairColor() { return hairColor; }
   float GetHeight() { return height; }
+  bool IsLeftFooted() const { return leftFooted; }  // 2027.54, preferredfoot.hpp
 
 protected:
   int databaseID;
@@ -53,6 +54,7 @@ protected:
   std::string hairStyle;
   std::string hairColor;
   float height;
+  bool leftFooted = false;
 };
 
 #endif

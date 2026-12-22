@@ -6,6 +6,7 @@
 #include "mobile_runtime.hpp"
 #include "mobile_shadows.hpp"
 #include "mobile_sky.hpp"
+#include "mobile_atmosphere.hpp"
 #include "base/log.hpp"
 #endif
 
@@ -108,11 +109,15 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   if (!buffer.visibleGeometry.empty()) ufg::worldFrames.fetch_add(1);
   renderer->UseShader("");
   renderer->SetTextureUnit(0);
+  ufg::DrawMobileCloth(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
+                       ufg::crowdTimeSeconds.load());
   ufg::DrawMobileSky(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
                      ufg::crowdTimeSeconds.load());
   ufg::DrawMobilePlayerShadows(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   ufg::DrawMobilePressureMarks(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   renderer->RenderMobilePlanarShadows();  // 2027.34: after the contact blobs, before guides
+  ufg::DrawMobileFloodlights(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
+                             ufg::crowdTimeSeconds.load());
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
   ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::crowdTimeSeconds.load());
   renderer->SetViewport(0, 0, width, height);

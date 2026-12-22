@@ -92,6 +92,19 @@ final class UFGMobileScene {
   boolean trainingHubOpen = false;
   int trainingMode = 0; // 0=none, 1..7=pass/dribble/shots/freekick/penalty/freeplay/match
   boolean trainingSubsBibs = true;
+  private boolean cameFromTraining;
+  /** 2027.54: a finished drill returns to the list of drills it was started from. */
+  void trainingReturn(UFGMobileModel next) {
+    if (next.training > 0) {
+      cameFromTraining = true;
+    } else if ("playing".equals(next.kind)) {
+      cameFromTraining = false;
+    } else if (cameFromTraining && "home".equals(next.kind)) {
+      cameFromTraining = false;
+      trainingHubOpen = true;
+      trainingMode = 0;
+    }
+  }
   int turf;  // 2027.37: 0 = original League Soccer turf, 1 = UFG turf
   int weather, lighting;  // 0 auto, 1 clear/day, 2 rain/night (2026.21.14)
   // 2027.48 pre-match flow (quick match and tournament): 1 opponent level dialog, 2 preparing,
@@ -228,7 +241,7 @@ final class UFGMobileScene {
     if ("playing".equals(data.kind)) {
       if (data.trainingDrill)
         return;  // 2027.47: a training drill has no teams, score or clock (UFGTrainingOverlay)
-      if (data.actualMs < UFGMobileModel.INTRO_MS)
+      if (data.introRunning())
         presentation();
       else {
         score();
@@ -1581,7 +1594,7 @@ final class UFGMobileScene {
       chip("competition_change", "",
           nationsCup() ? "СМЕНИТЬ СБОРНУЮ"
               : model.competitionType.equals("champions") ? "СМЕНИТЬ КЛУБ" : "СМЕНИТЬ ЛИГУ",
-          w - 236, 100, 208, 40, false);
+          nationsCup() ? w - 268 : w - 236, 100, nationsCup() ? 240 : 208, 40, false);
       if (!drawCup())
         chip("competition_change_club", "", "СМЕНИТЬ КЛУБ", w - 456, 100, 208, 40, false);
       float leftW = model.standings.isEmpty() ? w - 56 : (w - 74) * .60f, top = 218;
@@ -1592,8 +1605,12 @@ final class UFGMobileScene {
         s.image(NATIONS_EMBLEM, 28 + leftW - 62, top + 8, 54, 54);
       if (model.nextFixture > 0) {
         UFGMobileModel.Team a = model.team(model.nextHome), b = model.team(model.nextAway);
-        center(model.nextRound > 0 ? roundTitle(model.nextRound) : "СЛЕДУЮЩИЙ МАТЧ", 28 + leftW / 2, top + 30,
-            14, MINT, true, leftW - 40);
+        // 2027.54: an important match is announced (its supporters bring the UFG banner).
+        String stage = UFGMobileModel.importanceTitle(model.nextImportance);
+        String round = model.nextRound > 0 ? roundTitle(model.nextRound) : "СЛЕДУЮЩИЙ МАТЧ";
+        center(stage.isEmpty() || round.contains(stage) ? round
+                : model.nextImportance == 1 ? round + " · " + stage : stage,
+            28 + leftW / 2, top + 30, 14, stage.isEmpty() ? MINT : 0xffffd66b, true, leftW - 40);
         float cx = 28 + leftW / 2, off = leftW * .27f, cy = top + 92;
         s.circle(cx - off, cy, 46, 0x16ffffff);
         s.circle(cx + off, cy, 46, 0x16ffffff);
@@ -2919,9 +2936,18 @@ final class UFGMobileScene {
     // No buttons or captions on screen: the trailer is recorded as a clean film.
   }
   private void presentation() {
-    final int total = UFGMobileModel.INTRO_MS;
-    float ms = Math.min(total,
+    float ms = Math.min(model.introMs,
         model.actualMs + (model.snapshotTime == 0 ? 0 : Math.max(0, timeMs - model.snapshotTime)));
+    // 2027.54: the shot of the supporters' banner is inserted into the usual 24 seconds; nothing
+    // lies over the banner but a small caption with the stage.
+    final int extra = model.introMs - UFGMobileModel.INTRO_MS;
+    float bannerShot = 0;
+    if (extra > 0 && ms >= model.introBannerMs) {
+      float in = ms - model.introBannerMs;
+      if (in < extra)
+        bannerShot = UFGIntroState.smooth((in - 700) / 900f) * UFGIntroState.smooth((extra - in) / 700f);
+      ms = Math.max(model.introBannerMs, ms - extra);
+    }
     // 2026.21.6 cinematic entry: slow fade from black (2 s), 2.39:1 letterbox bars that
     // retract over the last 2.5 s, a longer match card and unhurried line-up slates.
     // 2027.31: no letterbox bars - they covered the top and bottom of the screen during the
@@ -2932,6 +2958,7 @@ final class UFGMobileScene {
         UFGIntroState.smooth((ms - 1800) / 1100f) * UFGIntroState.smooth((6900 - ms) / 900f);
     if (banner > 0)
       matchCard(banner, (1 - banner) * w * .22f, h * .27f, ms < 3600);
+    stageCaption(Math.max(banner, bannerShot), bannerShot > 0 ? h - 92 : h * .27f - 62);
     int side = ms < 15500 ? 0 : 1;
     float start = side == 0 ? 10300 : 15600, end = side == 0 ? 15300 : 20800;
     float slate =
@@ -2943,6 +2970,18 @@ final class UFGMobileScene {
     fit("ПРОПУСТИТЬ", w - 180, 63, 16, WHITE, true, 120);
     arrow(w - 46, 56, MINT, false);
     hit("presentation_skip", "", w - 200, 36, 172, 44);
+  }
+  /** 2027.54: "ФИНАЛ", "1/4 ФИНАЛА" ... in gold, over the match card and under the banner. */
+  private void stageCaption(float a, float y) {
+    String title = UFGMobileModel.importanceTitle(model.matchImportance);
+    if (a <= 0 || title.isEmpty())
+      return;
+    float bw = Math.min(w * .6f, 60 + title.length() * 19), x = (w - bw) / 2;
+    s.gradient(x - 60, y, bw / 2 + 60, 44, 0, 0x00060c16, alpha(0x060c16, .86f * a), false);
+    s.gradient(x + bw / 2, y, bw / 2 + 60, 44, 0, alpha(0x060c16, .86f * a), 0x00060c16, false);
+    s.gradient(x - 20, y + 42, bw / 2 + 20, 2, 0, 0x00d9a441, alpha(0xd9a441, a), false);
+    s.gradient(x + bw / 2, y + 42, bw / 2 + 20, 2, 0, alpha(0xd9a441, a), 0x00d9a441, false);
+    center(title, w / 2, y + 31, 25, alpha(0xffe2a8, a), true, bw);
   }
   private static float ease(float t) {
     t = Math.max(0, Math.min(1, t));

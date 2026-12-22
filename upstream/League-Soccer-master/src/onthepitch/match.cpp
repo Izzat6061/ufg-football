@@ -82,7 +82,17 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   // sideline camera "live" for the first minutes of the next one: after the presentation the
   // camera flew to the touchline near a corner flag.
   ufg::offside::Reset();
-
+  // 2027.54: what is at stake (set with the fixture by mobile_ui.cpp); no banner in training.
+  matchImportance = ufg::training::IsTrainingActive()
+                        ? 0
+                        : GetConfiguration()->GetInt("mobile_match_importance", 0);
+#ifdef __ANDROID__
+#ifndef __aarch64__
+  if (const char* forced = SDL_getenv("UFG_MATCH_IMPORTANCE"))
+    matchImportance = std::atoi(forced);  // preview: look at the banner without a tournament
+#endif
+  ufg::stadiumCloth.store(false);  // the crowd of this match is not built yet
+#endif
   replayState->dirty = false;
 
   resetNetting = false;
@@ -219,6 +229,7 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
     GetConfiguration()->SetBool("mobile_trailer", false);
     trailer = TrailerState();
     trailer.active = true;
+    matchImportance = 0;
     EnvironmentManager::GetInstance().SetGameTimeScale(1.f);
   }
 
@@ -431,8 +442,35 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
         }
     ufg::crowdDetailColumns.store(columns + 2);
   }
+  // 2027.54: bearers of the big flags on the pitch before kick-off, the same figures. Which clip
+  // one plays follows from where he stands (simple.vert): move him a few centimetres until it is
+  // the standing one with raised arms; the flag's pole (mobile_atmosphere.cpp) is in his hand.
+  if (detailedFanCount > 0 && !trailer.active && !ufg::training::IsTrainingActive()) {
+    for (const auto& bearer : ufg::kFlagBearers) {
+      float x = bearer.x;
+      for (int step = 0; step < 200; ++step) {
+        const float candidate = bearer.x + step * .013f;
+        if (ufg::CrowdStandingWithArmsUp(candidate, bearer.y)) {
+          x = candidate;
+          break;
+        }
+      }
+      boost::intrusive_ptr<Node> fan =
+          loader.LoadObject(GetScene3D(), "media/objects/crowd/supporter.object");
+      fan->SetPosition(Vector3(x, bearer.y, 0));
+      Quaternion facing;
+      facing.SetAngleAxis(bearer.yaw, Vector3(0, 0, 1));
+      fan->SetRotation(facing);
+      crowdDetailNode->AddNode(fan);
+      crowdIntroFans.push_back(fan);
+    }
+  }
   crowdDetailNode->SetLocalMode(e_LocalMode_Absolute);
   GetScene3D()->AddNode(crowdDetailNode);
+  ufg::matchImportance.store(matchImportance);
+  ufg::tifoStart.store(ufg::TifoStartSeconds(detailedFanCount > 0));
+  ufg::flagBearersShown.store(detailedFanCount > 0 && !ufg::training::IsTrainingActive());
+  ufg::stadiumCloth.store(!ufg::training::IsCrowdDisabled());
 #endif
 
   // goal netting
@@ -810,6 +848,8 @@ void Match::Exit() {
   scene3D->DeleteNode(goalsNode);
 #ifdef __ANDROID__
   if (crowdDetailNode) scene3D->DeleteNode(crowdDetailNode);
+  ufg::stadiumCloth.store(false);
+  ufg::flagBearersShown.store(false);
   crowdDetailFans.clear();
   crowdIntroFans.clear();
   crowdDetailBasePositions.clear();
@@ -1373,6 +1413,7 @@ void Match::UpdateIngameCamera() {
     for (auto& fan : crowdIntroFans)
       fan->SetPosition(Vector3(0, 0, -200));  // out of every view; no scene-graph edits
     crowdIntroFans.clear();
+    ufg::flagBearersShown.store(false);
     ufg::crowdDetailColumns.store(crowdDetailBaseColumns);
   }
 #endif
@@ -1386,7 +1427,7 @@ void Match::UpdateIngameCamera() {
 #else
     const bool introFans=false;
 #endif
-    const auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans);
+    const auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans,matchImportance>0);
     const Vector3 delta=intro.focus-intro.eye;
     const float horizontal=std::hypot(delta.coords[0],delta.coords[1]);
     cameraOrientation.SetAngleAxis(std::atan2(horizontal,intro.eye.coords[2]-intro.focus.coords[2]),Vector3(1,0,0));
@@ -1784,6 +1825,27 @@ void Match::Process() {
       }matchData->FinalizeShotProjection(onTarget);
     }
 
+#if defined(__ANDROID__) && !defined(__aarch64__)
+    // 2027.54, PC preview only: UFG_GOAL_TEST=<seconds of play> puts the ball over the line for the
+    // team that kicked it last, so celebrations can be looked at without waiting for a goal
+    // (UFG_GOAL_TEAM=0|1: only when that team did).
+    static const char* goalTest = std::getenv("UFG_GOAL_TEST");
+    static const char* goalTeam = std::getenv("UFG_GOAL_TEAM");
+    static long goalTestPlayed_ms = 0;
+    if (goalTest && IsInPlay() && !IsInSetPiece() &&
+        (goalTestPlayed_ms += 10) > std::atof(goalTest) * 1000) {
+      const int kicker = GetLastTouchTeamID(e_TouchType_Intentional_Kicked);
+      if (kicker >= 0 && kicker == GetLastTouchTeamID() &&  // not an own goal
+          (!goalTeam || std::atoi(goalTeam) == kicker)) {
+        const float side = -teams[kicker]->GetSide();
+        ball->SetPosition(Vector3((pitchHalfW - .4f) * side, 2.6f, .6f));
+        ball->SetMomentum(Vector3(18.f * side, .3f, 1.f));
+        goalTest = nullptr;
+        SDL_Log("[goal-test] ball over the line at %lu ms", actualTime_ms);
+      }
+    }
+#endif
+
     // check for goals
 
     bool t1goal = CheckForGoal(teams[0]->GetSide());
@@ -1843,6 +1905,15 @@ void Match::Process() {
         mobileLastOwnGoal=ownGoal;
         if (!ownGoal) {
           lastGoalScorer = teams[GetLastGoalTeamID()]->GetLastTouchPlayer();
+#if defined(__ANDROID__) && !defined(__aarch64__)
+          // PC preview: UFG_GOAL_SCORER=<donor model> lets that player celebrate (personal clips).
+          if (const char* wanted = std::getenv("UFG_GOAL_SCORER"))
+            for (const auto& entry : teams[GetLastGoalTeamID()]->GetAllPlayers()) {
+              const auto* card = ufg::FindDonorCard(entry->GetPlayerData()->GetDatabaseID());
+              if (entry->IsActive() && card && card->model == wanted)
+                lastGoalScorer = entry.get();
+            }
+#endif
           if(lastGoalScorer)++mobileScorerGoals[lastGoalScorer->GetID()];
           if(lastGoalScorer){
             const auto& c=matchData->GetCounters();const int t=GetLastGoalTeamID();
@@ -2692,7 +2763,8 @@ void Match::Put() {
       const unsigned long goalTime=unsigned(std::max(600l,sample));
       // UFG_SOLO_BACKGROUND_BEGIN: display exclusion only, after original replay capture.
       std::vector<Player*> background;GetActiveTeamPlayers(0,background);GetActiveTeamPlayers(1,background);
-      for(auto* p:background)if(p->GetID()!=fetchedbuf_mobileGoalScene.actors[0].id)p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,-1,goalTime);
+      const auto inScene=[&](int id){for(const auto& a:fetchedbuf_mobileGoalScene.actors)if(a.id==id)return true;return false;};
+      for(auto* p:background)if(!inScene(p->GetID()))p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,-1,goalTime);
       std::vector<PlayerBase*> backgroundOfficials;GetOfficialPlayers(backgroundOfficials);
       for(auto* p:backgroundOfficials)p->PutMobileGoalPresentation(fetchedbuf_mobileGoalScene,-1,goalTime);
       // UFG_SOLO_BACKGROUND_END

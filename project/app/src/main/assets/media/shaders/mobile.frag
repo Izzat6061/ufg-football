@@ -108,6 +108,31 @@ vec3 ufgNightAir(vec3 e,vec3 d,float len){
   }
   return vec3(.80,.88,1.0)*s;
 }
+// 2027.54 the lit lawn of an evening match: the banks of lamps along the roofs mirrored softly by
+// the blades. The reflected ray is followed to the plane of the roof edge on its way (y = +-50,
+// x = +-70) and compared with the height of the lamps, so the shine lies where the eye expects it
+// and moves with the camera. Two divisions and two exponentials, no lights, no textures.
+float ufgLawnShine(vec3 p,vec3 toEye){
+  vec3 r=vec3(-toEye.xy,toEye.z);
+  float ty=(50.0-p.y*sign(r.y))/max(abs(r.y),.02),tx=(70.0-p.x*sign(r.x))/max(abs(r.x),.02);
+  float hy=(p.z+r.z*ty-33.0)/20.0,hx=(p.z+r.z*tx-29.0)/18.0;
+  // soft ends: the two rows of lamps meet in the corners of the roof
+  float sy=exp(-hy*hy)*(1.0-smoothstep(44.0,92.0,abs(p.x+r.x*ty)));
+  float sx=exp(-hx*hx)*(1.0-smoothstep(30.0,72.0,abs(p.y+r.y*tx)));
+  return max(sy,.8*sx);
+}
+// 2027.54 evening colours of the grass: from the daylight olive to a deep, saturated emerald.
+vec3 ufgNightTurf(vec3 c,vec3 p,vec3 toEye,float grass){
+  float spot=1.0-smoothstep(24.0,80.0,length(p.xy*vec2(.82,1.15)));
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  // The mower's lanes read stronger under lamps than in the flat light of the day.
+  float lanes=clamp(pow(max(l,.001)/.125,1.35),.45,1.7);
+  vec3 lawn=max(mix(vec3(l),c,1.12),0.0)*vec3(.21,.66,.25)*lanes/max(l/.125,.2);
+  lawn=lawn*(.68+.66*spot);
+  lawn+=vec3(.010,.036,.014)*ufgLawnShine(p,toEye)*lanes*(.5+.5*spot);
+  // chalk under white lamps: without the warm cast of the daylight
+  return mix(mix(c,vec3(l),.8)*vec3(.95,1.0,1.06)*(.94+.22*spot),lawn,grass);
+}
 void main() {
   if(planarshadow>.5){
     // 2027.34 sun shadow of a player on the turf, drawn once per pixel (depth-tested plane, no
@@ -150,11 +175,14 @@ void main() {
     // (tools/graphics/led_atlas.py keeps the page list).
     const float pages=10.0,period=7.0,wipe=.55;
     const int playlist[16]=int[16](8,0,9,1,8,2,9,3,8,4,9,5,8,6,9,7);
-    float along=abs(frag_world_position.y)>39.0?frag_world_position.x:frag_world_position.y;
+    bool sideBoard=abs(frag_world_position.y)>(frag_world_position.z>5.0?58.3:39.0);
+    float along=sideBoard?frag_world_position.x:frag_world_position.y;
     // 2027.51: the ribbon screen between the tiers (z 9.2-10, all round the stadium) uses the
     // same atlas, laid out by world position: one advert per 12.8 m, its own programme.
     bool ribbon=frag_world_position.z>5.0;
-    float ledS=ribbon?along/12.8:frag_texcoord.s;
+    // 2027.54: left to right as seen from the pitch on all four sides (it was mirrored on two).
+    float reads=sideBoard?sign(frag_world_position.y):-sign(frag_world_position.x);
+    float ledS=ribbon?reads*along/12.8:frag_texcoord.s;
     float section=floor((along+64.0)/16.0)+(frag_world_position.y>39.0?0.0:frag_world_position.y<-39.0?5.0:frag_world_position.x>0.0?11.0:17.0)+(ribbon?23.0:0.0);
     float clock=crowdparams.y+section*1.7;
     float slot=floor(clock/period),local=clock-slot*period;
@@ -301,8 +329,8 @@ void main() {
       // the LED boards' cool spill on the grass in front of them. Against the dark stands and
       // the night sky this reads as a floodlit evening match, not daylight with a dark sky.
       vec2 wq=frag_world_position.xy;
-      float spot=1.0-smoothstep(30.0,78.0,length(wq*vec2(.80,1.20)));
-      fragColor*=vec3(.80,.95,1.0)*(.80+.22*spot);
+      // 2027.54: the light and the colour of the grass now come from ufgNightTurf below; here
+      // only the spill of the boards.
       float toBoards=min(40.0-abs(wq.y),59.0-abs(wq.x));
       // 2027.51: the screens are the brightest thing at pitch level - a wider, stronger spill,
       // pulsing a little with the adverts.
@@ -316,6 +344,9 @@ void main() {
     vec3 intensity=vec3(dot(brtColor,vec3(0.2125,0.7154,0.0721)));
     fragColor=mix(intensity,brtColor,saturation);  // ContrastSaturationBrightness, con 1.0
     fragColor=fragColor*(1.0-contrastBias)+(-cos(clamp(fragColor,0.0,1.0)*3.14159265)*0.5+0.5)*contrastBias;
+    if(evening>.5)
+      fragColor=ufgNightTurf(max(fragColor,0.0),frag_world_position,
+        -normalize(frag_position.xyz*mat3(viewMatrix)),smoothstep(.20,.42,1.0-max(base.r,base.b)/max(base.g,.001)));  // chalk is only faintly green
     vec2 uv=gl_FragCoord.xy/origviewport*2.0-1.0;
     float distSq=dot(uv,uv);
     float vignette=max(0.0,1.0-distSq*0.06);
@@ -570,7 +601,7 @@ void main() {
       float spot=1.0-smoothstep(30.0,75.0,length(frag_world_position.xy*vec2(.85,1.25)));
       light*=.82+.22*spot;
     }else if(crowdparams.x>.5||frag_texcoord.z<-100.0){
-      light*=.40;  // 2027.48 (was .46): the stands sit back in the dark
+      light*=.33;  // 2027.54 (.40 in 2027.48, .46 before): the stands sit back in the dark
       // 2027.51 the lamp row over the ribbon screen lights the first rows of the upper tier and
       // the screens light the front of the lower one.
       vec3 wq=frag_world_position;
@@ -578,8 +609,8 @@ void main() {
       float dq=sideQ?abs(wq.y)-58.8:abs(wq.x)-78.8;
       float upperFront=(1.0-smoothstep(0.0,8.0,dq))*smoothstep(9.8,10.2,wq.z)*(1.0-smoothstep(12.0,15.5,wq.z));
       float dl=sideQ?abs(wq.y)-40.0:abs(wq.x)-59.0;
-      float lowerFront=(1.0-smoothstep(0.0,6.0,dl))*(1.0-smoothstep(1.0,3.5,wq.z));
-      light*=1.0+1.6*upperFront+.9*lowerFront;
+      float lowerFront=(1.0-smoothstep(0.0,13.0,dl))*(1.0-smoothstep(1.5,6.0,wq.z));
+      light*=1.0+1.6*upperFront+1.5*lowerFront;
     }else if(playerskin<=.5){
       light*=.62;
     }
@@ -668,7 +699,7 @@ void main() {
     if(evening>.5&&frag_world_position.z>9.0)color*=.78;
     // 2027.50: the thin roof trusses and mast legs are self-lit white in the model: under the
     // night sky they are unlit steel, capped at a dark grey.
-    if(evening>.5&&frag_world_position.z>15.0)color=min(color,vec3(.12,.125,.14));
+    if(evening>.5&&frag_world_position.z>15.0)color=min(color,vec3(.042,.047,.062));  // 2027.54 (.12): thin white trusses flickered
     if(evening>.5){
       // 2027.48 floodlights: a row of lamp units along the front edge of every roof (its
       // underside rises to z~31 over the touchline) and the lamp racks on the masts above the
@@ -679,7 +710,9 @@ void main() {
       float across=sideStand?wp.x:wp.y;
       vec2 outward=sideStand?vec2(0.0,sign(wp.y)):vec2(sign(wp.x),0.0);
       float facesPitch=dot(normal.xy,-outward);
-      if(wp.z>26.0&&abs(normal.z)<.65&&facesPitch>.55){
+      // 2027.54: only the front edge - the purlins behind it face the pitch as well and drew
+      // broken white lines over the dark roof.
+      if(wp.z>26.0&&abs(normal.z)<.65&&facesPitch>.55&&(sideStand?abs(wp.y)-50.0:abs(wp.x)-70.0)<1.2){
         // the roof's leading edge (a facing turned to the pitch): lamp units every 2.8 m
         float cell=abs(fract(across/2.8+.5)-.5)*2.8;
         float aaL=max(fwidth(across)*1.5,.03);
@@ -714,7 +747,18 @@ void main() {
   if(pitchsurface<=.5&&playerskin<=.5)fog=clamp(length(frag_position.xyz)*.0004,0.0,.06);  // 2027.33: less milk
   if(pitchsurface>0.5)fog=smoothstep(28.0,120.0,length(frag_position.xyz))*.03;  // 2027.33 (was .07)
   // 2026.21.6: haze tinted towards the new sky horizon so distant stands sit in the same air.
-  color = mix(color, evening>.5?vec3(0.04,0.047,0.075):vec3(0.50, 0.57, 0.64), fog);
+  if(evening>.5&&pitchsurface<.5&&playerskin<.5&&adboard<.5&&goalnet<.5&&frag_world_position.z<32.0
+      &&(crowdparams.x>.5||abs(frag_world_position.x)>57.0||abs(frag_world_position.y)>38.5)){  // not the goals
+    // 2027.54 night colours of the stadium: concrete, seats and paint lose their daylight hue
+    // (the dark green wall under the roof) and take the blue of the night; people keep theirs,
+    // with a firmer contrast between the lit and the dark.
+    float nl=dot(color,vec3(.2126,.7152,.0722));
+    bool people=crowdparams.x>.5;
+    color=mix(vec3(nl),color,people?.95:.22)*(people?vec3(.86,.93,1.16):vec3(.50,.66,1.14));
+    color*=people?.72+1.5*nl/(nl+.10):
+      1.0-.52*(1.0-smoothstep(.9,2.2,frag_world_position.z));  // the walkway behind the boards
+  }
+  color = mix(color, evening>.5?vec3(0.010,0.018,0.052):vec3(0.50, 0.57, 0.64), fog);
   if(evening>.5){
     // 2027.50 night air. Cheap everywhere: a light cool haze growing with distance. The full
     // floodlight in-scatter (ufgNightAir, 16 lamp points) only where the racks' halo falls on
@@ -726,7 +770,7 @@ void main() {
     if(frag_world_position.z>18.0)
       a=dot(ufgNightAir(frag_world_position-rel,rel/max(len,.001),len),vec3(.333));
     float halo=max(a-.9,0.0);
-    color+=vec3(.80,.88,1.0)*.10*halo*halo+vec3(.10,.15,.30)*.022*a;  // halo + light cool haze
+    color+=vec3(.80,.88,1.0)*.10*halo*halo+vec3(.05,.11,.30)*.016*a;  // halo + light cool haze
   }
   // 2027 broadcast grade. (1) Highlight shoulder: values above .80 roll off smoothly instead
   // of clipping, so a white kit in the sun keeps its folds (1.0 -> .91, 1.3 -> .98).
@@ -767,6 +811,9 @@ void main() {
     vec3 v=normalize(frag_position.xyz);
     color*=mix(.93,1.0,smoothstep(.80,.97,-v.z));
   }
+  if(evening>.5&&pitchsurface>.5)
+    color=ufgNightTurf(color*1.5,frag_world_position,-normalize(frag_position.xyz*mat3(viewMatrix)),
+      smoothstep(.20,.42,1.0-max(color.r,color.b)/max(color.g,.001)));
   color = clamp(color, 0.0, 1.0);
 #ifdef UFG_LINEAR_OUTPUT
   // Maximum measured error <0.000970 (under one 8-bit output level).

@@ -16,6 +16,7 @@
 #include "mobilepowerplay.hpp"
 #include "mobilecareer.hpp"
 #include "mobiletrailer.hpp"
+#include "mobiletifo.hpp"
 #include <map>
 
 #include "../data/matchdata.hpp"
@@ -236,10 +237,13 @@ public:
   static constexpr unsigned int MobilePreMatchPresentationDuration_ms = 24000;  // 2026.21.6: was 20 s
   // 2027.7: the trailer plays a longer, scripted presentation.
   unsigned long MobilePresentationDuration_ms() const {
-    return trailer.active ? ufg::trailer::PresentationDuration
-                          : static_cast<unsigned long>(MobilePreMatchPresentationDuration_ms);
+    if (trailer.active) return ufg::trailer::PresentationDuration;
+    // 2027.54: an important match has one more shot, of the supporters' banner.
+    return static_cast<unsigned long>(MobilePreMatchPresentationDuration_ms) +
+           (matchImportance > 0 ? ufg::kTifoShotLength_ms : 0ul);
   }
   void ApplyTrainingFormation(bool spawnProps = false);
+  int GetMatchImportance() const { return matchImportance; }
   bool IsMobilePreMatchPresentationActive() const {
     if (preMatchPresentationSkipped) return false;
 #ifdef __ANDROID__
@@ -392,6 +396,7 @@ protected:
   std::vector<boost::intrusive_ptr<Node>> crowdDetailFans;
   std::vector<Vector3> crowdDetailBasePositions;
   std::vector<boost::intrusive_ptr<Node>> crowdIntroFans;  // presentation-only supporters
+  int matchImportance = 0;  // ufg::MatchImportance (mobiletifo.hpp)
   // UFG_TRAILER_STATE_BEGIN
   struct TrailerState {
     bool active = false, finished = false;

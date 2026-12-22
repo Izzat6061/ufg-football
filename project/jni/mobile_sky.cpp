@@ -7,7 +7,7 @@ namespace ufg {
 namespace {
 GLuint program = 0, vao = 0;
 GLint projectionLocation = -1, viewLocation = -1, eveningLocation = -1, timeLocation = -1,
-      overcastLocation = -1;
+      overcastLocation = -1, encodeLocation = -1;
 GLuint Compile(GLenum type, const char* source) {
   GLuint shader = glCreateShader(type);
   glShaderSource(shader, 1, &source, nullptr);
@@ -38,6 +38,7 @@ uniform mat4 viewMatrix;
 uniform float evening;
 uniform float skytime;
 uniform float overcast;
+uniform float encode;
 out vec4 color;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){
@@ -69,9 +70,9 @@ void main(){
     // Night (2027.48): never coal-black over a floodlit stadium - a deep navy zenith, a
     // lighter blue-grey haze lit by the floodlights over the roofs, and only the brightest
     // stars through the light pollution.
-    vec3 zenith=vec3(.0045,.0095,.032),horizon=vec3(.024,.032,.064);
+    vec3 zenith=vec3(.0026,.0060,.026),horizon=vec3(.0085,.0150,.050);  // 2027.54: deep navy
     c=mix(horizon,zenith,pow(clamp(up*1.5,0.0,1.0),.50));
-    c+=vec3(.034,.036,.046)*exp(-max(up,0.0)*5.5);
+    c+=vec3(.008,.014,.036)*exp(-max(up,0.0)*5.5);
     vec2 sp=dir.xy/max(dir.z,.08)*90.0;
     float star=step(.9985,hash(floor(sp)))*smoothstep(.25,.55,up);
     c+=vec3(.45,.50,.62)*star*(.5+.5*sin(skytime*1.7+hash(floor(sp)+3.0)*30.0));
@@ -80,7 +81,7 @@ void main(){
     // cool veil of lit haze over the stadium; the rest of the sky stays deep night blue.
     float a=dot(nightAir(camPos,dir,600.0),vec3(.333));
     float halo=max(a-.9,0.0);
-    c+=vec3(.80,.88,1.0)*.10*halo*halo+vec3(.10,.16,.34)*.030*a;
+    c+=vec3(.80,.88,1.0)*.10*halo*halo+vec3(.05,.12,.34)*.016*a;
   }else{
     // Day: Rayleigh-like gradient, bright hazy horizon, sun glow, slow fair-weather clouds.
     vec3 zenith=vec3(.090,.205,.500),horizon=vec3(.470,.570,.690);
@@ -104,7 +105,11 @@ void main(){
   }
   // Dither against 8-bit banding in the long, dark gradients.
   c+=(hash(gl_FragCoord.xy)-.5)*(evening>.5?.0016:.0035);
-  color=vec4(max(c,0.0),1.0);
+  c=max(c,0.0);
+  // 2027.54: a linear window surface shows raw values - the sky was nearly black (and the day
+  // sky far too dark) on phones without an sRGB surface; mobile.frag encodes there as well.
+  if(encode>.5)c=mix(1.055*pow(max(c,vec3(1e-5)),vec3(1.0/2.4))-.055,c*12.92,vec3(lessThanEqual(c,vec3(.0031308))));
+  color=vec4(c,1.0);
 })";
 bool Initialize() {
   GLuint a = Compile(GL_VERTEX_SHADER, kVertex), b = Compile(GL_FRAGMENT_SHADER, kFragment);
@@ -133,6 +138,7 @@ bool Initialize() {
   eveningLocation = glGetUniformLocation(program, "evening");
   timeLocation = glGetUniformLocation(program, "skytime");
   overcastLocation = glGetUniformLocation(program, "overcast");
+  encodeLocation = glGetUniformLocation(program, "encode");
   glGenVertexArrays(1, &vao);
   return true;
 }
@@ -153,6 +159,7 @@ void DrawMobileSky(const blunted::Matrix4& projection, const blunted::Matrix4& v
   glUniform1f(eveningLocation, evening ? 1.f : 0.f);
   glUniform1f(timeLocation, timeSeconds);
   glUniform1f(overcastLocation, rainIntensity.load());
+  glUniform1f(encodeLocation, surfaceNeedsEncoding.load() ? 1.f : 0.f);
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LEQUAL);
   glDepthMask(GL_FALSE);

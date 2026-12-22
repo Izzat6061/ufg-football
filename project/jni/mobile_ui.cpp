@@ -12,6 +12,7 @@
 #include "main.hpp"
 #include "hid/touchgamepad.hpp"
 #include "onthepitch/mobilemarker.hpp"
+#include "onthepitch/mobiletifo.hpp"
 #include "onthepitch/AIsupport/AIfunctions.hpp"
 #include "menu/pagefactory.hpp"
 #include "menu/ingame/gamepage.hpp"
@@ -466,6 +467,25 @@ std::string MatchStatistics(Match* match) {
   out << ']';
   return out.str();
 }
+// 2027.54: friendlies and career matches: every fourth one is a big match.
+int NextSeriesImportance() {
+  const int number = GetConfiguration()->GetInt("mobile_series_match", 0) + 1;
+  GetConfiguration()->Set("mobile_series_match", number);
+  return SeriesImportance(number);
+}
+// 2027.54: what is at stake in the next fixture of the tournament (mobiletifo.hpp).
+int FixtureImportance(const competition::View& v) {
+  if (!v.next.id) return 0;
+  int inRound = 0, played = 0, own = 0;
+  for (const auto& f : v.fixtures) {
+    inRound += f.round == v.next.round;
+    if (f.home != v.user && f.away != v.user) continue;
+    ++own;
+    played += f.played ? 1 : 0;
+  }
+  return CompetitionImportance(v.type, v.next.round, inRound, played + 1,
+                               v.type == "league" && played + 1 == own);
+}
 void CompetitionSnapshot(std::ostringstream& out) {
   auto v = competitionScreen == 4 ? tournamentStore.Read() : competition::View{};
   competitionDivision = v.league;
@@ -482,7 +502,8 @@ void CompetitionSnapshot(std::ostringstream& out) {
       << ",\"seasonComplete\":" << (v.complete ? "true" : "false")
       << ",\"competitionStage\":" << v.stage << ",\"nextFixture\":" << v.next.id
       << ",\"nextHome\":" << v.next.home << ",\"nextAway\":" << v.next.away
-      << ",\"nextRound\":" << v.next.round;
+      << ",\"nextRound\":" << v.next.round
+      << ",\"nextImportance\":" << FixtureImportance(v);
   out << ",\"standings\":[";
   bool first = true;
   for (const auto& r : v.table) {
@@ -677,6 +698,7 @@ void StartRoom(Gui2Page* page) {
   GetConfiguration()->Set("match_duration_minutes", float(room::durationMinutes));
   GetConfiguration()->Set("match_difficulty", .5f);
   GetConfiguration()->SetBool("mobile_knockout_match", false);
+  GetConfiguration()->Set("mobile_match_importance", 0);
   worldFrames = 0;
   renderError = 0;
   page->CreatePage(e_PageID_LoadingMatch);
@@ -1662,7 +1684,13 @@ void Process(Gui2WindowManager* manager) {
           matchTransition = 0;
           notice = "Сначала необходимо сохранить результат";
         } else {
-          competitionScreen = 0;
+          // 2027.54: a tournament match ends where it was started - in its own table (the
+          // league, the cup or the nations championship), not in the main menu.
+          competitionScreen = competitionMatch ? 4 : 0;
+          if (competitionMatch) {
+            inspectedTeam = 0;
+            marketOpen = false;
+          }
           Activate(Find(currentPage, "button_gameover_ok"));
           competitionMatch = 0;
           if (careerMatch) {  // back to the career hub, not the main menu
@@ -2010,6 +2038,7 @@ void Process(Gui2WindowManager* manager) {
       GetConfiguration()->SetBool("mobile_knockout_match", false);
       GetConfiguration()->SetBool("mobile_custom_lineup_match", false);
       GetConfiguration()->SetBool("mobile_trailer", true);
+      GetConfiguration()->Set("mobile_match_importance", 0);
       trailerRun = true;
       worldFrames = 0;
       renderError = 0;
@@ -2061,6 +2090,7 @@ void Process(Gui2WindowManager* manager) {
       GetConfiguration()->SetBool("mobile_knockout_match", false);
       GetConfiguration()->SetBool("mobile_custom_lineup_match", true);
       GetConfiguration()->Set("mobile_custom_lineup_team", settings.home);
+      GetConfiguration()->Set("mobile_match_importance", NextSeriesImportance());
       GetConfiguration()->SaveFile(GetConfigFilename());
       worldFrames = 0;
       renderError = 0;
@@ -2198,6 +2228,7 @@ void Process(Gui2WindowManager* manager) {
         GetConfiguration()->SetBool("mobile_knockout_match", false);
         GetConfiguration()->SetBool("mobile_custom_lineup_match", true);
         GetConfiguration()->Set("mobile_custom_lineup_team", homeID);
+        GetConfiguration()->Set("mobile_match_importance", 0);
         GetConfiguration()->SaveFile(GetConfigFilename());
         worldFrames = 0;
         renderError = 0;
@@ -2429,6 +2460,7 @@ void Process(Gui2WindowManager* manager) {
       GetConfiguration()->Set("match_lighting", std::string(matchLighting == 2 ? "night" : "day"));
       GetConfiguration()->Set("match_duration_minutes", float(std::clamp(minutes, 5, 20)));
       GetConfiguration()->Set("match_difficulty", std::clamp(difficulty, 0.0f, 1.0f));
+      GetConfiguration()->Set("mobile_match_importance", FixtureImportance(view));
       GetConfiguration()->SetBool(
           "mobile_knockout_match",
           view.type == "cup" ||
@@ -2923,7 +2955,13 @@ void Publish(Gui2WindowManager* manager) {
         << ",\"seconds\":" << (match->GetMatchTime_ms() / 1000)
         << ",\"defending\":" << (mobileDefending.load() ? "true" : "false")
         << ",\"clearance\":" << (mobileClearance.load() ? "true" : "false")
-        << ",\"actualMs\":" << match->GetMobilePresentationTime_ms();
+        << ",\"actualMs\":" << match->GetMobilePresentationTime_ms()
+        << ",\"matchImportance\":" << match->GetMatchImportance()
+        << ",\"introMs\":" << match->MobilePresentationDuration_ms()
+        << ",\"introBannerMs\":"
+        << (match->GetMatchImportance() > 0
+                ? TifoShotStart_ms(crowdDetailColumns.load() > 0)
+                : 0ul);
     if (match->IsTrailer() || trailerRun)
       out << ",\"trailerBlack\":"
           << (match->IsTrailer() && !match->TrailerFinished() && id == e_PageID_Game

@@ -27,4 +27,27 @@ inline blunted::Vector3 MobileDribbleHeading(const blunted::Vector3& stick,
 inline bool MobileDribbleNeedsPickup(float distance, float stickToBallDot) {
   return distance > .28f || (distance > .12f && stickToBallDot < .955f);
 }
+// 2027.54 controls: a trap or a dribble touch used to play to its end (220-670 ms after the ball
+// was touched) before the stick was read again. The follow-through may now be left as soon as the
+// foot is off the ball, when the thumb asks for something else than the touch was made for.
+constexpr int MobileTailFrames = 3;           // frames after the contact, 10 ms each
+constexpr float MobileTailTurn = .35f;        // radians between the stick and the touch
+constexpr float MobileTailSpeed = 1.6f;       // m/s between the asked speeds (sprint, stop)
+constexpr int MobileEarlyTurnFrames = 16;     // a touch still ahead may be re-chosen this long
+constexpr int MobileContactReserveFrames = 5; // but not this close to its contact
+constexpr int MobileQuickContactFrames = 12;     // look for a shorter wind-up above this
+constexpr int MobileShortestContactFrames = 7;
+constexpr int MobileKickBackSwing = 17;  // frames of the back-swing that are always played
+inline int MobileKickEntryFrame(int touchFrame) {
+  return std::clamp(touchFrame - MobileKickBackSwing, 0, 12);
+}
+constexpr int MobileSecondTouchDecay = 260;   // ms until his own touch no longer narrows his reach
+inline bool MobileTailLeaves(int framesAfterTouch, float stickAngle, float speedGap) {
+  return framesAfterTouch >= MobileTailFrames &&
+         (std::fabs(stickAngle) > MobileTailTurn || std::fabs(speedGap) > MobileTailSpeed);
+}
+inline bool MobileTouchMayBeRechosen(int frame, int touchFrame, float stickAngle) {
+  return frame >= 2 && frame <= MobileEarlyTurnFrames &&
+         frame + MobileContactReserveFrames <= touchFrame && std::fabs(stickAngle) > .6f;
+}
 }

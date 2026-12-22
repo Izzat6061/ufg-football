@@ -18,9 +18,6 @@ using namespace blunted;
 
 class PlayerBase;
 class Match;
-// UFG_FULL_GOAL_BEGIN
-namespace ufg {struct FullGoalVisual;}
-// UFG_FULL_GOAL_END
 
 using NodeMap = std::map<const std::string, boost::intrusive_ptr<Node>>;
 
@@ -81,6 +78,8 @@ struct Anim {
     touchFrame = -1;
     radiusOffset = 0.0;
   }
+
+  int entryFrame = 0;  // 2027.54: a kick under the thumb enters its clip this far into the wind-up
 
   Animation* anim;
   signed int id;
@@ -144,6 +143,7 @@ struct AnimApplyBuffer {
   AnimApplyBuffer(const AnimApplyBuffer& src) {
     anim = src.anim;
     frameNum = src.frameNum;
+    entryFrame = src.entryFrame;
     snapshotTime_ms = src.snapshotTime_ms;
     smooth = src.smooth;
     smoothFactor = src.smoothFactor;
@@ -155,6 +155,7 @@ struct AnimApplyBuffer {
   AnimApplyBuffer& operator=(const AnimApplyBuffer& src) = default;
   Animation* anim;
   int frameNum;
+  int entryFrame = 0;  // the blend from the previous pose starts here (Animation::Apply)
   unsigned long snapshotTime_ms;
   bool smooth;
   float smoothFactor;
@@ -241,13 +242,6 @@ public:
   void HideMobileBody() { fullbodyNode->SetPosition(Vector3(0, 0, -1000)); }
   bool NeedsModelUpdate();
   void UpdateFullbodyModel(bool updateSrc = false);
-// UFG_FULL_GOAL_BEGIN
-  void PrepareFullGoalVisual(boost::intrusive_ptr<Resource<Surface>> kit);
-  void RestoreFullGoalVisual();
-  void SetFullGoalKit(boost::intrusive_ptr<Resource<Surface>> kit);
-  void PutFullGoalVisual(const ufg::GoalScene&,int actor,unsigned long ms);
-  std::shared_ptr<ufg::FullGoalVisual> fullGoalVisual;
-// UFG_FULL_GOAL_END
   void PrepareMobileSkin(); // UFG_RENDER_SKIN
   void UpdateMobileSkin(); // UFG_RENDER_SKIN
   // 2027.30: this frame's drawn hands, recomputed right after Put (see mobile_skinning.cpp);
@@ -321,7 +315,6 @@ protected:
   int breakRenderMode=0;
   unsigned long breakRenderStarted_ms=0;
   Vector3 breakRenderOrigin;
-  Animation* personalGoalJog=nullptr;Animation* personalGoalIdle=nullptr;
   Animation* breakWalk=nullptr;
   Animation* breakIdle=nullptr;
   Animation* trailerJog=nullptr;

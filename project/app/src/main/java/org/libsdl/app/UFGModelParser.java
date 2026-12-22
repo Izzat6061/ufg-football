@@ -37,6 +37,7 @@ final class UFGModelParser {
     m.nextHome = root.optInt("nextHome");
     m.nextAway = root.optInt("nextAway");
     m.nextRound = root.optInt("nextRound");
+    m.nextImportance = root.optInt("nextImportance");
     m.competitionType = root.optString("competitionType", "league");
     m.competitionName = root.optString("competitionName");
     m.seasonComplete = root.optBoolean("seasonComplete");
@@ -96,7 +97,10 @@ final class UFGModelParser {
     m.training = root.optInt("training");
     m.trainingDrill = root.optBoolean("trainingDrill");
     m.clearance = root.optBoolean("clearance");
-    m.actualMs = root.optInt("actualMs", UFGMobileModel.INTRO_MS);
+    m.introMs = root.optInt("introMs", UFGMobileModel.INTRO_MS);
+    m.introBannerMs = root.optInt("introBannerMs");
+    m.matchImportance = root.optInt("matchImportance");
+    m.actualMs = root.optInt("actualMs", m.introMs);
     m.trailerBlack = (float) root.optDouble("trailerBlack", 1);
     m.trailerCard = root.optInt("trailerCard");
     m.trailerCardAlpha = (float) root.optDouble("trailerCardAlpha", 0);

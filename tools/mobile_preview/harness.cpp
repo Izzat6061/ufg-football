@@ -5,12 +5,16 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
 #include <string>
 #include <unistd.h>
+#include "hid/touchgamepad.hpp"
+#undef main  // SDL_main.h renames it on Android
 namespace ufg {
 extern std::atomic<int> graphicsQuality;
 namespace ui {
@@ -83,6 +87,12 @@ int main(int argc, char** argv) {
         printf("[host] kind=%s\n", kind.c_str());
         fflush(stdout);
         last = kind;
+      }
+      static std::string lastTraining;  // 2027.54: the training card can change on one screen
+      if (const std::string training = Field(s, "training"); training != lastTraining) {
+        printf("[host] training=%s kind=%s\n", training.c_str(), kind.c_str());
+        fflush(stdout);
+        lastTraining = training;
       }
       // 2027.48: UFG_HOST_TIMED="3:training_place_done;6.5:swipe_shot=0:.5:0:.8" sends live
       // commands (no page epoch) that many seconds after the screen kind UFG_HOST_TIMED_KIND
@@ -157,5 +167,35 @@ int main(int argc, char** argv) {
       }
     }
   }).detach();
+  // 2027.54: UFG_HOST_DRIVE=<seed> plays with the touch controls: the stick takes a new direction
+  // about every second and Pass is tapped every few seconds (with UFG_CONTROL_PROBE=1: latency).
+  if (const char* drive = getenv("UFG_HOST_DRIVE")) {
+    std::thread([seed = unsigned(atoi(drive)), passes = !std::getenv("UFG_HOST_DRIVE_STICK")] {
+      std::mt19937 rng(seed);
+      std::uniform_real_distribution<float> u(0.f, 1.f);
+      float x = 1, y = 0;
+      double turnAt = 0, passAt = 2, passEnd = 0;
+      const auto t0 = std::chrono::steady_clock::now();
+      for (;;) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+        const double t =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        auto* touch = blunted::TouchGamepad::GetInstance();
+        if (!touch || !blunted::TouchGamepad::IsGameplayMode())
+          continue;
+        if (t >= turnAt) {
+          const float a = (u(rng) * 2 - 1) * 2.4f;  // up to 137 degrees either side of the attack
+          x = std::cos(a);
+          y = std::sin(a);
+          turnAt = t + .8 + u(rng) * .7;
+        }
+        if (passes && t >= passAt) {
+          passEnd = t + .09;
+          passAt = t + 1.7 + u(rng) * 1.2;
+        }
+        touch->SubmitSnapshot(x, y, t < passEnd ? 1u : 0u, true, .25f);
+      }
+    }).detach();
+  }
   return SDL_main(argc, argv);
 }

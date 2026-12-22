@@ -1,6 +1,7 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-11-17; see MODIFICATIONS.md and NOTICE-UFG.md.
 #pragma once
 #include "base/math/vector3.hpp"
+#include "mobiletifo.hpp"
 #include <algorithm>
 #include <cmath>
 namespace ufg {
@@ -26,9 +27,30 @@ inline blunted::Vector3 IntroOrbit(float angle, float radius, float height) {
 inline bool IntroFanShot(unsigned long ms, bool fans) {
   return fans && ms >= 7000 && ms < 10000;
 }
-inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false) {
+// 2027.54 the operator on the pitch films the banner behind the goal while the fans raise it: he
+// starts low, with the flag bearers left and right in the frame, walks slowly towards it,
+// tilts up with its top edge and closes in on the emblem. One unhurried move, no cuts.
+inline MatchIntroFrame SampleTifoShot(float seconds) {
   using blunted::Vector3;
   MatchIntroFrame f;
+  const float length = kTifoShotLength_ms * .001f, x = std::clamp(seconds / length, 0.f, 1.f);
+  const float walk = x * x * (3 - 2 * x), tilt = IntroEase((seconds - .4f) / 6.4f),
+              close = IntroEase((seconds - 3.2f) / 6.6f);
+  const float t = seconds;
+  f.eye = Vector3(-21.f - 11.5f * walk, -13.5f + 8.f * walk, 1.75f + 2.3f * walk) +
+          Vector3(0, std::sin(t * .9f) * .035f, std::sin(t * 1.3f + .5f) * .022f);
+  f.focus = Vector3(-67.5f - 1.f * tilt, 0.f + .3f * walk, 5.2f + 8.6f * tilt);
+  f.fov = 52.f - 6.f * tilt - 6.5f * close;
+  return f;
+}
+inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, bool tifo = false) {
+  using blunted::Vector3;
+  MatchIntroFrame f;
+  if (tifo && ms >= TifoShotStart_ms(fans)) {
+    if (ms < TifoShotStart_ms(fans) + kTifoShotLength_ms)
+      return SampleTifoShot((ms - TifoShotStart_ms(fans)) * .001f);
+    ms -= kTifoShotLength_ms;  // the rest of the presentation is the usual one
+  }
   if (IntroFanShot(ms, fans)) {
     const float k = IntroEase((ms - 7000) / 3000.f);
     // Hold the group in a low three-quarter view; drift right and push in slightly.

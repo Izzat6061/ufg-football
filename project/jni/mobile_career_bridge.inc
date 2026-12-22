@@ -324,6 +324,7 @@ bool CareerStartMatch(Gui2Page* page, bool simulate) {
   GetConfiguration()->Set("match_lighting", std::string("auto"));
   GetConfiguration()->Set("match_duration_minutes", 10.f);
   GetConfiguration()->SetBool("mobile_knockout_match", false);
+  GetConfiguration()->Set("mobile_match_importance", NextSeriesImportance());
   GetConfiguration()->SetBool("mobile_custom_lineup_match", true);
   GetConfiguration()->Set("mobile_custom_lineup_team", p.club);
   GetConfiguration()->Set("mobile_career_focus", p.mode == career::kPlayer ? p.player : 0);

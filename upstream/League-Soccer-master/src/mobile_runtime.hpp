@@ -42,6 +42,14 @@ inline std::atomic<float> netImpactX{0}, netImpactY{0}, netImpactZ{0};
 inline std::atomic<float> netImpactStrength{0}, netImpactStart{-100.f};
 // Evening match under floodlights (chosen per match; config "match_lighting").
 inline std::atomic<bool> eveningMatch{false};
+// 2027.54 stadium atmosphere (mobile_atmosphere.cpp). matchImportance: MatchImportance of
+// onthepitch/mobiletifo.hpp; tifoStart: when the banner starts to rise (crowdTimeSeconds clock);
+// stadiumCloth: flags are drawn (a match with a crowd); flagBearersShown: before kick-off.
+inline std::atomic<int> matchImportance{0};
+inline std::atomic<float> tifoStart{1e9f};
+inline std::atomic<bool> stadiumCloth{false}, flagBearersShown{false};
+// The window surface is linear: shaders encode to sRGB themselves (no sRGB EGL surface).
+inline std::atomic<bool> surfaceNeedsEncoding{false};
 // Displayed ball position (render thread) for its ground shadow.
 inline std::atomic<float> ballShownX{0}, ballShownY{0}, ballShownZ{-1.f};
 inline std::atomic<int> crowdDetailColumns{0};

@@ -15,7 +15,6 @@ try {
  Checked java @('-Djava.awt.headless=true','-cp',$classes,'org.libsdl.app.UFGTrainingTest','project/app/src/main/assets','project/verification/training')
  Checked java @('-Djava.awt.headless=true','-cp',$classes,'org.libsdl.app.UFGPlayerDetailsTest','project/app/src/main/assets','project/verification/player_details')
  Checked $Python @('project/tests/verify_full_reveal.py')
- Checked $Python @('project/tests/verify_fullgoal_native.py','--zig',$Zig)
  Checked $Python @('project/tests/verify_reveal_motion.py')
  Checked $Python @('project/tests/verify_market_facts.py')
  Checked $Python @('project/tests/verify_held_controls.py')

@@ -1376,6 +1376,7 @@ media/textures/stadium/crowd01.png
 media/textures/stadium/crowd01_normal.png
 media/textures/stadium/goalnetting.png
 media/textures/stadium/greenish_floor.png
+media/textures/ufg/ufg_tifo.jpg
 media/textures/white.png
 media/trailer/ufg_cmu_walk_cycle.anim
 media/ui/prematch_day.jpg

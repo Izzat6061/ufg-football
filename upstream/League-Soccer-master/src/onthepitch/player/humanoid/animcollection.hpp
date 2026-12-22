@@ -105,6 +105,11 @@ struct CrudeSelectionQuery {
   Vector3 incomingBallDirection;
 
   bool byOutgoingBallDirection;
+  // 2027.54: clips of the player's own foot (touch_bodypart) also serve directions this much
+  // further from the one they were made for. Every clip belongs to one direction and one foot,
+  // so the direction of a pass used to decide the foot.
+  std::string ownFoot;
+  radian ownFootDeviation = 0.0f;
   Vector3 outgoingBallDirection;
 
   bool byTripType;

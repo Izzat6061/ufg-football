@@ -9,6 +9,20 @@ final class UFGMobileModel {
   String homeTitle = "", awayTitle = "", homeLogo = "", awayLogo = "", playerName = "";
   /** Length of the native pre-match presentation (Match::MobilePreMatchPresentationDuration_ms). */
   static final int INTRO_MS = 24000;
+  /** 2027.54: the presentation of this match; an important one is longer by the banner's shot. */
+  int introMs = INTRO_MS, introBannerMs, matchImportance, nextImportance;
+  boolean introRunning() { return actualMs < introMs; }
+  /** What is at stake (native MatchImportance), "" for an ordinary match. */
+  static String importanceTitle(int importance) {
+    switch (importance) {
+      case 1: return "ЦЕНТРАЛЬНЫЙ МАТЧ";
+      case 2: return "ПЛЕЙ-ОФФ";
+      case 3: return "1/4 ФИНАЛА";
+      case 4: return "ПОЛУФИНАЛ";
+      case 5: return "ФИНАЛ";
+      default: return "";
+    }
+  }
   int epoch, homeScore, awayScore, seconds, actualMs = INTRO_MS;
   int clubID;
   boolean menuMusic;

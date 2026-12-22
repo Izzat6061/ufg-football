@@ -38,6 +38,9 @@ public:
 protected:
   bool MobileMovementRetarget() const; // UFG_MOBILE_RETARGET_DECL
   bool MobileRecoveryKickReady() const;
+  bool MobileTouchRetarget() const;
+  bool MobileDirectTouch() const;
+  int MobileKickEntry(Animation* anim, e_FunctionType type, int touchFrame) const;
   float GetHasteFactor(bool considerOpponentProximity = true) const;
   virtual bool SelectAnim(
       const PlayerCommand& command, e_InterruptAnim localInterruptAnim,
@@ -64,7 +67,7 @@ protected:
       const Vector3& desiredBodyDirectionRel, std::vector<Vector3>& positions_ret,
       int& animTouchFrame_ret, float& radiusOffset_ret, Vector3& touchPos_ret,
       Vector3& fullActionSmuggle_ret, Vector3& actionSmuggle_ret, radian& rotationSmuggle_ret,
-      float hasteFactor, e_InterruptAnim localInterruptAnim, bool preferPassAndShot = false) const;
+      float hasteFactor, e_InterruptAnim localInterruptAnim, bool preferPassAndShot = false, bool quicker = false) const;
   Vector3 CalculateMovementSmuggle(const Vector3& desiredDirection, float desiredVelocityFloat);
   Vector3 GetBestPossibleTouch(const Vector3& desiredTouch, e_FunctionType functionType);
 

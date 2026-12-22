@@ -928,6 +928,9 @@ void AnimCollection::CrudeSelection(DataSet& dataSet, const CrudeSelectionQuery&
         if (maxDeviation == 0.0) {
           maxDeviation = maxOutgoingBallDirectionDeviation;
         }
+        if (!query.ownFoot.empty() &&
+            animations.at(i)->GetVariable("touch_bodypart") == query.ownFoot)
+          maxDeviation += query.ownFootDeviation;
         if (ballDirectionAngle > maxDeviation)
           selectAnim = false;
       }

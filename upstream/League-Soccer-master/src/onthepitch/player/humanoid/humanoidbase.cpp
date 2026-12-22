@@ -180,11 +180,6 @@ HumanoidBase::HumanoidBase(PlayerBase* player, Match* match,
   FillTemporalHumanoidNodes(humanoidNode, buf_TemporalHumanoidNodes);
 
   PrepareFullbodyModel(donorBody?donorColors:colorCoords);
-// UFG_FULL_GOAL_BEGIN
-#ifdef __ANDROID__
-  PrepareFullGoalVisual(kit);
-#endif
-// UFG_FULL_GOAL_END
   buf_bodyUpdatePhase = 0;
 
   // hairstyle
@@ -520,11 +515,6 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3>& colorCoords)
 }
 
 void HumanoidBase::UpdateFullbodyNodes() {
-// UFG_FULL_GOAL_BEGIN
-#ifdef __ANDROID__
-  RestoreFullGoalVisual();
-#endif
-// UFG_FULL_GOAL_END
   Vector3 previousFullbodyOffset = fullbodyOffset;
   fullbodyOffset = humanoidNode->GetPosition().Get2D();
   fullbodyNode->SetPosition(fullbodyOffset);
@@ -890,6 +880,7 @@ void HumanoidBase::Process() {
   // next frame
 
   animApplyBuffer.frameNum = currentAnim->frameNum;
+  animApplyBuffer.entryFrame = currentAnim->entryFrame;
 
   if (currentAnim->positions.size() > (unsigned int)currentAnim->frameNum) {
     animApplyBuffer.position =
@@ -991,7 +982,8 @@ void HumanoidBase::Put() {
       nodeMap, fetchedbuf_animApplyBuffer.frameNum, -1, fetchedbuf_animApplyBuffer.smooth,
       fetchedbuf_animApplyBuffer.smoothFactor, fetchedbuf_animApplyBuffer.position,
       fetchedbuf_animApplyBuffer.orientation, fetchedbuf_animApplyBuffer.offsets, &movementHistory,
-      timeDiff_ms, fetchedbuf_animApplyBuffer.noPos, false);
+      timeDiff_ms, fetchedbuf_animApplyBuffer.noPos, false,
+      fetchedbuf_animApplyBuffer.entryFrame);
 
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
 
@@ -2040,24 +2032,6 @@ void HumanoidBase::PutMobileGoalPresentation(const ufg::GoalScene& scene,int act
 #ifdef __ANDROID__
   if(actor<0){Hide();return;}
   const auto pose=ufg::SampleGoalPose(scene,actor,time_ms);if(!pose.active)return;
-  if(scene.actors[0].clip>0&&time_ms<ufg::GoalStyleStart(scene.actors[0].clip)){
-    if(!personalGoalJog||!personalGoalIdle){
-      float jogScore=1e9f,idleScore=1e9f;
-      for(auto* candidate:anims->GetAnimations()){
-        if(candidate->GetAnimType()!="movement"||!candidate->GetVariable("incoming_special_state").empty()||!candidate->GetVariable("outgoing_special_state").empty()||candidate->GetEffectiveFrameCount()<2)continue;
-        const float turn=std::fabs(candidate->GetOutgoingAngle())*5.f+std::fabs(candidate->GetIncomingBodyAngle())+std::fabs(candidate->GetOutgoingBodyAngle());
-        float j=std::fabs(candidate->GetIncomingVelocity()-3.f)+std::fabs(candidate->GetOutgoingVelocity()-3.f)+turn;
-        float i=candidate->GetIncomingVelocity()+candidate->GetOutgoingVelocity()+turn;
-        if(j<jogScore){jogScore=j;personalGoalJog=candidate;}if(i<idleScore){idleScore=i;personalGoalIdle=candidate;}
-      }
-    }
-    Animation* clip=pose.baseSpeed>.02f?personalGoalJog:personalGoalIdle;
-    if(clip){const unsigned cycle=unsigned(clip->GetEffectiveFrameCount())*10;
-      const float travel=std::max(.001f,(clip->GetIncomingVelocity()+clip->GetOutgoingVelocity())*.5f*cycle*.001f);
-      const unsigned phase=ufg::GoalGaitPhase(pose.gaitDistance,travel,cycle,time_ms,pose.baseSpeed>.02f);
-      clip->Apply(nodeMap,int(phase/10),int(phase%10),false,1.f,pose.position,pose.angle,emptyOffsets,nullptr,10,true,false);
-    }
-  }
   humanoidNode->SetPosition(pose.position,false);humanoidNode->SetRotation(Quaternion(),false);
   Quaternion heading;heading.SetAngleAxis(pose.angle,Vector3(0,0,1));
   for(int i=0;i<ufg::GoalBoneCount;i++){
@@ -2073,9 +2047,6 @@ void HumanoidBase::PutMobileGoalPresentation(const ufg::GoalScene& scene,int act
   // Visual pose only: native currentAnim, contacts, player/ball positions,
   // scoring and replay recording remain owned by the original simulation.
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);UpdateFullbodyNodes();
-// UFG_FULL_GOAL_BEGIN
-  PutFullGoalVisual(scene,actor,time_ms);
-// UFG_FULL_GOAL_END
 #endif
 }
 // UFG_GOAL_RENDER_END
@@ -2217,6 +2188,7 @@ int HumanoidBase::GetIdleMovementAnimID() {
 
 void HumanoidBase::EndCurrentAnim() {
   if (currentAnim && currentAnim->anim)
+    currentAnim->entryFrame = 0;
     currentAnim->frameNum = std::max(0, int(currentAnim->anim->GetFrameCount()) - 2);
 }
 
@@ -2244,6 +2216,7 @@ void HumanoidBase::ResetPosition(const Vector3& newPos, const Vector3& focusPos)
   currentAnim->anim = anims->GetAnim(currentAnim->id);
   currentAnim->positions.clear();
   currentAnim->positions = match->GetAnimPositionCache(currentAnim->anim);
+  currentAnim->entryFrame = 0;
   currentAnim->frameNum = random(0, currentAnim->anim->GetEffectiveFrameCount() - 1);
   currentAnim->radiusOffset = 0.0;
   currentAnim->touchFrame = -1;
@@ -2353,11 +2326,6 @@ void HumanoidBase::TripMe(const Vector3& tripVector, int tripType) {
 }
 
 void HumanoidBase::SetKit(boost::intrusive_ptr<Resource<Surface>> newKit) {
-// UFG_FULL_GOAL_BEGIN
-#ifdef __ANDROID__
-  SetFullGoalKit(newKit);
-#endif
-// UFG_FULL_GOAL_END
   if (Verbose())
     printf("setting new kit: %s\n", newKit->GetIdentString().c_str());
   boost::intrusive_ptr<Resource<GeometryData>> bodyGeom =
@@ -2957,7 +2925,7 @@ bool HumanoidBase::SelectAnim(
     currentAnim->id = selectedAnimID;
     CountAnimUsage(currentAnim->anim);
     currentAnim->functionType = command.desiredFunctionType;
-    currentAnim->frameNum = 0;
+    currentAnim->frameNum = currentAnim->entryFrame = 0;
     currentAnim->touchFrame = touchFrame_tmp;
     currentAnim->originatingInterrupt = localInterruptAnim;
     currentAnim->radiusOffset = radiusOffset_tmp;

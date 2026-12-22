@@ -1,4 +1,5 @@
 #include "playerdata.hpp"
+#include "preferredfoot.hpp"
 
 #include <cmath>
 
@@ -54,6 +55,23 @@ PlayerData::PlayerData(int playerDatabaseID) : databaseID(playerDatabaseID) {
 
   for (int i = 0; i < (signed int)roleStrings.size(); i++) {
     roles.push_back(GetRoleFromString(roleStrings.at(i)));
+  }
+
+  {
+    ufg::FootSide side = ufg::FootSide::Other;
+    switch (roles.empty() ? e_PlayerRole_CM : roles.front()) {
+      case e_PlayerRole_GK: side = ufg::FootSide::Keeper; break;
+      case e_PlayerRole_LB: side = ufg::FootSide::LeftBack; break;
+      case e_PlayerRole_LM: side = ufg::FootSide::LeftWing; break;
+      case e_PlayerRole_RB: side = ufg::FootSide::RightBack; break;
+      case e_PlayerRole_RM: side = ufg::FootSide::RightWing; break;
+      case e_PlayerRole_CB: side = ufg::FootSide::CentreBack; break;
+      default: break;
+    }
+    std::string name = firstName.empty() ? lastName : firstName;
+    if (!firstName.empty() && !lastName.empty())
+      name += " " + lastName;
+    leftFooted = ufg::PrefersLeftFoot(name, databaseID, side);
   }
 
   // get average stat for current age

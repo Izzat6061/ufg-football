@@ -388,7 +388,7 @@ void Animation::Apply(const std::map<const std::string, boost::intrusive_ptr<Nod
                       const Vector3& basePos, radian baseRot,
                       std::map<std::string, BiasedOffset>& offsets,
                       MovementHistory* movementHistory, int timeDiff_ms, bool noPos,
-                      bool updateSpatial) {
+                      bool updateSpatial, int entryFrame) {
   // simple keyframe-to-keyframe version
 
   NodeAnimation* nodeAnimation = nullptr;
@@ -482,7 +482,7 @@ void Animation::Apply(const std::map<const std::string, boost::intrusive_ptr<Nod
         movementHistoryEntry = &movementHistory->back();
       }
 
-      float beginBias = pow(curve(1.0f - NormalizedClamp(frame, 0, 8), 1.0f), 0.5f);
+      float beginBias = pow(curve(1.0f - NormalizedClamp(frame - entryFrame, 0, 8), 1.0f), 0.5f);
       float currentBias = 0.0f + beginBias * smoothFactor * 0.5f;
 
       if (nodeAnimation->nodeName != "player") {

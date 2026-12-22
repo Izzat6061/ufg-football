@@ -18,6 +18,7 @@
 #include "mobile_runtime.hpp"
 #include "../../mobilevectors.hpp"
 #include "../../mobiledribble.hpp"
+#include "controlprobe.hpp"
 
 HumanController::HumanController(Match* match, IHIDevice* hid) : PlayerController(match), hid(hid) {
   Reset();
@@ -648,6 +649,12 @@ void HumanController::Process() {
   }
 
   _CalculateSituation();
+#if defined(__ANDROID__) && !defined(__aarch64__)
+  if (hid->GetDeviceType() == e_HIDeviceType_Touch) {
+    static ufg::ControlProbe probe;
+    probe.Tick(match, CastPlayer(), hid);
+  }
+#endif
 
   matchTimeForCut=match->GetActualTime_ms();
   const bool touch=hid->GetDeviceType()==e_HIDeviceType_Touch;

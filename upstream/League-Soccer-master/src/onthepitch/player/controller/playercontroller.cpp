@@ -12,6 +12,8 @@
 
 
 #include "playercontroller.hpp"
+#include <cstdlib>
+#include "../../receptionmove.hpp"
 #include "humancontroller.hpp"
 
 #include <cmath>
@@ -648,6 +650,19 @@ void PlayerController::_MovementCommand(PlayerCommandQueue& commandQueue, bool f
       CastPlayer()->SetDesiredTimeToBall_ms(AI_GetToBallMovement(
           match, _mentalImage, CastPlayer(), quantizedInputDirection, inputVelocityFloat,
           autoDirection, autoVelocityFloat, autoLookAt, haste));
+      if (match->GetDesignatedPossessionPlayer() == player && match->IsInPlay() &&
+          !match->IsInSetPiece() &&
+          CastPlayer()->GetFormationEntry().role != e_PlayerRole_GK) {
+        auto* human = dynamic_cast<HumanController*>(CastPlayer()->GetExternalController());
+        const ufg::ReceptionMove meet = ufg::MeetTheBall(
+            player->GetPosition(), _mentalImage->GetBallPrediction(0), match->GetBall()->GetMovement(),
+            CastPlayer()->GetClosestOpponentDistance(), CastPlayer()->GetMaxVelocity(),
+            human ? human->GetHIDevice()->GetDirection() : Vector3(0));
+        if (meet.active && meet.velocity > autoVelocityFloat) {
+          autoDirection = meet.direction;
+          autoVelocityFloat = meet.velocity;
+        }
+      }
       // todo: leave to auto dir? (for now, yes)
       autoLookDirection = (autoLookAt - player->GetPosition()).GetNormalized(0);
       autoBias = 1.0f;

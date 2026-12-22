@@ -83,7 +83,7 @@ public:
              const Vector3& basePos = Vector3(0), radian baseRot = 0,
              std::map<std::string, BiasedOffset>& offsets = emptyOffsets,
              MovementHistory* movementHistory = 0, int timeDiff_ms = 10, bool noPos = false,
-             bool updateSpatial = true);
+             bool updateSpatial = true, int entryFrame = 0);
   void Shift(int fromFrame, int offset);
 
   // returns end position - start position

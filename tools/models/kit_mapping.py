@@ -353,7 +353,8 @@ def build(model_dir, model, texture, fixed, tops):
         # The model's own UV is the club layout: sample the kit exactly there. The source
         # texture is a placeholder grid, not fabric, so it gives no folds.
         grid = (np.arange(size) + .5) / size * TEMPLATE
-        mapped = u >= 0  # covered texels and their grown gutter
+        # 2027.54: the whole sheet, so filtering at the island edges never meets the placeholder.
+        mapped = np.ones((size, size), bool)
         u, v = np.where(mapped, grid[None, :], u), np.where(mapped, grid[:, None], v)
         shade = np.ones((size, size))
         detail = np.where(mapped, template_detail(u, v, tops), 0).astype(np.uint8)

@@ -23,7 +23,7 @@ libs='main|baselib|systemscommonlib|systemsgraphicslib|systemsaudiolib|loadersli
   awk -F'.dir/' '!seen[$2]++') >"$work/objs.txt"
 (cd "$work/native" && ninja -k 0 $(cat "$work/objs.txt") >"$work/native.log" 2>&1) || {
   grep -E "error:" "$work/native.log" | sort -u >&2; exit 1; }
-g++ -O1 -c "$here/harness.cpp" -o "$work/harness.o"
+g++ -std=c++17 -O1 $flags -I"$root/upstream/League-Soccer-master/src" -c "$here/harness.cpp" -o "$work/harness.o"
 gcc -O2 -c "$root/deps/SDL2_gfx/SDL2_rotozoom.c" -I/usr/include/SDL2 -o "$work/rotozoom.o"
 (cd "$work/native" && g++ -o "$work/mobprev" "$work/harness.o" "$work/rotozoom.o" $(cat "$work/objs.txt") \
   -lSDL2 -lSDL2_image -lSDL2_ttf -lGLESv2 -lEGL -lsqlite3 -lpthread -ldl)

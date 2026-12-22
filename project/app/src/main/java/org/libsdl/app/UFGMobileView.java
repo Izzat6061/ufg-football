@@ -170,6 +170,7 @@ final class UFGMobileView extends View {
       return;
     }
     startingMatch = false;
+    scene.trainingReturn(next);
     if (("playing".equals(next.kind) || "trailer".equals(next.kind))
         && !"playing".equals(model.kind) && !"trailer".equals(model.kind))
       surface.trimForMatch();
@@ -231,7 +232,7 @@ final class UFGMobileView extends View {
     controls.setRadarColors(model.homeColor, model.awayColor);
     // 2027.19: also as soon as the native match takes input (the intro can end before 24 s).
     controls.setPlaying("playing".equals(model.kind)
-        && (model.actualMs >= UFGMobileModel.INTRO_MS || UFGActivity.nativeGameplay())
+        && (!model.introRunning() || UFGActivity.nativeGameplay())
         && !model.transition && model.careerLive != 2);  // the coach watches: no player controls
     controls.refreshContext();
     if (redraw)
@@ -456,7 +457,7 @@ final class UFGMobileView extends View {
     else if (active
         && (model.transition || "broadcast".equals(model.kind) || "boot".equals(model.kind)
             || "loading".equals(model.kind) || "trailer".equals(model.kind)
-            || ("playing".equals(model.kind) && model.actualMs < UFGMobileModel.INTRO_MS)
+            || ("playing".equals(model.kind) && model.introRunning())
             || scene.prematch == 2))
       postInvalidateDelayed(33);
   }
@@ -468,7 +469,7 @@ final class UFGMobileView extends View {
       "Свайп по «Пасу» вверх или вниз — навес",
       "Угловой и штрафной: джойстик двигает прицел, «Пас» — навес"};
   private void updateTip() {
-    final boolean live = "playing".equals(model.kind) && model.actualMs >= UFGMobileModel.INTRO_MS;
+    final boolean live = "playing".equals(model.kind) && !model.introRunning();
     if (!live) {
       scene.tip = "";
       if (!"playing".equals(model.kind) && !"pause".equals(model.kind) && !"broadcast".equals(model.kind)
@@ -567,7 +568,7 @@ final class UFGMobileView extends View {
       return true;
     if (model.transition)
       return true;
-    if (("playing".equals(model.kind) && model.actualMs >= UFGMobileModel.INTRO_MS
+    if (("playing".equals(model.kind) && !model.introRunning()
             && model.careerLive != 2)
         || !active)
       return false;

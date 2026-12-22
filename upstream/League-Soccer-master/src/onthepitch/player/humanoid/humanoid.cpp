@@ -12,12 +12,16 @@
 
 
 #include "mobile_runtime.hpp"
+#if defined(__ANDROID__) && !defined(__aarch64__)
+#include <SDL2/SDL_log.h>
+#endif
 #include "humanoid.hpp"
 #include "../../mobilecameraimpact.hpp"
 #include "../../crashnote.hpp"
 #include "../../shotsolver.hpp"
 #include "onthepitch/mobiledribble.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "../../../main.hpp"
@@ -37,6 +41,13 @@
 #include "systems/graphics/graphics_system.hpp"
 #include "systems/graphics/objects/graphics_geometry.hpp"
 #include "utils/animationextensions/footballanimationextension.hpp"
+
+// How far from its own direction of the ball a kick clip is used (see AnimCollection).
+static float AllowedBallDirectionDeviation(const Animation* anim) {
+  const float own = std::fabs(
+      float(atof(anim->GetVariable("outgoingballdirection_maxdeviation").c_str())) * float(pi));
+  return own > 0.0f ? own : .25f * float(pi);  // AnimCollection::maxOutgoingBallDirectionDeviation
+}
 
 const bool spatialDebugPilons = false;
 const bool movementSmuggleDebugPilons = false;
@@ -251,6 +262,7 @@ void Humanoid::Process() {
   if(interruptAnim==e_InterruptAnim_None&&currentAnim->frameNum>=4&&
       match->GetActualTime_ms()%20==0&&MobileMovementRetarget())mayReQueue=true;
   // UFG_MOBILE_RETARGET_END
+  if(interruptAnim==e_InterruptAnim_None&&match->GetActualTime_ms()%20==0&&MobileTouchRetarget())mayReQueue=true;
   // A queued kick may use the recovery tail, never its contact frame.
   if(interruptAnim==e_InterruptAnim_None&&MobileRecoveryKickReady())mayReQueue=true;
   // okay, see if we need to requeue
@@ -1133,14 +1145,14 @@ void Humanoid::Process() {
 
     // smooth version
     assert(currentAnim->touchFrame > 0.0f);
-    float value = std::cos((currentAnim->frameNum / (float)(currentAnim->touchFrame + 1) - 0.5f) *
-                           pi * 2.0f) +
-                  1.0f;
+    const int entry = currentAnim->entryFrame;  // the frames that are really played
+    const float played = float(currentAnim->touchFrame - entry + 1);
+    float value = std::cos(((currentAnim->frameNum - entry) / played - 0.5f) * pi * 2.0f) + 1.0f;
     // if (player->GetDebug()) printf("cos: %f\n", value);
     //  add some linearity
     value = value * 0.1f + 0.9f;
     spatialState.actionSmuggleMovement =
-        (currentAnim->actionSmuggle / (float)(currentAnim->touchFrame + 1)) * value * 100.0f;
+        (currentAnim->actionSmuggle / played) * value * 100.0f;
     currentAnim->actionSmuggleOffset += spatialState.actionSmuggleMovement / 100.0f;
 
   } else {
@@ -1189,8 +1201,9 @@ void Humanoid::Process() {
     // beginFrameBias ranges from 0 to 1 during frame 0 to (touchframe OR beginRotationFrameCount)
     // (depending on which comes first)
     beginFrameBias =
-        std::min(1.0f, (currentAnim->frameNum + 1) /
-                           (float)std::min(beginRotationFrameCount, currentAnim->touchFrame + 1));
+        std::min(1.0f, (currentAnim->frameNum - currentAnim->entryFrame + 1) /
+                           (float)std::min(beginRotationFrameCount,
+                                           currentAnim->touchFrame - currentAnim->entryFrame + 1));
     if (!allowPreTouchRotationSmuggle) {
       if (currentAnim->frameNum > currentAnim->touchFrame) {
         // end rotation smuggle starts after touch
@@ -1244,6 +1257,7 @@ void Humanoid::Process() {
   // next frame
 
   animApplyBuffer.frameNum = currentAnim->frameNum;
+  animApplyBuffer.entryFrame = currentAnim->entryFrame;
 
   if (currentAnim->positions.size() > (unsigned int)currentAnim->frameNum) {
     // printf("size: %i\n", currentAnim->positions.size());
@@ -1296,6 +1310,47 @@ bool Humanoid::MobileMovementRetarget() const {
   return angle>.08f; // Retarget pure movement after the third frame.
 }
 // UFG_MOBILE_RETARGET_METHOD_END
+// 2027.54: he plays the ball under the thumb (touch controls, open play).
+bool Humanoid::MobileDirectTouch() const {
+  auto* footballer=dynamic_cast<Player*>(player);
+  auto* human=footballer?dynamic_cast<HumanController*>(footballer->GetExternalController()):nullptr;
+  return human&&human->GetHIDevice()&&human->GetHIDevice()->GetDeviceType()==e_HIDeviceType_Touch&&
+      match->IsInPlay()&&!match->IsInSetPiece()&&!match->GetPause()&&!match->GetBallRetainer();
+}
+// 2027.54: the clips of a kick start with a step and a long back-swing (contact after 270-350 ms).
+// Under the thumb the clip is entered later in the back-swing, at most 120 ms, and never past a
+// turn of the body; the pose blends in from the run (Animation::Apply, entryFrame).
+int Humanoid::MobileKickEntry(Animation* anim, e_FunctionType type, int touchFrame) const {
+  if((type!=e_FunctionType_ShortPass&&type!=e_FunctionType_LongPass&&type!=e_FunctionType_HighPass&&
+      type!=e_FunctionType_Shot)||!MobileDirectTouch())return 0;
+  int entry=ufg::MobileKickEntryFrame(touchFrame);
+  if(entry<=0||anim->GetVariable("touch_bodypart").find("foot")==std::string::npos)return 0;
+  Quaternion rotation;Vector3 position;radian x,y,first,z;
+  anim->GetKeyFrame("player",0,rotation,position);rotation.GetAngles(x,y,first);
+  for(;entry>0;--entry){
+    anim->GetKeyFrame("player",entry,rotation,position);rotation.GetAngles(x,y,z);
+    if(std::fabs(ModulateIntoRange(-pi,pi,z-first))<.22f)break;
+  }
+  return entry;
+}
+// 2027.54: may the stick replace the trap / dribble touch being played? (mobiledribble.hpp)
+bool Humanoid::MobileTouchRetarget() const {
+  const auto type=currentAnim->functionType;
+  if((type!=e_FunctionType_Trap&&type!=e_FunctionType_BallControl)||currentAnim->touchFrame<0||
+      !MobileDirectTouch()||!currentAnim->anim->GetVariable("incoming_special_state").empty()||
+      !currentAnim->anim->GetVariable("outgoing_special_state").empty())return false;
+  auto* human=static_cast<HumanController*>(player->GetExternalController());
+  const Vector3 stick=human->GetHIDevice()->GetDirection().Get2D();
+  if(human->GetActionMode()==2||stick.GetLength()<=.15f)return false;
+  const auto& asked=currentAnim->originatingCommand;
+  const float angle=stick.GetAngle2D(asked.desiredDirection);
+  if(currentAnim->frameNum<currentAnim->touchFrame)
+    return ufg::MobileTouchMayBeRechosen(currentAnim->frameNum,currentAnim->touchFrame,angle);
+  return match->GetLastTouchPlayer()==player&&
+      (match->GetBall()->Predict(0).Get2D()-spatialState.position).GetLength()<3.5f&&
+      ufg::MobileTailLeaves(currentAnim->frameNum-currentAnim->touchFrame,angle,
+                            human->GetFloatVelocity()-asked.desiredVelocityFloat);
+}
 bool Humanoid::MobileRecoveryKickReady() const {
   auto* footballer=dynamic_cast<Player*>(player);
   auto* human=footballer?dynamic_cast<HumanController*>(footballer->GetExternalController()):nullptr;
@@ -1664,7 +1719,7 @@ void Humanoid::SelectRetainAnim() {
   currentAnim->positions.clear();
   currentAnim->anim = anims->GetAnim(*dataSet.begin());
   currentAnim->id = *dataSet.begin();
-  currentAnim->frameNum = 0;
+  currentAnim->frameNum = currentAnim->entryFrame = 0;
   currentAnim->touchFrame = -1;
   currentAnim->fullActionSmuggle = Vector3(0);
   currentAnim->actionSmuggle = Vector3(0);
@@ -1767,7 +1822,14 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     const auto stick=command.desiredDirection.GetNormalized();
     if(ufg::MobileDribbleNeedsPickup(toBall.GetLength(),stick.GetDotProduct(toBall.GetNormalized(stick))))return false;
   }
-  if (localInterruptAnim == e_InterruptAnim_ReQueue && !(command.desiredFunctionType==e_FunctionType_Movement&&MobileMovementRetarget())) { // UFG_MOBILE_RETARGET_GATE
+  const bool touchRetarget = localInterruptAnim == e_InterruptAnim_ReQueue &&
+      (command.desiredFunctionType == e_FunctionType_BallControl ||
+       command.desiredFunctionType == e_FunctionType_Trap ||
+       command.desiredFunctionType == e_FunctionType_Movement) && MobileTouchRetarget();
+  // Before the contact only another touch may replace the touch, never a plain run.
+  if (touchRetarget && TouchPending() && command.desiredFunctionType == e_FunctionType_Movement)
+    return false;
+  if (localInterruptAnim == e_InterruptAnim_ReQueue && !touchRetarget && !(command.desiredFunctionType==e_FunctionType_Movement&&MobileMovementRetarget())) { // UFG_MOBILE_RETARGET_GATE
     float focusDistance =
         (match->GetDesignatedPossessionPlayer()->GetPosition() - spatialState.position).GetLength();
 
@@ -1883,6 +1945,14 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     query.byOutgoingBallDirection = true;
     query.outgoingBallDirection =
         command.touchInfo.desiredDirection.GetRotated2D(-spatialState.angle);
+    if (match->GetBallRetainer() != player) {
+      const bool pass = query.functionType == e_FunctionType_ShortPass ||
+                        query.functionType == e_FunctionType_HighPass;
+      if (pass || query.functionType == e_FunctionType_Shot) {
+        query.ownFoot = player->GetPlayerData()->IsLeftFooted() ? "left_foot" : "right_foot";
+        query.ownFootDeviation = (pass ? .17f : .12f) * pi;
+      }
+    }
   }
 
   query.byIncomingVelocity = true;
@@ -2373,6 +2443,35 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
 #endif
   }
 
+  // 2027.54: he kicks with his own foot when one of its clips reaches the ball, with the other
+  // one when it does not (GetBestCheatableAnimID takes the first clip that reaches it). The
+  // foot used to be decided by the alphabet: every pass was right-footed, every shot left-footed.
+  if (match->GetBallRetainer() != player &&
+      (command.desiredFunctionType == e_FunctionType_ShortPass ||
+       command.desiredFunctionType == e_FunctionType_LongPass ||
+       command.desiredFunctionType == e_FunctionType_HighPass ||
+       command.desiredFunctionType == e_FunctionType_Shot)) {
+    const std::string other = player->GetPlayerData()->IsLeftFooted() ? "right_" : "left_";
+    const auto weak = std::stable_partition(dataSet.begin(), dataSet.end(), [this, &other](int id) {
+      return anims->GetAnim(id)->GetVariable("touch_bodypart").compare(0, other.size(), other) != 0;
+    });
+    if (command.touchInfo.desiredPower != 0.0f) {
+      // his own foot: the clips made for this direction first, then the nearest ones
+      const Vector3 out = command.touchInfo.desiredDirection.GetRotated2D(-spatialState.angle)
+                              .Get2D()
+                              .GetNormalized(Vector3(0, -1, 0));
+      const auto beyond = [this, &out](int id) {
+        const Animation* anim = anims->GetAnim(id);
+        const Vector3 made =
+            GetVectorFromString(anim->GetVariable("balldirection")).Get2D().GetNormalized(out);
+        return std::max(0.0f,
+                        float(std::fabs(out.GetAngle2D(made))) - AllowedBallDirectionDeviation(anim));
+      };
+      std::stable_sort(dataSet.begin(), weak,
+                       [&beyond](int a, int b) { return beyond(a) < beyond(b); });
+    }
+  }
+
   /*
   DataSet::iterator iter = dataSet.begin();
   while (iter != dataSet.end()) {
@@ -2554,6 +2653,18 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     currentAnim->anim = anims->GetAnim(selectedAnimID);
     currentAnim->id = selectedAnimID;
     CountAnimUsage(currentAnim->anim);
+#if defined(__ANDROID__) && !defined(__aarch64__)
+    static const bool footDebug = std::getenv("UFG_FOOT_DEBUG") != nullptr;
+    if (footDebug && match->GetBallRetainer() != player &&
+        command.desiredFunctionType >= e_FunctionType_ShortPass &&
+        command.desiredFunctionType <= e_FunctionType_Shot)
+      SDL_Log("[foot] type=%d prefers=%s kicks=%s clip=%s player=%s", int(command.desiredFunctionType),
+              player->GetPlayerData()->IsLeftFooted() ? "left" : "right",
+              anims->GetAnim(selectedAnimID)->GetVariable("touch_bodypart").c_str(),
+              (anims->GetAnim(selectedAnimID)->GetName() + " touch=" +
+               std::to_string(touchFrame_tmp - currentAnim->entryFrame)).c_str(),
+              player->GetPlayerData()->GetLastName().c_str());
+#endif
     // 2027.26 diagnostics: UFG_KEEPER_DEBUG=1 prints which throw a keeper uses from the hands.
     static const bool keeperDebug = std::getenv("UFG_KEEPER_DEBUG") != nullptr;
     if (keeperDebug && match->GetBallRetainer() == player &&
@@ -2565,7 +2676,16 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
     currentAnim->functionType =
         command
             .desiredFunctionType;  // StringToFunctionType(currentAnim->anim->GetVariable("type"));
-    currentAnim->frameNum = 0;
+    currentAnim->entryFrame =
+        touchFrame_tmp > 0
+            ? MobileKickEntry(currentAnim->anim, command.desiredFunctionType, touchFrame_tmp)
+            : 0;
+    currentAnim->frameNum = currentAnim->entryFrame;
+    if (currentAnim->entryFrame > 0 && int(positions_tmp.size()) > currentAnim->entryFrame) {
+      const Vector3 skipped = positions_tmp.at(currentAnim->entryFrame).Get2D();
+      for (auto& position : positions_tmp)
+        position -= skipped;
+    }
     currentAnim->touchFrame = touchFrame_tmp;
     currentAnim->originatingInterrupt = localInterruptAnim;
     currentAnim->radiusOffset = radiusOffset_tmp;
@@ -2871,7 +2991,8 @@ signed int Humanoid::GetBestCheatableAnimID(
     const Vector3& desiredBodyDirectionRel, std::vector<Vector3>& positions_ret,
     int& animTouchFrame_ret, float& radiusOffset_ret, Vector3& touchPos_ret,
     Vector3& fullActionSmuggle_ret, Vector3& actionSmuggle_ret, radian& rotationSmuggle_ret,
-    float hasteFactor, e_InterruptAnim localInterruptAnim, bool preferPassAndShot) const {
+    float hasteFactor, e_InterruptAnim localInterruptAnim, bool preferPassAndShot,
+    bool quicker) const {
   // never allow touchanims when someone else is holding the ball in his/her hands
   if (match->GetBallRetainer() != 0 && match->GetBallRetainer() != player)
     return -1;
@@ -2905,7 +3026,10 @@ signed int Humanoid::GetBestCheatableAnimID(
 
   Vector3 dud;
 
+  // 2027.54: the thumb may ask for a second touch (or a pass) right after the first one.
+  const bool directTouch = MobileDirectTouch() && match->GetLastTouchPlayer() == player;
   bool found = false;
+  int entryFrame = 0;
   while (iter != sortedDataSet.end() && found == false) {
     Animation* anim = anims->GetAnim(*iter);
     bool isBase = (anim->GetVariable("baseanim").compare("true") == 0);
@@ -2968,9 +3092,14 @@ signed int Humanoid::GetBestCheatableAnimID(
       // touchNum: %i, totalTouches: %i, defaultTouchFrame: %i\n", anim->GetName().c_str(),
       // animTouchFrame, touchIDs[touchNum], touchNum, totalTouches, defaultTouchFrame);
 
+      const int entry = MobileKickEntry(anim, functionType, animTouchFrame);
+      const Vector3 skipped =
+          entry > 0 ? positions_ret.at(entry).Get2D().GetRotated2D(-spatialState.angle) : Vector3(0);
+      const int touchTime_ms = (animTouchFrame - entry) * 10;
+
       // out of bounds?
       if (match->GetBallRetainer() != player) {
-        Vector3 absBallPos = match->GetBall()->Predict(animTouchFrame * 10);
+        Vector3 absBallPos = match->GetBall()->Predict(touchTime_ms);
         if (fabs(absBallPos.coords[0]) > pitchHalfW + lineHalfW + 0.11f ||
             fabs(absBallPos.coords[1]) > pitchHalfH + lineHalfW + 0.11f) {
           touchNum++;
@@ -2989,14 +3118,14 @@ signed int Humanoid::GetBestCheatableAnimID(
           animTouchFrame);  // already anim space so no: .GetRotated2D(-spatialState.angle);
 
       Vector3 ballPos, ballMovement;
-      ballPos = currentMentalImage->GetBallPrediction(animTouchFrame * 10);
-      ballMovement = (currentMentalImage->GetBallPrediction(animTouchFrame * 10 + 10) -
-                      currentMentalImage->GetBallPrediction(animTouchFrame * 10)) *
+      ballPos = currentMentalImage->GetBallPrediction(touchTime_ms);
+      ballMovement = (currentMentalImage->GetBallPrediction(touchTime_ms + 10) -
+                      currentMentalImage->GetBallPrediction(touchTime_ms)) *
                      100.0f;
       ballPos = (ballPos - spatialState.position).GetRotated2D(-spatialState.angle);
       ballMovement = ballMovement.GetRotated2D(-spatialState.angle);
 
-      bodyPos = positions_ret.at(animTouchFrame).GetRotated2D(-spatialState.angle);
+      bodyPos = positions_ret.at(animTouchFrame).GetRotated2D(-spatialState.angle) - skipped;
       bodyPos.coords[2] = 0;
 
       anim->GetKeyFrame("player", animTouchFrame, animBodyRot, animBodyPos);
@@ -3014,6 +3143,7 @@ signed int Humanoid::GetBestCheatableAnimID(
         animBallPos = (animBallPos - animBodyPos) +
                       positions_ret.at(animTouchFrame).GetRotated2D(-spatialState.angle);
       }
+      animBallPos -= skipped;
       animBallPos.coords[2] = animBallHeight * (playerHeight / defaultPlayerHeight);
 
       // now pick the ballPos from the previous 9ms that is closest to animBallPos. this is to
@@ -3147,12 +3277,25 @@ signed int Humanoid::GetBestCheatableAnimID(
 
         // just touched ball
         float lastTouchBias = curve(
-            player->GetLastTouchBias(600, match->GetActualTime_ms() + animTouchFrame * 10), 1.0f);
+            player->GetLastTouchBias(directTouch ? ufg::MobileSecondTouchDecay : 600,
+                                     match->GetActualTime_ms() + touchTime_ms),
+            1.0f);
         if (lastTouchBias > 0.0f) {
           float factor = 1.0f - lastTouchBias * 0.97f *
                                     (1.0f - player->GetStat("technical_ballcontrol") * 0.1f);
           radiusFactor *= factor;
           radiusCheatOffset *= factor;
+        }
+
+        // 2027.54: he adjusts his last step to have the ball on his own foot; with time on the
+        // ball (a long pass, a shot) more than for a quick short one.
+        if (functionType == e_FunctionType_ShortPass || functionType == e_FunctionType_LongPass ||
+            functionType == e_FunctionType_HighPass || functionType == e_FunctionType_Shot) {
+          const std::string& part = anim->GetVariable("touch_bodypart");
+          const char* own = player->GetPlayerData()->IsLeftFooted() ? "left_foot" : "right_foot";
+          if (part == own)
+            radiusCheatOffset += (functionType == e_FunctionType_ShortPass ? .38f : .42f) *
+                                 (1.0f - .5f * std::max(lastTouchBias, 0.0f));
         }
 
         bool debug = false;
@@ -3174,6 +3317,7 @@ signed int Humanoid::GetBestCheatableAnimID(
           bestActionSmuggleVec2D = actionSmuggleVec2D;
           bestTouchMovementAbs = touchMovement.GetRotated2D(spatialState.angle);
           animTouchFrame_ret = animTouchFrame;
+          entryFrame = entry;
           radiusOffset_ret = 1000.0f;  // radiusOffset; todo? is this still in use?
         }
       }
@@ -3182,8 +3326,55 @@ signed int Humanoid::GetBestCheatableAnimID(
     iter++;
   }
 
+  // 2027.54: several clips often do the same job and only differ in the length of the wind-up
+  // (contact after 100 to 330 ms); the first of the list won. Under the thumb the one that meets
+  // the ball first wins: the same foot for a kick, the same way out for a touch.
+  if (found && !quicker && animTouchFrame_ret > ufg::MobileQuickContactFrames &&
+      MobileDirectTouch() &&
+      (functionType == e_FunctionType_ShortPass || functionType == e_FunctionType_HighPass ||
+       functionType == e_FunctionType_Shot || functionType == e_FunctionType_BallControl)) {
+    const bool kick = functionType != e_FunctionType_BallControl;
+    const Animation* chosen = anims->GetAnim(bestAnimID);
+    const std::string key = kick ? "touch_bodypart" : "quadrant_id";
+    const std::string same = chosen->GetVariable(key.c_str());
+    DataSet quick;
+    for (DataSet::const_iterator other = sortedDataSet.begin(); other != sortedDataSet.end();
+         ++other) {
+      const Animation* anim = anims->GetAnim(*other);
+      const int touch = atoi(anim->GetVariable("touchframe").c_str());
+      if (touch + 3 <= animTouchFrame_ret && touch >= ufg::MobileShortestContactFrames &&
+          anim->GetVariable(key.c_str()) == same)
+        quick.push_back(*other);
+    }
+    std::stable_sort(quick.begin(), quick.end(), [this](int a, int b) {
+      return atoi(anims->GetAnim(a)->GetVariable("touchframe").c_str()) <
+             atoi(anims->GetAnim(b)->GetVariable("touchframe").c_str());
+    });
+    if (!quick.empty()) {
+      std::vector<Vector3> positions;
+      int touchFrame = -1;
+      float radius = 0.f;
+      Vector3 touchPos, fullSmuggle, smuggle;
+      radian rotation = 0;
+      const int id = GetBestCheatableAnimID(
+          quick, useDesiredMovement, desiredDirection, desiredVelocityFloat,
+          useDesiredBodyDirection, desiredBodyDirectionRel, positions, touchFrame, radius, touchPos,
+          fullSmuggle, smuggle, rotation, hasteFactor, localInterruptAnim, preferPassAndShot, true);
+      if (id != -1) {
+        positions_ret = positions;
+        animTouchFrame_ret = touchFrame;
+        radiusOffset_ret = radius;
+        touchPos_ret = touchPos;
+        fullActionSmuggle_ret = fullSmuggle;
+        actionSmuggle_ret = smuggle;
+        rotationSmuggle_ret = rotation;
+        return id;
+      }
+    }
+  }
+
   if (found) {
-    touchPos_ret = currentMentalImage->GetBallPrediction(animTouchFrame_ret * 10);
+    touchPos_ret = currentMentalImage->GetBallPrediction((animTouchFrame_ret - entryFrame) * 10);
 
     fullActionSmuggle_ret = bestActionSmuggleVec2D.GetRotated2D(spatialState.angle);
     actionSmuggle_ret = fullActionSmuggle_ret;
@@ -3441,6 +3632,14 @@ Vector3 Humanoid::GetBestPossibleTouch(const Vector3& desiredTouch, e_FunctionTy
                                   .GetRotated2D(startAngle + currentAnim->rotationSmuggleOffset);
   if (animBallDirection.GetLength() > 0.01f) {
     float bias = clamp(randomRotation * 1.5f, 0.0f, 1.0f);
+    // 2027.54: a clip of his own foot may serve a wider angle than it was made for; the error of
+    // a hurried kick must not grow with it.
+    const radian off = resultTouch.Get2D()
+                           .GetNormalized(animBallDirection)
+                           .GetAngle2D(animBallDirection.Get2D().GetNormalized(Vector3(0, -1, 0)));
+    const float allowed = AllowedBallDirectionDeviation(currentAnim->anim);
+    if (std::fabs(off) > allowed)
+      animBallDirection.Rotate2D(off > 0 ? off - allowed : off + allowed);
     Vector3 nativeTouch =
         animBallDirection.GetNormalized(resultTouch).Get2D() * resultTouch.GetLength() +
         resultTouch * Vector3(0, 0, 1);
