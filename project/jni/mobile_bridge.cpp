@@ -155,7 +155,9 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_UFGActivity_nativeControlS
          (ufg::mobileClearance.load() ? 4 : 0) |
          // 2027.33: 8 = aimed corner (shows "Смена вида"), 16 = broadcast view chosen
          (ufg::SetPieceAimLive() && ufg::setPieceAimKind.load() == 1 ? 8 : 0) |
-         (ufg::cornerViewWide.load() ? 16 : 0);
+         (ufg::cornerViewWide.load() ? 16 : 0) |
+         // 2027.60: a tap of Press reaches the ball now
+         (ufg::tackleReady.load() ? 32 : 0);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_libsdl_app_UFGActivity_nativePlayerMarker(JNIEnv* env, jclass, jfloatArray output) {

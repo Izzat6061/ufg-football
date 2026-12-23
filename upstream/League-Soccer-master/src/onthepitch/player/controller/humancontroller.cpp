@@ -15,6 +15,7 @@
 #endif
 #include "../../mobilecontrol.hpp"
 #include "../../strike.hpp"
+#include "../humanoid/humanoid_utils.hpp"
 #include "../../mobilepassassist.hpp"
 #include "mobile_runtime.hpp"
 #include "../../mobilevectors.hpp"
@@ -512,13 +513,17 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
     bool keepCurrentBodyDirection = false;
     // sidestep dribble disabled for now, too quirky: if (hid->GetButton(e_ButtonFunction_Dribble))
     // keepCurrentBodyDirection = true;
-    // Keep native reception fallbacks after the buffered pass/shot.
-    _BallControlCommand(commandQueue, idleTurnToOpponentGoal, knockOn,
-                        hid->GetDeviceType() != e_HIDeviceType_Touch,
-                        keepCurrentBodyDirection);
+    // Keep native reception fallbacks after the buffered pass/shot. 2027.60: not at a ball that lies
+    // at an opponent's feet, he runs where the stick says until he is told to tackle.
+    const bool atFeet = AI_BallAtOpponentsFeet(match, team->GetID()) != nullptr;
+    if (!atFeet) {
+      _BallControlCommand(commandQueue, idleTurnToOpponentGoal, knockOn,
+                          hid->GetDeviceType() != e_HIDeviceType_Touch,
+                          keepCurrentBodyDirection);
 
-    // trap?
-    _TrapCommand(commandQueue, idleTurnToOpponentGoal, knockOn);
+      // trap?
+      _TrapCommand(commandQueue, idleTurnToOpponentGoal, knockOn);
+    }
 
     // reload original input
     if (actionMode == 2) {
@@ -526,17 +531,33 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
       inputVelocityFloat = inputVelocitySave2;
     }
 
-    // interfere?
-    bool byAnyMeans = false;
-    // 2027.53: a held Press stabs at the ball only when the stick does not lead away from it.
+    // interfere? 2027.60: the tackle belongs to the player. A tap of Press goes for the ball at the
+    // opponent's feet; without it only a loose ball is played (a held Press more eagerly, unless
+    // the stick leads away from it).
     const Vector3 pressToBall = match->GetBall()->Predict(60).Get2D() - player->GetPosition().Get2D();
     const bool pressHeld = hid->GetButton(e_ButtonFunction_Pressure);
-    if (pressHeld)
-      byAnyMeans = true;
-    if(!containmentTarget && (!pressHeld || ufg::PressMayTackle(hid->GetDirection(), pressToBall))) {
-      if(byAnyMeans)_InterfereCommand(commandQueue, true);
-      else _InterfereCommand(commandQueue, false);
-    }
+    if (tackleOpen) {
+      const Vector3 savedDirection = inputDirection;
+      const float savedVelocity = inputVelocityFloat;
+      inputDirection = pressToBall.GetNormalized(player->GetDirectionVec());
+      inputVelocityFloat = clamp(savedVelocity, walkVelocity, CastPlayer()->GetMaxVelocity());
+      _InterfereCommand(commandQueue, true);
+      // The clips of the stab only reach a ball ahead of him; to the side and close to his feet he
+      // uses the inside of the foot (the clips of the first touch).
+      for (e_FunctionType type : {e_FunctionType_Trap, e_FunctionType_BallControl}) {
+        PlayerCommand command;
+        command.desiredFunctionType = type;
+        command.useDesiredMovement = true;
+        command.desiredDirection = inputDirection;
+        command.desiredVelocityFloat = std::min(inputVelocityFloat, dribbleVelocity);
+        if (match->GetBallRetainer() == nullptr)
+          commandQueue.push_back(command);
+      }
+      inputDirection = savedDirection;
+      inputVelocityFloat = savedVelocity;
+    } else if (!containmentTarget && !atFeet &&
+               (!pressHeld || ufg::PressMayTackle(hid->GetDirection(), pressToBall)))
+      _InterfereCommand(commandQueue, pressHeld);
   }
 
   // movement
@@ -544,23 +565,18 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
   bool extraHaste = false;
   if (!IsSuperCancelling()) {
     if (actionMode != 2 && hid->GetButton(e_ButtonFunction_Pressure)) {
-      forceMagnet = true;
-      extraHaste = true;
+      forceMagnet = extraHaste = !AI_BallAtOpponentsFeet(match, team->GetID());
       // 2027.6: holding Press sends only the selected player. A second (AI) team-mate joins
       // only while the Press button is dragged up (team pressure, as in eFootball), shown by
       // the helper ring. Before, every press of more than 0.35 s brought two players.
       const unsigned long now = match->GetActualTime_ms();
       const Player* carrier = match->GetDesignatedPossessionPlayer();
-      if (!hid->GetPreviousButtonState(e_ButtonFunction_Pressure) || mobilePressHeldSince == 0)
-        mobilePressHeldSince = now;
       if (carrier && carrier->GetTeamID() != team->GetID() && match->IsInPlay() &&
           !match->IsInSetPiece() && hid->GetButton(e_ButtonFunction_TeamPressure) &&
           now >= mobilePressHelperNext) {
         team->GetController()->ApplyTeamPressure();
         mobilePressHelperNext = now + 250;
       }
-    } else {
-      mobilePressHeldSince = 0;
     }
     if (actionMode == 2) {
       forceMagnet = true;
@@ -572,24 +588,60 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
   bool pressRun = false;
   ufg::MobilePressMove press;
   Vector3 pressLookAt;
-  if (!containmentTarget && actionMode != 2 && hid->GetButton(e_ButtonFunction_Pressure) &&
-      match->IsInPlay() && !match->IsInSetPiece()) {
+  if (!containmentTarget && actionMode != 2 &&
+      (tackleOpen || hid->GetButton(e_ButtonFunction_Pressure)) && match->IsInPlay() && !match->IsInSetPiece()) {
     Player* carrier = match->GetDesignatedPossessionPlayer();
-    if (carrier && carrier->GetTeamID() != team->GetID() && carrier->HasPossession() &&
-        (carrier->GetPosition() - player->GetPosition()).Get2D().GetLength() > 1.1f) {
-      std::vector<ufg::MobilePressOpponent> opponents;
-      std::vector<Player*> active;
-      match->GetActiveTeamPlayers(abs(team->GetID() - 1), active);
-      for (Player* opponent : active)
-        opponents.push_back(
-            {opponent->GetPosition(), opponent->GetMovement(), opponent == carrier});
-      press = ufg::ResolveMobilePressMovement(
-          player->GetPosition(), player->GetDirectionVec(), hid->GetDirection(),
-          hid->GetButton(e_ButtonFunction_Sprint), Vector3(pitchHalfW * team->GetSide(), 0, 0),
-          opponents.data(), opponents.size(), walkVelocity, CastPlayer()->GetMaxVelocity());
-      // He watches the man he runs at; a run of his own is watched along the way.
-      pressLookAt = press.target >= 0 ? opponents[press.target].position
-                                      : player->GetPosition() + press.direction * 10.f;
+    if (carrier && carrier->GetTeamID() != team->GetID() &&
+        (carrier->HasPossession() || AI_BallAtOpponentsFeet(match, team->GetID()))) {
+      const Vector3 ownGoal(pitchHalfW * team->GetSide(), 0, 0);
+      const float gap = (carrier->GetPosition() - player->GetPosition()).Get2D().GetLength();
+      const auto& picture = team->GetController()->GetPressPicture();
+      if (tackleOpen) {
+        // The step into the tackle: to where the ball will be when he gets there.
+        const Vector3 self = player->GetPosition().Get2D(), run = player->GetMovement().Get2D();
+        Vector3 way = match->GetBall()->Predict(40).Get2D() - self;
+        for (int ms = 80; ms <= 480; ms += 80) {
+          way = match->GetBall()->Predict(ms).Get2D() - self;
+          if (ufg::RunnerTime(self, run, CastPlayer()->GetMaxVelocity(), self + way, 0.f) <= (ms + 60) * .001f)
+            break;
+        }
+        press.direction = way.GetNormalized(player->GetDirectionVec());
+        press.velocity = CastPlayer()->GetMaxVelocity();
+        press.magnet = 1.f;
+        pressLookAt = match->GetBall()->Predict(40).Get2D();
+      } else if (assisted) {
+        // Near him: the stick with the soft assist.
+        press.direction = assistDirection;
+        press.velocity = assistVelocity;
+        pressLookAt = carrier->GetPosition();
+      } else if (gap < 4.f && hid->GetDirection().Get2D().GetLength() <= ufg::kPressStickDeadzone) {
+        // The thumb rests: he stands him up a step away, between him and the goal.
+        const Vector3 way = (ownGoal - carrier->GetPosition()).Get2D().GetNormalized(Vector3(0));
+        const ufg::PressMove move = ufg::MoveToSpot(
+            player->GetPosition(), carrier->GetPosition().Get2D() + way * 1.15f, carrier->GetMovement(),
+            player->GetDirectionVec(), CastPlayer()->GetMaxVelocity());
+        press.direction = move.direction;
+        press.velocity = move.velocity;
+        press.magnet = 1.f;
+        pressLookAt = carrier->GetPosition();
+      } else {
+        std::array<ufg::MobilePressOpponent, 11> opponents;
+        std::size_t count = 0;
+        for (int i = 0; i < picture.theirs.count; i++) {
+          const ufg::PressMan& man = picture.theirs.man[i];
+          opponents[count++] = {man.position, man.velocity, man.id == carrier->GetID()};
+        }
+        press = ufg::ResolveMobilePressMovement(
+            player->GetPosition(), player->GetDirectionVec(), hid->GetDirection(),
+            hid->GetButton(e_ButtonFunction_Sprint), ownGoal, opponents.data(), count, walkVelocity,
+            CastPlayer()->GetMaxVelocity());
+        // He watches the man he runs at; a run of his own is watched along the way.
+        pressLookAt = press.target >= 0 ? opponents[press.target].position
+                                        : player->GetPosition() + press.direction * 10.f;
+      }
+      // After a tackle that found no ball he has to find his balance first.
+      if (match->GetActualTime_ms() < tackleMissedUntil)
+        press.velocity = std::min(press.velocity, CastPlayer()->GetMaxVelocity() * .55f);
       pressRun = true;
     }
   }
@@ -608,7 +660,16 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
     command.desiredLookAt = pressLookAt;
     commandQueue.push_back(command);
   }
-  else {mobileContainmentCarrier=-1;_MovementCommand(commandQueue, forceMagnet, extraHaste);}
+  else {
+    mobileContainmentCarrier=-1;
+    if (assisted && actionMode != 2) {
+      inputDirection = assistDirection;
+      inputVelocityFloat = assistVelocity;
+    }
+    if (match->GetActualTime_ms() < tackleMissedUntil)
+      inputVelocityFloat = std::min(inputVelocityFloat, CastPlayer()->GetMaxVelocity() * .55f);
+    _MovementCommand(commandQueue, forceMagnet, extraHaste);
+  }
 
   if (commandQueue.size() > 0) {
     PlayerCommand& command = commandQueue.at(commandQueue.size() - 1);
@@ -685,6 +746,8 @@ void HumanController::Process() {
   mobileSprintCut.Update(matchTimeForCut,touch&&hid->GetButton(e_ButtonFunction_Sprint),
       match->IsInPlay()&&!match->IsInSetPiece()&&CastPlayer()->HasPossession()&&hid->GetDirection().GetLength()>.15f,cutDot);
   _UpdateMobileDefence(_MobileContainmentTarget());
+  _UpdateTackle();
+  _UpdateSoftAssist();
 
   const PlayerSwitchMode switchMode = ReadConfiguredPlayerSwitchMode(*GetConfiguration());
   const bool fullyManualSwitching = switchMode == PlayerSwitchMode::FullyManual;
@@ -1085,6 +1148,102 @@ int HumanController::GetMobileDefenceMode() const{
   return carrier&&carrier->IsActive()&&carrier->GetTeamID()!=team->GetID()?1:0;
 }
 
+void HumanController::_UpdateTackle() {
+  const unsigned long now = match->GetActualTime_ms();
+  tackleInReach = false;
+  Player* carrier = match->GetDesignatedPossessionPlayer();
+  if (!match->IsInPlay() || match->IsInSetPiece() || match->GetPause() || actionMode == 2 || !carrier ||
+      carrier->GetTeamID() == team->GetID()) {
+    tackleOpen = false;
+    return;
+  }
+  const ufg::PressingConfig& c = ufg::Pressing;
+  const Vector3 ball = match->GetBall()->Predict(60);
+  const Vector3 self = player->GetPosition().Get2D();
+  const float gap = (ball.Get2D() - self).GetLength();
+  const float soon = (match->GetBall()->Predict(250).Get2D() - self - player->GetMovement().Get2D() * .25f).GetLength();
+  const bool mayTap = now >= tackleMissedUntil && ball.coords[2] < 1.2f && gap < c.tackleReach;
+  tackleInReach = mayTap && std::min(soon, gap + .3f) < c.tackleSoon && AI_BallAtOpponentsFeet(match, team->GetID());
+  if (mayTap && !tackleOpen && hid->GetButton(e_ButtonFunction_Pressure) &&
+      !hid->GetPreviousButtonState(e_ButtonFunction_Pressure)) {
+    tackleOpen = true;
+    tackleClean = false;
+    tackleTap = now;
+    if (ufg::shotstats::Enabled())
+      printf("[tackle] t=%lu tap, ball %.2f m\n", now, gap);
+  }
+  // The leg is out and has not found the ball. A clip that is still on its way to it may finish.
+  const bool onItsWay = CastPlayer()->GetCurrentFunctionType() == e_FunctionType_Interfere &&
+                        CastPlayer()->TouchPending() && now - tackleTap < 900;
+  if (tackleOpen && now - tackleTap > (unsigned long)c.tackleWindow_ms && !onItsWay) {
+    tackleOpen = false;
+    // A ball that was passed on meanwhile is not a mistimed tackle.
+    if (AI_BallAtOpponentsFeet(match, team->GetID()))
+      tackleMissedUntil = now + (unsigned long)(c.tackleMiss_ms / CastPlayer()->GetCondition().timing);
+    if (ufg::shotstats::Enabled())
+      printf("[tackle] t=%lu %s, ball %.2f m\n", now, tackleMissedUntil > now ? "air" : "gone", gap);
+  }
+}
+
+bool HumanController::PlayTackle(Player* carrier, const Vector3& position, const Vector3& movement,
+                                 const Vector3& facing) {
+  if (!tackleOpen)
+    return false;
+  const unsigned long now = match->GetActualTime_ms();
+  const ufg::PressingConfig& c = ufg::Pressing;
+  ufg::TackleInput in;
+  in.man = position;
+  in.manVelocity = movement;
+  in.facing = facing;
+  in.carrier = carrier->GetPosition();
+  in.carrierVelocity = carrier->GetMovement();
+  in.ball = match->GetBall()->Predict(0);
+  in.seconds = (now - tackleTap) * .001f;
+  in.timing = CastPlayer()->GetCondition().timing;
+  in.tackle = CastPlayer()->GetStat("technical_standingtackle");
+  in.dribble = carrier->GetStat("technical_dribble");
+  const Vector3 run = in.carrierVelocity.Get2D();
+  const Vector3 wants = carrier->GetExternalController() ? carrier->GetExternalController()->GetDirection().Get2D()
+                                                         : carrier->GetDirectionVec().Get2D();
+  in.cutting = run.GetLength() > 1.f && wants.GetLength() > .3f && std::fabs(wants.GetAngle2D(run)) > .6f;
+  // The higher the level, the better the computer's man covers the ball.
+  if (!carrier->GetExternalController())
+    in.level = match->GetCpuProfile(carrier->GetTeamID()).tackle * .5f;
+  const float quality = ufg::TackleQuality(in);
+  tackleOpen = false;
+  tackleClean = quality >= c.tackleClean;
+  const bool won = quality >= c.tackleWins;
+  if (won)
+    CastPlayer()->SetTackleWinTime_ms(now);
+  else
+    tackleMissedUntil = now + (unsigned long)(c.tackleMiss_ms / in.timing);
+  if (ufg::shotstats::Enabled())
+    printf("[tackle] t=%lu %s q=%.2f\n", now, won ? tackleClean ? "clean" : "poked" : "beaten", quality);
+  return won;
+}
+
+// The stick with a little help near the man with the ball: smooth, a few degrees, never against it.
+void HumanController::_UpdateSoftAssist() {
+  Player* carrier = AI_BallAtOpponentsFeet(match, team->GetID());
+  assisted = false;
+  if (!carrier || hid->GetDeviceType() != e_HIDeviceType_Touch || match->GetPause() || actionMode == 2 ||
+      hid->GetDirection().Get2D().GetLength() <= ufg::kPressStickDeadzone || IsSuperCancelling() ||
+      _MobileContainmentTarget()) {
+    softAssist.Reset();
+    return;
+  }
+  _GetHidInput(assistDirection, assistVelocity);
+  assistDirection = assistDirection.Get2D().GetNormalized(player->GetDirectionVec());
+  if ((carrier->GetPosition() - player->GetPosition()).Get2D().GetLength() >= ufg::Pressing.assistRange) {
+    softAssist.Reset();
+    return;
+  }
+  assisted = true;
+  softAssist.Step(assistDirection, assistVelocity, player->GetPosition(), carrier->GetPosition(),
+                  carrier->GetMovement(), Vector3(pitchHalfW * team->GetSide(), 0, 0),
+                  hid->GetButton(e_ButtonFunction_Pressure), .01f);
+}
+
 void HumanController::_UpdateMobileDefence(Player* carrier){
   if(!carrier){mobileContainmentCarrier=-1;return;}
   const unsigned long now=match->GetActualTime_ms();
@@ -1121,14 +1280,9 @@ void HumanController::_MobileContainmentCommand(PlayerCommandQueue& commands,Pla
   const Vector3 offset=(ball-player->GetPosition()).Get2D();
   const float approach=std::clamp(-offset.GetDotProduct(relative)/std::max(.01f,relative.GetSquaredLength()),0.f,.2f);
   const float distance=(matchup?offset+relative*approach:offset).GetLength();
-  // 2027 jockey: the auto-tackle waits for an exposed ball - a loose touch (ball away from the
-  // carrier's feet) or a carrier turned away from our goal - instead of lunging at every touch
-  // and being skinned. Pressure remains the button for an active tackle.
-  const Vector3 carrierPos=carrier->GetPosition().Get2D();
-  const bool looseTouch=(ball.Get2D()-carrierPos).GetLength()>.80f;
-  const Vector3 towardGoal=(Vector3(pitchHalfW*team->GetSide(),0,0)-carrierPos).GetNormalized(Vector3(team->GetSide(),0,0));
-  const bool turnedAway=carrier->GetDirectionVec().Get2D().GetDotProduct(towardGoal)<-.2f;
-  const bool exposed=looseTouch||turnedAway||!carrier->HasPossession();
+  // 2027.60: he takes a loose ball by himself; the ball at the carrier's feet needs the tackle
+  // (a tap of Press).
+  const bool exposed=!AI_BallAtOpponentsFeet(match,team->GetID());
   if(distance<=reach&&ball.coords[2]<1.2f&&exposed){
     const Vector3 savedDirection=inputDirection;const float savedVelocity=inputVelocityFloat;
     inputDirection=mobileContainmentVelocity.GetNormalized(offset.GetNormalized(player->GetDirectionVec()));
@@ -1164,21 +1318,31 @@ bool HumanController::_AssistMobilePass(PlayerCommand& command) {
     team->GetActivePlayers(teammates);
     std::vector<Player*> opponents;
     match->GetTeam(1 - team->GetID())->GetActivePlayers(opponents);
-    const bool through = command.desiredFunctionType == e_FunctionType_LongPass||(mobileActionFlags&1024);
+    bool through = command.desiredFunctionType == e_FunctionType_LongPass||(mobileActionFlags&1024);
     if(through){
+      std::vector<Player*> mates;
+      for(Player* mate:teammates)if(mate!=player)mates.push_back(mate);
+      teammates.swap(mates);
       const int selected=ufg::SelectMobileThroughReceiver(player->GetPosition(),
           mobileActionStick.GetLength()>.15f?mobileActionDirection:Vector3(-team->GetSide(),0,0),
           mobileActionStick.GetLength(),mobileActionCharge,team->GetSide(),
-          ufg::MobileRunners(teammates),ufg::MobileRunners(opponents));
+          ufg::MobileRunners(teammates),ufg::MobileRunners(opponents),
+          match->GetBall()->GetWeatherWetness(),(mobileActionFlags&ufg::MobileLoftFlag)!=0);
 #ifdef __ANDROID__
       if(std::getenv("UFG_METRICS"))__android_log_print(ANDROID_LOG_INFO,"UFGThrough",
           "passer=%d receiver=%d charge=%.3f stick=%.3f distance=%.2f",
           player->GetID(),selected<0?-1:teammates[selected]->GetID(),mobileActionCharge,
           mobileActionStick.GetLength(),selected<0?0.f:(teammates[selected]->GetPosition()-player->GetPosition()).Get2D().GetLength());
 #endif
-      if(selected<0){mobileOneTouch.Clear();actionMode=0;gauge_ms=0;actionBufferTime_ms=0; mobilePassTarget = nullptr;return false;}
-      mobilePassTarget=teammates[selected];
-    }else{
+      if(selected>=0)mobilePassTarget=teammates[selected];
+      else{
+        // 2027.60: nobody to run in front of him (everybody is behind): an ordinary pass. The button
+        // did nothing at all here.
+        through=false;
+        if(command.desiredFunctionType==e_FunctionType_LongPass)command.desiredFunctionType=e_FunctionType_ShortPass;
+      }
+    }
+    if(!mobilePassTarget){
     float bestScore = 10000.0f;
     for (Player* candidate : teammates) {
       if (candidate == CastPlayer() || !candidate->IsActive()) continue;
@@ -1187,8 +1351,7 @@ bool HumanController::_AssistMobilePass(PlayerCommand& command) {
       if (distance < 1.0f) continue;
       const float alignment = offset.GetNormalized(0).GetDotProduct(mobileActionDirection);
       if (alignment < -0.15f) continue;  // safety must not reverse the user's intended side
-      const Vector3 target = through ? ufg::MobileThroughTarget(player->GetPosition(), candidate,
-          team->GetSide(), opponents) : candidate->GetPosition() + candidate->GetMovement() * 0.35f;
+      const Vector3 target = candidate->GetPosition() + candidate->GetMovement() * 0.35f;
       // 2027.31: the lane risk is the time race between the ball and each opponent (a short
       // pass was weighed at only 0.6 for a fully blocked corridor, so the ball in the stick's
       // direction went straight to the man in between); a blocked lane now costs about as much
@@ -1209,5 +1372,15 @@ bool HumanController::_AssistMobilePass(PlayerCommand& command) {
                     int(command.desiredFunctionType), mobileActionFlags,
                     mobilePassTarget ? mobilePassTarget->GetID() : -1);
   command.touchInfo.forcedTargetPlayer = mobilePassTarget;
+  // The runner sets off as soon as the button is let go, not when the ball is already past him.
+  if (mobilePassTarget && match->IsInPlay() && !match->IsInSetPiece() &&
+      (command.desiredFunctionType == e_FunctionType_LongPass || (mobileActionFlags & ufg::MobileThroughFlag))) {
+    std::vector<Player*> opponents;
+    match->GetTeam(1 - team->GetID())->GetActivePlayers(opponents);
+    team->OrderMobileThrough(CastPlayer(), mobilePassTarget,
+        ufg::MobileThroughPlanFor(match->GetBall()->Predict(0), mobilePassTarget, team->GetSide(), opponents,
+                                  mobileActionCharge, match->GetBall()->GetWeatherWetness(),
+                                  (mobileActionFlags & ufg::MobileLoftFlag) != 0).target);
+  }
   return true;
 }

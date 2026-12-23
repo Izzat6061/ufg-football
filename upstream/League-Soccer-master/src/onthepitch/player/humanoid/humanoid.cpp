@@ -707,6 +707,7 @@ void Humanoid::Process() {
 
         }  // else: just stick to original
 
+        const bool thumbPass = AI_IsTouchPlayer(CastPlayer());  // the next line hands the thumb over
         if (targetPlayer&&!(currentAnim->originatingCommand.modifier&e_PlayerCommandModifier_MobileLoftVector))
           team->SelectPlayer(targetPlayer);
         // if (targetPlayer) SetGreenDebugPilon(targetPlayer->GetPosition());
@@ -777,8 +778,15 @@ void Humanoid::Process() {
           const bool through=(mobileIntent.mobileInputFlags&ufg::MobileThroughFlag)!=0||currentAnim->functionType==e_FunctionType_LongPass;
           Vector3 target=targetPlayer->GetPosition()+targetPlayer->GetMovement()*.5f;
           if(mobileIntent.mobileTargetValid)target=mobileIntent.mobileTarget;  // aimed set piece
-          else if(through){std::vector<Player*> opponents;match->GetTeam(1-team->GetID())->GetActivePlayers(opponents);
-            target=ufg::MobileThroughTarget(origin,targetPlayer,team->GetSide(),opponents,mobileIntent.mobileInputCharge);}
+          else if(through&&!driven){
+            // Over the top: it comes down a few metres before the point where he takes it.
+            std::vector<Player*> opponents;match->GetTeam(1-team->GetID())->GetActivePlayers(opponents);
+            const auto plan=ufg::MobileThroughPlanFor(origin,targetPlayer,team->GetSide(),opponents,
+                mobileIntent.mobileInputCharge,match->GetBall()->GetWeatherWetness(),true);
+            const Vector3 way=(plan.target-origin).Get2D();
+            target=plan.target-way.GetNormalized(Vector3(0))*std::min(3.f,way.GetLength()*.12f);
+            team->KickedMobileThrough(CastPlayer(),targetPlayer,plan.target,plan.duration);
+          }
           BallPhysicsConfig physics;physics.wind=match->GetBall()->GetWeatherWind();physics.wetness=match->GetBall()->GetWeatherWetness();
           passGuideTarget=target;
           touchVec=ufg::MobileGesturePassVelocity(origin,target,driven,physics);
@@ -787,6 +795,27 @@ void Humanoid::Process() {
             const Vector3 spin=ufg::ProjectedKickSpin(match->GetBall()->GetSpinForKickProjection(),Vector3(unit.coords[1]*rate,unit.coords[0]*rate,zcurve),.9f*(1.f-bumpyRideBias));
             touchVec=ufg::MobileGesturePassVelocity(origin,target,driven,physics,spin);
           }
+        }
+        // 2027.60 the through ball along the ground: into the space in front of the runner, with the
+        // pace that lets both arrive together (mobilethroughpass.hpp).
+        const bool rollsThrough=thumbPass&&targetPlayer&&targetPlayer!=CastPlayer()&&
+            match->IsInPlay()&&!match->IsInSetPiece()&&!mobileIntent.mobileTargetValid&&bumpyRideBias<.5f&&
+            (currentAnim->originatingCommand.modifier&e_PlayerCommandModifier_MobileGesturePass
+                 ?(mobileIntent.mobileInputFlags&ufg::MobileDrivenFlag)!=0&&
+                      ((mobileIntent.mobileInputFlags&ufg::MobileThroughFlag)!=0||currentAnim->functionType==e_FunctionType_LongPass)
+                 :currentAnim->functionType==e_FunctionType_LongPass);
+        if(rollsThrough){
+          std::vector<Player*> opponents;match->GetTeam(1-team->GetID())->GetActivePlayers(opponents);
+          const auto plan=ufg::MobileThroughPlanFor(match->GetBall()->Predict(0),targetPlayer,team->GetSide(),
+              opponents,mobileIntent.mobileInputCharge,match->GetBall()->GetWeatherWetness());
+          passGuideTarget=plan.target;
+          static const bool log=std::getenv("UFG_PASS_LOG")!=nullptr;
+          if(log)fprintf(stderr,"[plan] lead %.1f after %.2f s, ball %.1f m at %.1f m/s, lane %.2f space %.2f behind %d cost %.2f, he runs %.1f (fwd %.1f)\n",
+              (plan.target-targetPlayer->GetPosition()).Get2D().GetLength(),plan.duration,
+              (plan.target-match->GetBall()->Predict(0)).Get2D().GetLength(),plan.speed,plan.laneRisk,plan.spaceSafety,
+              int(plan.behindLine),plan.cost,targetPlayer->GetMovement().GetLength(),targetPlayer->GetMovement().coords[0]*-team->GetSide());
+          touchVec=RollPass(plan.target,plan.duration,plan.speed,zcurve)*(1.f-bumpyRideBias)+currentBallVec*bumpyRideBias;
+          team->KickedMobileThrough(CastPlayer(),targetPlayer,plan.target,plan.duration);
         }
         // UFG_MOBILE_PASS_END
         if (!std::isfinite(touchVec.coords[0]) || !std::isfinite(touchVec.coords[1]) ||
@@ -1009,7 +1038,8 @@ void Humanoid::Process() {
                           CalculateOutgoingMovement(currentAnim->positions), currentAnim,
                           currentAnim->frameNum, spatialState, decayingPositionOffset, xRot, yRot);
         // UFG_CONTROLLED_TACKLE_BEGIN
-        const bool controlled = AI_IsActivePressure(CastPlayer()) &&
+        auto* tackler = dynamic_cast<HumanController*>(CastPlayer()->GetExternalController());
+        const bool controlled = (AI_IsActivePressure(CastPlayer()) || (tackler && tackler->WasCleanTackle())) &&
             match->GetBall()->Predict(0).coords[2] <= .5f &&
             (match->GetBall()->Predict(0).Get2D() - spatialState.position).GetLength() <= 1.45f;
         if (controlled) {
@@ -1446,6 +1476,37 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   return true;
 }
 
+// 2027.60: the kick with which the ball is at that point after that time, solved with the real ball
+// (spin, bounces, wind, wet grass); then the error of this player's foot.
+Vector3 Humanoid::RollPass(const Vector3& target, float seconds, float speed, float curl) {
+  Ball* ball = match->GetBall();
+  const Vector3 origin = ball->Predict(0);
+  const Vector3 way = (target - origin).Get2D();
+  const float distance = way.GetLength();
+  Vector3 aim = way;
+  const int when = int(clamp(seconds, .2f, 2.9f) * 100.f) * 10;
+  Vector3 kick = way.GetNormalized(Vector3(1, 0, 0)) * speed;
+  for (int i = 0; i < 5; i++) {
+    const Vector3 direction = aim.GetNormalized(Vector3(1, 0, 0));
+    kick = direction * speed;
+    const float turn = std::min(speed, 15.f) * 3.5f;  // the same forward spin as given after the kick
+    ball->SetMomentum(kick);
+    ball->SetRotation(direction.coords[1] * turn, direction.coords[0] * turn, curl, 1.f);
+    const Vector3 gap = (target - ball->Predict(when)).Get2D();
+    if (gap.GetLength() < .15f)
+      break;
+    const float along = gap.GetDotProduct(direction);
+    speed = clamp(speed + along / (seconds * .72f), 4.f, 26.f);
+    aim += gap - direction * along;
+  }
+  const float skill = clamp(.5f * player->GetStat("technical_shortpass") + .5f * player->GetStat("mental_vision"), 0.f, 1.f);
+  const float pressed = 1.f - NormalizedClamp(CastPlayer()->GetClosestOpponentDistance(), .7f, 2.4f);
+  const float off = (1.05f - skill) * (1.f + .8f * pressed) * NormalizedClamp(distance, 2.f, 20.f);
+  kick.Rotate2D((random(-1.f, 1.f) + random(-1.f, 1.f)) * .055f * off);
+  kick *= 1.f + (random(-1.f, 1.f) + random(-1.f, 1.f)) * .06f * off;
+  return kick;
+}
+
 bool Humanoid::CarrierShieldsBall() {
   switch (currentAnim->functionType) {
     case e_FunctionType_Shot:
@@ -1460,6 +1521,20 @@ bool Humanoid::CarrierShieldsBall() {
   if (CastPlayer()->GetFormationEntry().role == e_PlayerRole_GK || !match->IsInPlay() ||
       match->IsInSetPiece())
     return false;
+  // 2027.60 (pressingsystem.hpp): the ball at a man's feet is not taken by accident. The user wins
+  // it with his tackle, his team-mates leave it to him, and only the computer's own team plays by
+  // the chances below.
+  if (Player* victim = AI_BallAtOpponentsFeet(match, team->GetID())) {
+    if (auto* tackler = dynamic_cast<HumanController*>(CastPlayer()->GetExternalController()))
+      return !tackler->PlayTackle(victim, spatialState.position, spatialState.movement,
+                                  spatialState.directionVec);
+    if (team->GetController()->LeavesTackleToUser())
+      return true;
+    if (victim->GetExternalController() &&
+        CastPlayer()->GetPressClock().near <
+            ufg::Pressing.cpuSettles + match->GetCpuProfile(team->GetID()).reaction_ms * .001f)
+      return true;
+  }
   Player* carrier = match->GetTeam(1 - team->GetID())->GetDesignatedTeamPossessionPlayer();
   if (!carrier || !carrier->GetExternalController())
     return false;
@@ -1473,7 +1548,11 @@ bool Humanoid::CarrierShieldsBall() {
   const bool his = carrier->HasPossession() || freshWin ||
                    (match->GetLastTouchPlayer() == carrier &&
                     now - carrier->GetLastTouchTime_ms() < 700);
-  if (!his || ball.coords[2] > 0.5f || toBall.GetLength() > (freshWin ? 1.5f : 0.95f))
+  // 2027.60: at a run the ball is a stride ahead of him and still his, if he runs after it.
+  const Vector3 run = carrier->GetMovement().Get2D();
+  const bool follows = toBall.GetNormalized(Vector3(0)).GetDotProduct(run.GetNormalized(Vector3(0))) > .6f;
+  const float reach = freshWin ? 1.5f : .95f + (follows ? .045f * run.GetLength() : 0.f);
+  if (!his || ball.coords[2] > 0.5f || toBall.GetLength() > reach)
     return false;
   if (now < carrier->GetShieldUntil_ms() || currentAnim->functionType == e_FunctionType_Trip)
     return true;  // just beaten, or stumbling after a bump: he does not come away with the ball
@@ -1503,9 +1582,10 @@ bool Humanoid::MobileMovementRetarget() const {
       currentAnim->anim->GetVariable("outgoing_special_state")!="")return false;
   auto* human=dynamic_cast<HumanController*>(footballer->GetExternalController());
   if(!human||!human->GetHIDevice()||human->GetHIDevice()->GetDeviceType()!=e_HIDeviceType_Touch||human->GetActionMode()==2)return false;
+  if(human->IsTackling())return true;  // 2027.60: the leg goes out at once
   if(AI_IsActivePressure(footballer)){
     if(currentAnim->frameNum<1)return false;
-    const auto target=human->GetDirection().Get2D().GetNormalized(currentAnim->originatingCommand.desiredDirection);
+    const auto target=human->HasDefendingWay()?human->GetDefendingWay():human->GetDirection().Get2D().GetNormalized(currentAnim->originatingCommand.desiredDirection);
     const bool slowIntent=currentAnim->anim->GetOutgoingVelocity()<walkSprintSwitch&&
         currentAnim->originatingCommand.desiredVelocityFloat<walkSprintSwitch;
     return slowIntent||std::fabs(target.GetAngle2D(currentAnim->originatingCommand.desiredDirection))>.06f;
@@ -1516,7 +1596,8 @@ bool Humanoid::MobileMovementRetarget() const {
     const auto stick=human->GetHIDevice()->GetDirection().GetNormalized();
     if(ufg::MobileDribbleNeedsPickup(toBall.GetLength(),stick.GetDotProduct(toBall.GetNormalized(stick))))return false;
   }
-  const float angle=std::fabs(human->GetHIDevice()->GetDirection().Get2D().GetAngle2D(currentAnim->originatingCommand.desiredDirection));
+  const Vector3 way=human->HasDefendingWay()?human->GetDefendingWay():human->GetHIDevice()->GetDirection().Get2D();
+  const float angle=std::fabs(way.GetAngle2D(currentAnim->originatingCommand.desiredDirection));
   return angle>.08f; // Retarget pure movement after the third frame.
 }
 // UFG_MOBILE_RETARGET_METHOD_END

@@ -78,6 +78,7 @@ protected:
   float TurnTempo() const;    // 2027.55: extra frames of a turning clip per 10 ms
   // 2027.55: strikes the ball at a point of the goal (strike.hpp); false: not such a shot.
   bool PlaceShot(Vector3& velocity, float offset, bool computer);
+  Vector3 RollPass(const Vector3& target, float seconds, float speed, float curl);
   bool CarrierShieldsBall();  // 2027.55: the human dribbler keeps the ball from this opponent
   float turnCarry = 0.0f;
   mutable bool missDiveReach = false;  // 2027.26: keeper dives at an unreachable shot (no save)

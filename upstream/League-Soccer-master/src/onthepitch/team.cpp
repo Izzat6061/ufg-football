@@ -14,6 +14,7 @@
 #include "mobilecontrol.hpp"
 #include "mobilestates.hpp"
 #include "keeperthrow.hpp"
+#include "mobilepassassist.hpp"
 
 namespace {
 // 2026.21.7: clubs imported from the 2026 data (Barcelona, Real Madrid, ...) have club colours
@@ -613,6 +614,48 @@ Player* Team::GetMobileIncomingPlayer(){
   return nullptr;
 }
 
+void Team::OrderMobileThrough(Player* passer,Player* runner,const Vector3& target){
+  if(!passer||!runner||passer==runner)return;
+  throughPasser=passer->GetID();throughRunner=runner->GetID();throughTarget=target.Get2D();
+  throughKicked=0;throughUntil=match->GetActualTime_ms()+300;
+}
+
+void Team::KickedMobileThrough(Player* passer,Player* runner,const Vector3& target,float seconds){
+  OrderMobileThrough(passer,runner,target);
+  throughKicked=match->GetActualTime_ms();
+  throughUntil=throughKicked+(unsigned long)(seconds*1000.f)+1500;
+}
+
+ufg::ThroughRun Team::MobileThroughRun(Player* player){
+  ufg::ThroughRun run;
+  if(throughRunner<0||player->GetID()!=throughRunner)return run;
+  const unsigned long now=match->GetActualTime_ms();
+  Player* last=match->GetLastTouchPlayer();
+  const bool away=throughKicked>0;
+  if(now>throughUntil||!match->IsInPlay()||match->IsInSetPiece()||match->GetBallRetainer()||
+      (away&&(!last||last->GetID()!=throughPasser||last->GetTeamID()!=id||last->GetLastTouchTime_ms()!=throughKicked))){
+    throughRunner=-1;return run;
+  }
+  const Vector3 position=player->GetPosition().Get2D(),velocity=player->GetMovement().Get2D();
+  if(away)
+    return ufg::RunOntoTheBall(position,velocity,player->GetMaxVelocity(),
+        [this](int ms){return match->GetBall()->Predict(ms);},throughTarget);
+  // Before the kick he stays level with the last man: he goes along the line, not over it.
+  std::vector<Player*> opponents;match->GetTeam(1-id)->GetActivePlayers(opponents);
+  const float line=std::max({ufg::LastLine(ufg::MobileRunners(opponents),GetSide()),
+      match->GetBall()->Predict(0).coords[0]*float(-GetSide()),0.f});
+  Vector3 way=throughTarget-position;
+  if(way.GetLength()<1.f)return run;
+  way.Normalize(Vector3(0));
+  if((position+velocity*.25f).coords[0]*float(-GetSide())>line-.4f){
+    if(std::fabs(way.coords[1])<.2f)return run;
+    way=Vector3(0,way.coords[1]>0?1.f:-1.f,0);
+    run.velocity=4.2f;
+  }else run.velocity=player->GetMaxVelocity();
+  run.active=true;run.direction=way;
+  return run;
+}
+
 Vector3 Team::MobileReceptionVelocity(Player* receiver){
   if(receiver!=GetMobileIncomingPlayer())return Vector3(0);
   float nearest=100.f;
@@ -693,15 +736,10 @@ void Team::UpdateSwitch() {
         if (device->GetDeviceType() != e_HIDeviceType_Touch ||
             !device->GetButton(e_ButtonFunction_Pressure)) continue;
         Player* current = gamer->GetSelectedPlayer();
-        Player* nearest = current;
-        float currentDistance = current ? (current->GetPosition() - carrier->GetPosition()).GetLength() : 10000;
-        float bestDistance = 10000;
-        for (auto& candidate : players) {
-          if (!candidate->IsActive() || candidate->GetFormationEntry().role == e_PlayerRole_GK ||
-              (IsHumanControlled(candidate->GetID()) && candidate.get() != current)) continue;
-          const float distance = (candidate->GetPosition() - carrier->GetPosition()).GetLength();
-          if (distance < bestDistance) { bestDistance = distance; nearest = candidate.get(); }
-        }
+        // 2027.60: the man in the right place, not simply the nearest one (pressingsystem.hpp).
+        Player* nearest = GetPlayer(teamController->GetPressPicture().next);
+        const float currentDistance = current ? (current->GetPosition() - carrier->GetPosition()).GetLength() : 10000;
+        const float bestDistance = nearest ? (nearest->GetPosition() - carrier->GetPosition()).GetLength() : 10000;
         const unsigned long lastSwitch=gamer->GetHumanController()->GetLastSwitchTime_ms();
         const unsigned long now=match->GetActualTime_ms();
         const bool firstPress=!device->GetPreviousButtonState(e_ButtonFunction_Pressure);

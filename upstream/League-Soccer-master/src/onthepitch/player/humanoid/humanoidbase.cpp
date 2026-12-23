@@ -4000,7 +4000,7 @@ Vector3 HumanoidBase::CalculatePhysicsVector(Animation* anim, bool useDesiredMov
         float maxAccelerationMPS =
             ufg::SprintAccelerationLimit(temporalMovement.GetLength(), player->GetMaxVelocity(),
                                          stat_acceleration, _cache_AccelerationFactor) *
-            (1.0f - difficultyPenaltyFactor * 0.4f);
+            (1.0f - difficultyPenaltyFactor * 0.4f) * player->GetCondition().acceleration;
         float maxAccelerationAddition = maxAccelerationMPS * (timeStep_ms / 1000.0f);
         if (accelerationAddition > maxAccelerationAddition) {
           float remainingFactor = maxAccelerationAddition / accelerationAddition;
@@ -4011,7 +4011,7 @@ Vector3 HumanoidBase::CalculatePhysicsVector(Animation* anim, bool useDesiredMov
 
     // 2027.59: the grip of the studs. A clip that ends standing gets there in its own time, evenly.
     if (animType == "movement" || animType == "ballcontrol" || animType == "trap" || animType == "interfere") {
-      float grip = ufg::GripLimit(stat_agility);
+      float grip = ufg::GripLimit(stat_agility) * player->GetCondition().turn;
       if (FloatToEnumVelocity(anim->GetOutgoingVelocity()) == e_Velocity_Idle) {
         const float left = std::max(.02f, (anim->GetFrameCount() - 2) * .01f - time_ms * .001f);
         grip = std::max(grip, temporalMovement.GetLength() / left);

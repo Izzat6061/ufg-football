@@ -46,7 +46,7 @@ inline float MobileInterceptRisk(const Vector3& origin, const Vector3& target,
 
 inline MobilePassRunner MobileRunner(Player* player) {
   return {player->GetPosition().Get2D(), player->GetMovement().Get2D(), player->GetID(),
-          player->GetFormationEntry().role == e_PlayerRole_GK};
+          player->GetFormationEntry().role == e_PlayerRole_GK, player->GetMaxVelocity()};
 }
 inline std::vector<MobilePassRunner> MobileRunners(const std::vector<Player*>& players) {
   std::vector<MobilePassRunner> result;
@@ -55,10 +55,10 @@ inline std::vector<MobilePassRunner> MobileRunners(const std::vector<Player*>& p
     result.push_back(MobileRunner(player));
   return result;
 }
-inline Vector3 MobileThroughTarget(const Vector3& origin, Player* receiver, int side,
-                                   const std::vector<Player*>& opponents, float charge = .15f) {
+inline MobileThroughPlan MobileThroughPlanFor(const Vector3& origin, Player* receiver, int side,
+                                              const std::vector<Player*>& opponents, float charge,
+                                              float wetness, bool lofted = false) {
   return PlanMobileThroughPass(origin, MobileRunner(receiver), side, charge,
-                               MobileRunners(opponents))
-      .target;
+                               MobileRunners(opponents), wetness, lofted);
 }
 }

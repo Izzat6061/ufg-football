@@ -82,6 +82,7 @@ public:
   void UpdatePossessionStats(bool onInterval = true);
 
   float GetClosestOpponentDistance() const;
+  bool IsPressing();  // 2027.60: runs at the man with the ball because he was told to
 
   const TacticalPlayerSituation& GetTacticalSituation() { return tacticalSituation; }
 

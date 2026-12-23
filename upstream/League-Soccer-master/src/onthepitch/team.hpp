@@ -6,6 +6,7 @@
 #include "../data/teamdata.hpp"
 #include "humangamer.hpp"
 #include "player/player.hpp"
+#include "mobilethroughpass.hpp"
 #include "teamAIcontroller.hpp"
 
 class Match;
@@ -80,6 +81,11 @@ public:
   Player* GetMobileIncomingPlayer();
   unsigned long GetMobilePassStamp() const{return mobilePassStamp;}
   Vector3 MobileReceptionVelocity(Player* receiver);
+  // 2027.60 the run onto a through ball (mobilethroughpass.hpp). The mate sets off while the passer
+  // is still swinging his leg and goes on to the ball, whoever steers him.
+  void OrderMobileThrough(Player* passer, Player* runner, const Vector3& target);
+  void KickedMobileThrough(Player* passer, Player* runner, const Vector3& target, float seconds);
+  ufg::ThroughRun MobileThroughRun(Player* player);
 
   void HumanGamersSelectAnyone();
 
@@ -124,6 +130,9 @@ public:
 protected:
   int mobileReceiver=-1,mobilePasser=-1;
   unsigned long mobilePassStamp=0;
+  int throughRunner=-1,throughPasser=-1;
+  Vector3 throughTarget=Vector3(0);
+  unsigned long throughUntil=0,throughKicked=0;  // match time; 0: the ball is not away yet
   // UFG_MOBILE_LINEUP_BEGIN
   int mobileSubstitutions=0;
   std::vector<int> mobileRetired;

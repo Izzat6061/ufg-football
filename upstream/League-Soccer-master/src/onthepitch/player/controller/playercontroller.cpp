@@ -760,6 +760,22 @@ void PlayerController::_MovementCommand(PlayerCommandQueue& commandQueue, bool f
     if(magnet<=0.f)autoLookDirection=autoDirection;
     autoBias=1.f;
   }
+  // 2027.60: a through ball is meant for him. He goes for it at a sprint; a thumb that clearly
+  // points another way (more than 75 degrees off) takes him out of it.
+  const ufg::ThroughRun through = team->MobileThroughRun(CastPlayer());
+  if (through.active) {
+    const Vector3 thumb = CastPlayer()->GetExternalController() && AI_IsTouchPlayer(CastPlayer())
+                              ? static_cast<HumanController*>(CastPlayer()->GetExternalController())
+                                    ->GetHIDevice()->GetDirection().Get2D()
+                              : Vector3(0);
+    if (thumb.GetLength() < .3f || std::fabs(thumb.GetAngle2D(through.direction)) < 1.3f) {
+      autoDirection = through.direction;
+      autoVelocityFloat = through.velocity;
+      autoLookDirection = (_mentalImage->GetBallPrediction(120).Get2D() - player->GetPosition())
+                              .GetNormalized(through.direction);
+      autoBias = 1.0f;
+    }
+  }
   {
     Vector3 autoMovement = autoDirection * autoVelocityFloat;
     Vector3 manualMovement = manualDirection * manualVelocityFloat;

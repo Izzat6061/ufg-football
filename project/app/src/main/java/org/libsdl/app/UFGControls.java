@@ -23,7 +23,7 @@ final class UFGControls extends View {
     UFGControlScene.radarAway = 0xff000000 | away;
   }
   private boolean pauseHeld;
-  private long expiryAt;
+  private long expiryAt, tackleSeen = -1000;
   private float left, top, width, height;
   private final UFGControlFrameState canvasState = new UFGControlFrameState();
   private final UFGControlPollState pollState = new UFGControlPollState();
@@ -114,6 +114,16 @@ final class UFGControls extends View {
     int view = (context & 8) == 0 ? 0 : (context & 16) != 0 ? 2 : 1;  // 2027.33 corner view
     if (view != UFGControlScene.cornerView) {
       UFGControlScene.cornerView = view;
+      canvasState.invalidate();
+      publishCanvas();
+    }
+    // 2027.60: Press lights up while a tap of it reaches the ball (goes out a little later: no flicker).
+    long now = SystemClock.uptimeMillis();
+    if ((context & 32) != 0)
+      tackleSeen = now;
+    boolean tackle = now - tackleSeen < 140;
+    if (tackle != UFGControlScene.tackleReady) {
+      UFGControlScene.tackleReady = tackle;
       canvasState.invalidate();
       publishCanvas();
     }

@@ -16,6 +16,7 @@
 #include "../data/setpiececonfig.hpp"
 #include "../gamedefines.hpp"
 #include "base/properties.hpp"
+#include "pressingsystem.hpp"
 
 class Match;
 class Team;
@@ -46,6 +47,27 @@ public:
   e_SetPiece GetSetPieceType() { return setPieceType; }
   void ApplyAttackingRun(Player* manualPlayer = 0);
   void ApplyTeamPressure();
+  // 2027.60 pressing (pressingsystem.hpp). What the defending team sees, worked out twenty times a
+  // second: the most dangerous line of the man with the ball, the team-mate who closes him down
+  // while the user's man is far away, and the man the Switch button gives next.
+  struct PressPicture {
+    ufg::PressSquad own, theirs;
+    ufg::PressDanger danger;
+    int carrier = -1;        // id of the opponent with the ball, -1: they do not have it
+    bool atFeet = false;     // the ball is at his feet, not on its way
+    int container = -1;      // id of the team-mate who closes him down
+    int next = -1;           // id of the next man for the Switch button
+    unsigned long at = 0;    // ms of match time of the picture
+  };
+  const PressPicture& GetPressPicture() const { return picture; }
+  // The user's team-mates leave the tackle to him; a footballer's career plays only one man, so
+  // there the others defend on their own.
+  bool LeavesTackleToUser() const;
+  // The zone a pressing man has left open behind him.
+  bool OpenedZone(Vector3& where) const {
+    where = openedZone;
+    return zoneOpen;
+  }
   void ApplyZonePressure();
   void ApplyKeeperRush();
   void RequestPass(Player* target);
@@ -113,6 +135,13 @@ protected:
   Player* passRequestTarget;
   unsigned long passRequestExpires_ms;
   void ClearPassRequest();
+
+  void UpdatePressing();
+  void AttackOpenedZone();
+  PressPicture picture;
+  unsigned long nextSecondMan_ms = 0;
+  bool zoneOpen = false;
+  Vector3 openedZone;
 
   bool zonePressureActive;
   unsigned long zonePressureEndTime_ms;

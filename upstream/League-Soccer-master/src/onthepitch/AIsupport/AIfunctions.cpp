@@ -1088,6 +1088,23 @@ bool AI_HasRecentRecoveryContact(Player* player) {
       (match->GetBall()->Predict(0)-player->GetPosition()).Get2D().GetLength()<3.5f;
 }
 
+Player* AI_BallAtOpponentsFeet(Match* match, int teamID) {
+  if (!match || !match->IsInPlay() || match->IsInSetPiece())
+    return nullptr;
+  Player* carrier = match->GetTeam(1 - teamID)->GetDesignatedTeamPossessionPlayer();
+  if (!carrier || !carrier->IsActive())
+    return nullptr;
+  const ufg::PressingConfig& c = ufg::Pressing;
+  const Vector3 ball = match->GetBall()->Predict(0);
+  const unsigned long now = match->GetActualTime_ms(), touched = carrier->GetLastTouchTime_ms();
+  const bool his = carrier->HasPossession() ||
+                   (match->GetLastTouchPlayer() == carrier && now - touched < (unsigned long)c.hisBall_ms);
+  return his && ball.coords[2] <= c.atFeetHeight &&
+                 (ball.Get2D() - carrier->GetPosition().Get2D()).GetLength() <= c.atFeet
+             ? carrier
+             : nullptr;
+}
+
 bool AI_UseCloseTouchControl(Player* player) {
   if (!player || !player->IsActive()) return false;
   auto* human = dynamic_cast<HumanController*>(player->GetExternalController());
@@ -1298,24 +1315,9 @@ void AI_GetClosestPlayers(Team* team, const Vector3& position, bool onlyAIContro
 Player* AI_GetBestSwitchTargetPlayer(Match* match, Team* team, const Vector3& desiredMovement) {
   Player* carrier=match->GetDesignatedPossessionPlayer();
   if (!carrier) return nullptr;
-  if (carrier->GetTeamID()!=team->GetID()) {
-    const Vector3 carrierPos=carrier->GetPosition()+carrier->GetMovement()*.20f;
-    const Vector3 targetSpot=carrierPos+Vector3(team->GetSide()*1.8f,0,0);
-    Player* best=nullptr;float bestTime=1e9f;
-    for (const auto& entry:team->GetAllPlayers()) {
-      Player* candidate=entry.get();
-      if (!candidate->IsActive() || candidate->GetFormationEntry().role==e_PlayerRole_GK ||
-          team->IsHumanControlled(candidate->GetID())) continue;
-      const auto arrival=AI_GetTimeNeededForDistance_ms(candidate->GetPosition(),candidate->GetMovement(),
-          targetSpot,candidate->GetMaxVelocity(),false);
-      const float goalSide=clamp((candidate->GetPosition().coords[0]-carrierPos.coords[0])*team->GetSide()/5.f,0.f,1.f);
-      const float cost=float(arrival.usual_ms)-120.f*goalSide;
-      if (cost<bestTime-.001f || (fabs(cost-bestTime)<=.001f && best && candidate->GetID()<best->GetID())) {
-        best=candidate;bestTime=cost;
-      }
-    }
-    return best;
-  }
+  // 2027.60: the man the indicator on the pitch shows (TeamAIController::UpdatePressing).
+  if (carrier->GetTeamID() != team->GetID())
+    return team->GetPlayer(team->GetController()->GetPressPicture().next);
   // find most interesting position on pitch
 
   Vector3 actionPosition = match->GetDesignatedPossessionPlayer()->GetPosition() * 0.5f +
@@ -1572,11 +1574,12 @@ void AI_GetPass(Player* player, e_FunctionType passType, const Vector3& inputDir
     if (mobileIntent) {
       std::vector<Player*> opponents;
       player->GetTeam()->GetMatch()->GetTeam(1 - player->GetTeamID())->GetActivePlayers(opponents);
-      // Re-evaluate the same locked receiver at ball contact. The old fixed
-      // 20%-of-distance lead could send a through ball straight to a defender.
-      autoTargetRel = ufg::MobileThroughTarget(playerPos, forcedTargetPlayer,
+      // The clip is chosen for the space in front of the runner; at the contact the same plan is
+      // made again and the ball gets its pace (Humanoid::RollPass).
+      autoTargetRel = ufg::MobileThroughPlanFor(playerPos, forcedTargetPlayer,
           player->GetTeam()->GetSide(), opponents,
-          std::pow(std::clamp(inputPower,0.f,1.f),1.f/.65f)) - playerPos;
+          std::pow(std::clamp(inputPower,0.f,1.f),1.f/.65f),
+          player->GetTeam()->GetMatch()->GetBall()->GetWeatherWetness()).target - playerPos;
       manualTargetRel = autoTargetRel;
     } else {
     float targetDistance = autoTargetRel.GetLength() * adaptedAutoDirectionBias +

@@ -6,6 +6,7 @@
 #include "playercontroller.hpp"
 #include "../../sprinttap.hpp"
 #include "../../mobilestates.hpp"
+#include "../../pressingsystem.hpp"
 
 class Player;
 
@@ -34,6 +35,18 @@ public:
   int GetMobileDefenceMode() const;
   Vector3 GetMobileSteering() const{return mobileSteering;}
 
+  // 2027.60 the tackle (pressingsystem.hpp): a tap of Press near the ball. It is open for a moment;
+  // whether it wins the ball is decided by where he stands when he reaches it.
+  bool IsTackling() const { return tackleOpen; }
+  bool TackleInReach() const { return tackleInReach; }
+  bool WasCleanTackle() const { return tackleClean; }
+  // At the contact: does he come away with the ball?
+  bool PlayTackle(Player* carrier, const Vector3& position, const Vector3& movement,
+                  const Vector3& facing);
+  // Where he runs while defending: the stick with the soft assist.
+  bool HasDefendingWay() const { return assisted; }
+  const Vector3& GetDefendingWay() const { return assistDirection; }
+
   virtual void Reset();
 
 protected:
@@ -44,6 +57,8 @@ protected:
   void _MobileContainmentCommand(PlayerCommandQueue& commandQueue,Player* carrier);
   void _UpdateMobileDefence(Player* carrier);
   void _AssistMobileLoft(PlayerCommand& command);
+  void _UpdateTackle();
+  void _UpdateSoftAssist();
 
   IHIDevice* hid;
 
@@ -65,7 +80,13 @@ protected:
   int mobileContainmentCarrier=-1;
   Vector3 mobileContainmentVelocity;
   unsigned long mobileDefenceTime=0,matchTimeForCut=0;
-  unsigned long mobilePressHeldSince=0,mobilePressHelperNext=0;
+  unsigned long mobilePressHelperNext=0;
+  bool tackleOpen=false,tackleInReach=false,tackleClean=false;
+  unsigned long tackleTap=0,tackleMissedUntil=0;
+  ufg::SoftAssist softAssist;
+  bool assisted=false;
+  Vector3 assistDirection;
+  float assistVelocity=0;
   unsigned long feintUntil=0;Vector3 feintDirection;  // 2026.21.10 sideways cut
   bool setPieceAiming=false;Vector3 setPieceAim;unsigned long setPieceAimTime=0;  // aimed corners/free kicks
   // 2027.47 swipe shot: the taker performs a real kick; the swipe is kept until it is struck.

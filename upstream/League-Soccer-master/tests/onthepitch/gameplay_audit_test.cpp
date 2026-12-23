@@ -9,6 +9,7 @@
 #include "onthepitch/aitactics.hpp"
 #include "onthepitch/gameplaytuning.hpp"
 #include "onthepitch/AIsupport/teamspacing.hpp"
+#include "onthepitch/pressingsystem.hpp"
 #include "onthepitch/sprinttap.hpp"
 #include "onthepitch/shotaim.hpp"
 #include "onthepitch/pendingcautions.hpp"
@@ -259,19 +260,122 @@ TEST(SupportPassTest, SupportPassBonusAlwaysNonNegative) {
 }
 
 // ============================================================
-// AITactics — Secondary Pressure Role Penalty
+// Pressing and tackling (pressingsystem.hpp), 2027.60
 // ============================================================
 
-TEST(PressureRolePenaltyTest, DefenderHasHighPenalty) {
-  // Deep defender (mindset≈0) should not be the second presser
-  float defenderPenalty = AITactics::GetSecondaryPressureRolePenalty(0.0f);
-  float attackerPenalty = AITactics::GetSecondaryPressureRolePenalty(1.0f);
-  EXPECT_GT(defenderPenalty, attackerPenalty);
+namespace {
+// Our goal is at +55; their man has the ball at the origin and runs at it.
+ufg::PressMan PressMate(int id, float x, float y, bool user = false) {
+  ufg::PressMan m;
+  m.id = id;
+  m.position = blunted::Vector3(x, y, 0);
+  m.user = user;
+  return m;
+}
+const blunted::Vector3 kOurGoal(55, 0, 0), kBall(0, 0, 0), kRun(4, 0, 0);
+float Tackle(blunted::Vector3 man, blunted::Vector3 run, float ball, float timing = 1.f) {
+  ufg::TackleInput t;
+  t.man = man;
+  t.manVelocity = run;
+  t.ball = blunted::Vector3(ball, 0, 0);
+  t.carrierVelocity = blunted::Vector3(3, 0, 0);
+  t.facing = (t.ball - man).GetNormalized(blunted::Vector3(1, 0, 0));
+  t.timing = timing;
+  return ufg::TackleQuality(t);
+}
+}  // namespace
+
+TEST(PressingTest, SecondManCoversTheLineAtAnAngle) {
+  ufg::PressSquad own, theirs;
+  own.Add(PressMate(1, 1.8f, 0, true));
+  own.Add(PressMate(2, 8, 9));
+  own.Add(PressMate(3, 20, -14));
+  theirs.Add(PressMate(20, 0, 0));
+  theirs.Add(PressMate(21, 14, 10));
+  const auto danger = ufg::MostDangerousLine(kBall, 20, theirs, own, kOurGoal);
+  const int i = ufg::SecondMan(own, kBall, kRun, 1, -1, danger, kOurGoal);
+  ASSERT_GE(i, 0);
+  EXPECT_EQ(own.man[i].id, 2);
+  const auto spot = ufg::CoverSpot(kBall, own.man[i].position, own.man[0].position, danger, kOurGoal);
+  // Not head on behind the first man, and between the ball and our goal.
+  EXPECT_GT(std::fabs(spot.GetAngle2D(own.man[0].position)), .5f);
+  EXPECT_GT(spot.coords[0], 0.f);
+  // A man on his way back is not sent again.
+  own.man[1].rests = true;
+  const int other = ufg::SecondMan(own, kBall, kRun, 1, -1, danger, kOurGoal);
+  EXPECT_TRUE(other < 0 || own.man[other].id != 2);
 }
 
-TEST(PressureRolePenaltyTest, PenaltyIsNonNegative) {
-  EXPECT_GE(AITactics::GetSecondaryPressureRolePenalty(0.0f), 0.0f);
-  EXPECT_GE(AITactics::GetSecondaryPressureRolePenalty(1.0f), 0.0f);
+TEST(PressingTest, PressingHasALimitAndACooldown) {
+  ufg::PressClock clock;
+  unsigned long now = 1000;
+  float seconds = 0.f;
+  while (clock.Press(.01f, .6f, now) && seconds < 20.f)
+    seconds += .01f, now += 10;
+  EXPECT_GE(seconds, 2.9f);
+  EXPECT_LE(seconds, 4.1f);
+  EXPECT_TRUE(clock.Resting(now + 2000));
+  EXPECT_FALSE(clock.Press(.01f, .6f, now + 2000));
+  EXPECT_FALSE(clock.Resting(now + 6000));
+}
+
+TEST(PressingTest, NextManStandsRight) {
+  ufg::PressSquad own;
+  own.Add(PressMate(1, -9, 0, true));
+  own.Add(PressMate(2, -4, 1));  // the nearest, but behind the ball
+  own.Add(PressMate(3, 7, 2));
+  own.Add(PressMate(4, 24, -8));
+  ufg::SwitchView v;
+  v.ball = blunted::Vector3(.5f, 0, .1f);
+  v.carrier = kBall;
+  v.carrierVelocity = kRun;
+  v.ourGoal = kOurGoal;
+  const int i = ufg::NextDefender(own, v, ufg::PressDanger(), -1);
+  ASSERT_GE(i, 0);
+  EXPECT_EQ(own.man[i].id, 3);
+  // The ball is on its way to the other side: the man who meets it there.
+  v.atFeet = false;
+  v.ball = blunted::Vector3(3, -2, .1f);
+  v.ballVelocity = blunted::Vector3(16, -5, 0);
+  const int far = ufg::NextDefender(own, v, ufg::PressDanger(), -1);
+  ASSERT_GE(far, 0);
+  EXPECT_EQ(own.man[far].id, 4);
+}
+
+TEST(PressingTest, TackleIsPositionAndTiming) {
+  const blunted::Vector3 front(1.3f, 0, 0), behind(-1, 0, 0), step(-1.5f, 0, 0);
+  const auto& c = ufg::Pressing;
+  EXPECT_GE(Tackle(front, step, .5f), c.tackleWins);
+  EXPECT_GE(Tackle(front, step, .9f), c.tackleClean);        // the ball away from his foot
+  EXPECT_LT(Tackle(behind, blunted::Vector3(4, 0, 0), .5f), c.tackleWins);   // through his back
+  EXPECT_LT(Tackle(front, blunted::Vector3(-6, 0, 0), .5f), c.tackleWins);   // flying in
+  EXPECT_LT(Tackle(front, step, .5f, c.spentTiming), Tackle(front, step, .5f));  // tired
+}
+
+TEST(PressingTest, SoftAssistHelpsAndObeys) {
+  const blunted::Vector3 man(2.4f, 0, 0), away(0, 1, 0);
+  ufg::SoftAssist help;
+  // The thumb points past him by some twenty degrees.
+  const blunted::Vector3 thumb = blunted::Vector3(-1, -.3f, 0).GetNormalized(blunted::Vector3(0));
+  blunted::Vector3 way = thumb, before = thumb;
+  float speed = 7.5f;
+  for (int i = 0; i < 60; i++) {
+    way = thumb;
+    speed = 7.5f;
+    help.Step(way, speed, man, kBall, kRun, kOurGoal, true, .01f);
+    EXPECT_LT(std::fabs(way.GetAngle2D(before)), .06f);  // no jerk
+    before = way;
+  }
+  EXPECT_LT(speed, 7.5f);  // he does not fly past
+  // The stick away from the ball is left alone.
+  help.Reset();
+  for (int i = 0; i < 60; i++) {
+    way = away;
+    speed = 7.5f;
+    help.Step(way, speed, man, kBall, kRun, kOurGoal, false, .01f);
+  }
+  EXPECT_NEAR(way.GetAngle2D(away), 0.f, .01f);
+  EXPECT_FLOAT_EQ(speed, 7.5f);
 }
 
 // ============================================================
@@ -466,16 +570,6 @@ TEST(TeammateRunsTest, KeeperCarrierHumanAndInactivePlayersAreExcluded) {
   EXPECT_FALSE(AITactics::IsAutomaticRunnerEligible(false, false, false, false));
 }
 
-TEST(TeammatePressureTest, SmallDistanceChangesDoNotSwapThePresser) {
-  EXPECT_TRUE(AITactics::ShouldKeepPressurePlayer(7.0f, 6.9f));
-  EXPECT_TRUE(AITactics::ShouldKeepPressurePlayer(7.0f, 5.5f));
-  EXPECT_TRUE(AITactics::ShouldKeepPressurePlayer(7.0f, 7.0f));
-}
-
-TEST(TeammatePressureTest, ClearlyBetterDefenderTakesOver) {
-  EXPECT_FALSE(AITactics::ShouldKeepPressurePlayer(7.0f, 5.4f));
-  EXPECT_FALSE(AITactics::ShouldKeepPressurePlayer(20.0f, 5.0f));
-}
 TEST(ContinuousPressTest, TriggersAndLimits) {
   // Ball in their third, defender close: medium pressing doubles up.
   EXPECT_TRUE(AITactics::ShouldPressCarrier(.5f, .7f, 4.f, false, false, false));
@@ -518,13 +612,21 @@ TEST(SprintModelTest, BreathIsSpentInASprintAndComesBack) {
       breath.Run(speed, 8.f, stamina, .01f);
   };
   run(7.8f, .6f, 3.f);
-  EXPECT_FLOAT_EQ(breath.Pace(), 1.f);  // a normal burst costs nothing
+  EXPECT_FLOAT_EQ(ufg::Condition(1.f, breath.left).speed, 1.f);  // a normal burst costs nothing
   run(7.8f, .6f, 7.f);
-  EXPECT_NEAR(breath.Pace(), .94f, .001f);  // out of breath, not on his knees
+  EXPECT_NEAR(ufg::Condition(1.f, breath.left).speed, ufg::Pressing.spentSpeed, .001f);
+  EXPECT_LT(ufg::Condition(1.f, breath.left).turn, .8f);
   run(6.2f, .6f, 5.f);
-  EXPECT_NEAR(breath.Pace(), .94f, .001f);  // still running hard: nothing comes back
+  EXPECT_NEAR(ufg::Condition(1.f, breath.left).speed, ufg::Pressing.spentSpeed, .001f);  // still running hard: nothing comes back
   run(3.f, .6f, 5.f);
-  EXPECT_GT(breath.Pace(), .99f);
+  EXPECT_GT(ufg::Condition(1.f, breath.left).speed, .98f);
+  // Pressing costs two to two and a half times as much.
+  ufg::SprintBreath runs, presses;
+  for (int i = 0; i < 200; i++)
+    runs.Run(7.8f, 8.f, .6f, .01f), presses.Run(7.8f, 8.f, .6f, .01f, ufg::Pressing.pressBreath);
+  const float cost = (1.f - presses.left) / (1.f - runs.left);
+  EXPECT_GE(cost, 2.f);
+  EXPECT_LE(cost, 2.5f);
   ufg::SprintBreath strong = breath = ufg::SprintBreath(), weak;
   for (int i = 0; i < 600; i++)
     strong.Run(7.8f, 8.f, .95f, .01f), weak.Run(7.8f, 8.f, .2f, .01f);

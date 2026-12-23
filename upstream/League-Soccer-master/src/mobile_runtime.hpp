@@ -132,6 +132,11 @@ inline std::atomic<int> markerPlayer{-1};
 inline std::atomic<std::uint64_t> markerStick{
     0};  // coherent XY snapshot; render thread never reads a controller
 inline std::atomic<int> pressurePlayer{-1}, pressureHelper{-1}, pressureMode{0};
+// 2027.60: the man the Switch button gives next (ring on the pitch), the breath of the user's man
+// (colour of his ring) and whether a tap of Press reaches the ball now (the button lights up).
+inline std::atomic<int> nextDefender{-1};
+inline std::atomic<float> markerBreath{1.f};
+inline std::atomic<bool> tackleReady{false};
 // 2026.21.8 pass guide: the last pass by the human side, drawn on the turf for 0.7 s
 // (start on the crowdTimeSeconds clock; start < 0 = none).
 inline std::atomic<float> passLineFromX{0}, passLineFromY{0}, passLineToX{0}, passLineToY{0},

@@ -5,6 +5,7 @@ package org.libsdl.app;
 final class UFGControlScene {
   private static final String[] LABELS = {"Пас", "Удар", "Вразрез", "Рывок"};
   private static final String[] DEFENSE = {"Курсор", "Подкат", "Сопровождать", "Рывок и прессинг"};
+  static boolean tackleReady;
   private static final int[] ACCENTS = {0xff269bff, 0xfff26b26, 0xfff7c625, 0xff2ce66b};
   private static void ring(
       UFGMobileScene.Surface s, float x, float y, float r, int fill, int edge, float weight) {
@@ -295,6 +296,11 @@ final class UFGControlScene {
       int body = cannon ? 0xe0d8641f : blue ? 0xe03a7fb8 : (down ? 0xe02f6e3b : 0xbc4f9c5b);
       s.circle(x, y + r * .07f - lift * .3f, r * 1.05f, down ? 0x24000000 : 0x40000000);  // soft shadow
       s.circle(x, y, r, rim);
+      boolean tackle = defending && i == 3 && tackleReady;  // 2027.60: a tap takes the ball now
+      if (tackle) {
+        body = down ? 0xe0b06a12 : 0xe8f0981e;
+        s.arcFrom(x, y, r * 1.10f, 0, 360, 0xd8ffd66b, weight * 3.2f);
+      }
       s.circle(x, y, r * .90f, body);
       // glass dome: a broad sheen and a small sharp highlight, dimmer while pressed
       s.circle(x, y - r * .30f, r * .62f, down ? 0x14ffffff : 0x22ffffff);
@@ -331,6 +337,8 @@ final class UFGControlScene {
       String text = flick ? (clearance ? "Вынос" : "Навес") : (defending ? DEFENSE[i] : LABELS[i]);
       if (cannon)
         text = "Пушка";
+      if (tackle)
+        text = "Отбор";
       float size = Math.min(u * .028f, r * .38f);  // 2027.11: bolder captions
       String[] lines = text.length() > 9 && text.contains(" ")
           ? new String[] {text.substring(0, text.lastIndexOf(' ')), text.substring(text.lastIndexOf(' ') + 1)}

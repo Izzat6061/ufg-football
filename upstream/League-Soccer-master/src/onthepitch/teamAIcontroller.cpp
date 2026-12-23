@@ -303,6 +303,9 @@ void TeamAIController::Process() {
   }
   prevTeamHasPossession = teamHasPossession;
 
+  UpdatePressing();
+  AttackOpenedZone();
+
   // trigger attacking runs
 
   if (match->GetActualTime_ms() % 500 == 0 &&
@@ -628,13 +631,16 @@ void TeamAIController::CalculateDynamicRoles() {
   std::vector<Player*> players;
   team->GetActivePlayers(players);
 
-  auto iter = players.begin();
-  while (iter != players.end()) {
-    if ((*iter)->GetFormationEntry().role == e_PlayerRole_GK) {
-      players.erase(iter);
-      break;
-    }
-  }
+  // 2027.60: nobody slides into the place of the second man while he presses: it stays open, and
+  // he comes back to it.
+  const Player* away =
+      endApplyTeamPressure_ms > match->GetActualTime_ms() ? teamPressurePlayer : nullptr;
+  players.erase(std::remove_if(players.begin(), players.end(),
+                               [away](Player* p) {
+                                 return p == away ||
+                                        p->GetFormationEntry().role == e_PlayerRole_GK;
+                               }),
+                players.end());
 
   unsigned int playerNum = players.size();
 
@@ -1310,48 +1316,183 @@ void TeamAIController::ApplyAttackingRun(Player* manualPlayer) {
   attackingRunPlayer = manualPlayer ? manualPlayer : SelectAttackingRunPlayer(team);
 }
 
-void TeamAIController::ApplyTeamPressure() {
-  Player* previousPresser = endApplyTeamPressure_ms > match->GetActualTime_ms()
-                                ? teamPressurePlayer : nullptr;
-  endApplyTeamPressure_ms = match->GetActualTime_ms() + 500;
+bool TeamAIController::LeavesTackleToUser() const {
+  return team->GetHumanGamerCount() > 0 && team->GetLockedPlayerID() < 0;
+}
 
-  Player* opp = match->GetTeam(abs(team->GetID() - 1))->GetBestPossessionPlayer();
-  if (!opp) {
-    teamPressurePlayer = 0;
-    return;
+void TeamAIController::UpdatePressing() {
+  const unsigned long now = match->GetActualTime_ms();
+  const ufg::PressingConfig& c = ufg::Pressing;
+  Team* other = match->GetTeam(1 - team->GetID());
+
+  Player* dribbler = AI_BallAtOpponentsFeet(match, team->GetID());
+  for (const auto& p : team->GetAllPlayers()) {
+    if (!p->IsActive())
+      continue;
+    // The clock of the second man: three to four seconds, then he goes back to his place.
+    ufg::PressClock& clock = p->GetPressClock();
+    if (p.get() != teamPressurePlayer || endApplyTeamPressure_ms <= now)
+      clock.Rest(.01f);
+    clock.near = dribbler && (p->GetPosition() - dribbler->GetPosition()).Get2D().GetLength() < c.cpuReach
+                     ? clock.near + .01f
+                     : 0.f;
   }
-  Vector3 opponentPos = opp->GetPosition() + opp->GetMovement() * 0.24f;
-
-  // Team pressure is assistance: keep the primary defender in place and send
-  // the nearest available AI-controlled outfield teammate.
-  Player* primaryDefender = team->GetDesignatedTeamPossessionPlayer();
-  teamPressurePlayer = 0;
-  std::vector<Player*> candidates;
-  const Vector3 pressureTarget = opponentPos + Vector3(team->GetSide() * 1.0f, 0, 0);
-  AI_GetClosestPlayers(team, pressureTarget, true, candidates, playerNum);
-  float bestPressureRating = 1000.0f;
-  float previousPressureRating = 10000.0f;
-  for (Player* candidate : candidates) {
-    if (candidate != primaryDefender && candidate != team->GetGoalie()) {
-      const float distance = (candidate->GetPosition() - pressureTarget).GetLength();
-      const float rolePenalty = AITactics::GetSecondaryPressureRolePenalty(
-          AI_GetMindSet(candidate->GetDynamicFormationEntry().role));
-      const float pressureRating = distance + rolePenalty;
-      if (candidate == previousPresser)
-        previousPressureRating = pressureRating;
-      if (pressureRating < bestPressureRating) {
-        bestPressureRating = pressureRating;
-        teamPressurePlayer = candidate;
-      }
+  zoneOpen = false;
+  if (teamPressurePlayer && endApplyTeamPressure_ms > now) {
+    if (!teamPressurePlayer->GetPressClock().Press(.01f, teamPressurePlayer->GetStaminaStat(), now)) {
+      teamPressurePlayer = nullptr;
+      endApplyTeamPressure_ms = now;
+      const float pause = LeavesTackleToUser()
+                              ? 0.f
+                              : c.cpuPause * (1.f - match->GetCpuProfile(team->GetID()).hunt);
+      nextSecondMan_ms = now + (unsigned long)((c.nextSecond + pause) * 1000.f);
+    } else {
+      openedZone = GetAdaptedFormationPosition(teamPressurePlayer);
+      zoneOpen = (openedZone - teamPressurePlayer->GetPosition()).Get2D().GetLength() > c.openedZone;
     }
   }
 
-  if (previousPresser && AITactics::ShouldKeepPressurePlayer(previousPressureRating, bestPressureRating))
-    teamPressurePlayer = previousPresser;
+  Player* carrier = match->GetDesignatedPossessionPlayer();
+  if (!carrier || carrier->GetTeamID() == team->GetID() || !carrier->IsActive()) {
+    picture.carrier = picture.container = picture.next = -1;
+    picture.danger = ufg::PressDanger();
+    picture.at = 0;
+    return;
+  }
+  if (picture.at && now - picture.at < (unsigned long)c.switchEvery_ms && picture.carrier == carrier->GetID())
+    return;
+  picture.at = now;
+  picture.carrier = carrier->GetID();
 
-  // Do not alter the player's persistent man-marking assignment here. The
-  // pressure override is intentionally temporary and is already identified by
-  // teamPressurePlayer/endApplyTeamPressure_ms in ElizaController.
+  const auto fill = [&](Team* from, ufg::PressSquad& squad) {
+    squad.Clear();
+    for (const auto& p : from->GetAllPlayers()) {
+      if (!p->IsActive())
+        continue;
+      ufg::PressMan man;
+      man.position = p->GetPosition().Get2D();
+      man.velocity = p->GetMovement().Get2D();
+      man.topSpeed = p->GetMaxVelocity();
+      man.id = p->GetID();
+      const e_PlayerRole role = p->GetFormationEntry().role;
+      man.keeper = role == e_PlayerRole_GK;
+      man.back = role == e_PlayerRole_CB || role == e_PlayerRole_LB || role == e_PlayerRole_RB;
+      man.user = from->IsHumanControlled(man.id);
+      man.rests = p->GetPressClock().Resting(now);
+      squad.Add(man);
+    }
+  };
+  fill(team, picture.own);
+  fill(other, picture.theirs);
+
+  ufg::SwitchView view;
+  view.ball = match->GetBall()->Predict(0);
+  view.ballVelocity = match->GetBall()->GetMovement();
+  view.carrier = carrier->GetPosition().Get2D();
+  view.carrierVelocity = carrier->GetMovement().Get2D();
+  view.carrierId = carrier->GetID();
+  view.ourGoal = Vector3(pitchHalfW * team->GetSide(), 0, 0);
+  view.wetness = match->GetBall()->GetWeatherWetness();
+  view.atFeet = (view.ball.Get2D() - view.carrier).GetLength() < 1.6f && view.ball.coords[2] < 1.2f;
+  picture.atFeet = view.atFeet;
+  picture.danger = ufg::MostDangerousLine(view.carrier, view.carrierId, picture.theirs, picture.own,
+                                          view.ourGoal);
+  const int next = ufg::NextDefender(picture.own, view, picture.danger, picture.next);
+  picture.next = next >= 0 ? picture.own.man[next].id : -1;
+
+  // Somebody has to be on the man with the ball. While the user's own man is far away - or behind
+  // the ball - a team-mate closes him down, and leaves it to the user when he is there.
+  if (!LeavesTackleToUser()) {
+    picture.container = -1;
+    return;
+  }
+  const Vector3 goalWay = (view.ourGoal - view.carrier).GetNormalized(Vector3(team->GetSide(), 0, 0));
+  float user = 1000.f;
+  for (int i = 0; i < picture.own.count; i++)
+    if (picture.own.man[i].user) {
+      const Vector3 off = picture.own.man[i].position - view.carrier;
+      user = std::min(user, off.GetLength() + (off.GetDotProduct(goalWay) < -1.f ? 3.f : 0.f));
+    }
+  if (user < (picture.container >= 0 ? c.mateLetsGo : c.mateTakesOver)) {
+    picture.container = -1;
+    return;
+  }
+  int best = -1, held = -1;
+  float bestCost = 1e9f, heldCost = 1e9f;
+  for (int i = 0; i < picture.own.count; i++) {
+    const ufg::PressMan& man = picture.own.man[i];
+    if (man.keeper || man.user || man.rests)
+      continue;
+    const float cost = ufg::SwitchCost(man, view, picture.danger, false);
+    if (man.id == picture.container) {
+      held = i;
+      heldCost = cost;
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = i;
+    }
+  }
+  if (held >= 0 && heldCost < bestCost + 1000.f * c.keepSecond)
+    best = held;
+  picture.container = best >= 0 ? picture.own.man[best].id : -1;
+}
+
+// A man who leaves his line opens a zone behind him; the other team runs into it.
+void TeamAIController::AttackOpenedZone() {
+  const unsigned long now = match->GetActualTime_ms();
+  Vector3 zone;
+  if (now % 100 != 0 || endApplyAttackingRun_ms > now || !teamHasPossession ||
+      !match->GetTeam(1 - team->GetID())->GetController()->OpenedZone(zone))
+    return;
+  Player* carrier = team->GetDesignatedTeamPossessionPlayer();
+  const float forward = float(-team->GetSide());
+  // Only a zone ahead of the ball is worth a run.
+  if (!carrier || (zone.coords[0] - carrier->GetPosition().coords[0]) * forward < 2.f)
+    return;
+  const float line = AI_GetOffsideLine(match, match->GetMentalImage(0), 1 - team->GetID());
+  Player* runner = nullptr;
+  float best = 2.2f;  // s
+  for (const auto& p : team->GetAllPlayers()) {
+    if (!p->IsActive() || p.get() == carrier || team->IsHumanControlled(p->GetID()) ||
+        p->GetFormationEntry().role == e_PlayerRole_GK ||
+        (p->GetPosition().coords[0] - line) * forward > -.3f)
+      continue;
+    const float time =
+        ufg::RunnerTime(p->GetPosition(), p->GetMovement(), p->GetMaxVelocity(), zone);
+    if (time < best) {
+      best = time;
+      runner = p.get();
+    }
+  }
+  if (runner)
+    ApplyAttackingRun(runner);
+}
+
+void TeamAIController::ApplyTeamPressure() {
+  const unsigned long now = match->GetActualTime_ms();
+  Player* previous = endApplyTeamPressure_ms > now ? teamPressurePlayer : nullptr;
+  teamPressurePlayer = nullptr;
+  endApplyTeamPressure_ms = now;
+  Player* carrier = match->GetTeam(1 - team->GetID())->GetBestPossessionPlayer();
+  if (!carrier || picture.carrier < 0 || (!previous && now < nextSecondMan_ms))
+    return;
+  // The first man: the user's own one, or whoever is on the ball for the computer.
+  int first = picture.container;
+  if (LeavesTackleToUser()) {
+    for (int i = 0; first < 0 && i < picture.own.count; i++)
+      if (picture.own.man[i].user)
+        first = picture.own.man[i].id;
+  } else if (Player* primary = team->GetDesignatedTeamPossessionPlayer())
+    first = primary->GetID();
+  const int second = ufg::SecondMan(
+      picture.own, carrier->GetPosition().Get2D(), carrier->GetMovement().Get2D(), first,
+      previous ? previous->GetID() : -1, picture.danger, Vector3(pitchHalfW * team->GetSide(), 0, 0));
+  if (second < 0)
+    return;
+  // His man-marking stays as it is; the pressing is temporary (ElizaController looks at it).
+  teamPressurePlayer = team->GetPlayer(picture.own.man[second].id);
+  endApplyTeamPressure_ms = now + 500;
 }
 
 void TeamAIController::ApplyZonePressure() {
@@ -1498,6 +1639,7 @@ void TeamAIController::ForgetPlayer(Player* gone) {
     attackingRunPlayer = nullptr;
   if (teamPressurePlayer == gone)
     teamPressurePlayer = nullptr;
+  picture = PressPicture();
   if (forwardSupportPlayer == gone)
     forwardSupportPlayer = nullptr;
   if (passRequestTarget == gone)
@@ -1527,6 +1669,9 @@ void TeamAIController::Reset() {
   zonePressureEndTime_ms = 0;
   nextZonePressureRefresh_ms = 0;
   prevTeamHasPossession = false;
+  picture = PressPicture();
+  nextSecondMan_ms = 0;
+  zoneOpen = false;
 
   teamHasPossession = false;
   teamHasUniquePossession = false;

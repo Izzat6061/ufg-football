@@ -2814,6 +2814,9 @@ void Publish(Gui2WindowManager* manager) {
   pressurePlayer = -1;
   pressureHelper = -1;
   pressureMode = 0;
+  nextDefender = -1;
+  tackleReady = false;
+  markerBreath = 1.f;
   if (interactive) {
     const int possession = match->GetBestPossessionTeamID();
     if (possession >= 0 && possession < 2)
@@ -2833,6 +2836,11 @@ void Publish(Gui2WindowManager* manager) {
       if (helper && helper != selected && helper->IsActive() && mobileDefending.load() &&
           controller->GetEndApplyTeamPressure_ms() > match->GetActualTime_ms())
         pressureHelper = helper->GetID();
+      if (mobileDefending.load() && match->IsInPlay() && !match->IsInSetPiece()) {
+        nextDefender = controller->GetPressPicture().next;
+        tackleReady = touchGamer->GetHumanController()->TackleInReach();
+      }
+      markerBreath = selected->GetBreath();
     }
     const float ownHalf =
         (selected ? selected->GetPosition() : match->GetBall()->Predict(0)).coords[0] *

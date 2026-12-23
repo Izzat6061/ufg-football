@@ -271,11 +271,11 @@ int main() {
   std::vector<Entry> entries{{1, Vector3(5, 6, 0), QUATERNION_IDENTITY},
                              {1, Vector3(5, 6, 0), QUATERNION_IDENTITY},
                              {2, Vector3(8, 6, 0), QUATERNION_IDENTITY}};
-  std::array<float, 96> vertices;
+  ufg::MarkerVertices vertices;
   int markerCases = 0;
   for (int degree = 0; degree < 360; degree += 15) {
     Vector3 stick = Vector3(1, 0, 0).GetRotated2D(degree * pi / 180.f);
-    assert(ufg::BuildMobileMarkerVertices(entries, 1, 2, false, 0,
+    assert(ufg::BuildMobileMarkerVertices(entries, 1, 2, -1, false, 0, 1.f,
                                           ufg::PackMarkerStick(stick.coords[0], stick.coords[1]),
                                           vertices) == 96);
     Vector3 forward((vertices[2 * 8] - vertices[1 * 8]) / 1.9f,
@@ -285,19 +285,24 @@ int main() {
            vertices[48 + 7] == .18f);
     markerCases++;
   }
-  assert(ufg::BuildMobileMarkerVertices(entries, 1, 1, true, 1, 0, vertices) == 48 &&
+  assert(ufg::BuildMobileMarkerVertices(entries, 1, 1, -1, true, 1, 1.f, 0, vertices) == 48 &&
          vertices[5] == .12f && vertices[6] == .92f);
   entries[0].rotation.SetAngleAxis(pi * .5f, Vector3(0, 0, 1));
   entries[1].rotation = entries[0].rotation;
-  assert(ufg::BuildMobileMarkerVertices(entries, 1, -1, false, 0, ufg::PackMarkerStick(.059f, 0),
+  assert(ufg::BuildMobileMarkerVertices(entries, 1, -1, -1, false, 0, 1.f, ufg::PackMarkerStick(.059f, 0),
                                         vertices) == 48);
   assert(std::fabs((vertices[16] - vertices[8]) / 1.9f - 1) < .0001f);
   assert(ufg::BuildMobileMarkerVertices(
-             entries, 1, -1, true, 2,
+             entries, 1, -1, -1, true, 2, 1.f,
              ufg::PackMarkerStick(std::numeric_limits<float>::quiet_NaN(), 0), vertices) == 48 &&
          vertices[7] == 1);
-  assert(ufg::BuildMobileMarkerVertices(entries, 99, -1, false, 0, 0, vertices) == 0);
-  assert(ufg::BuildMobileMarkerVertices(entries, -1, -1, false, 0, 0, vertices) == 0);
+  assert(ufg::BuildMobileMarkerVertices(entries, 99, -1, -1, false, 0, 1.f, 0, vertices) == 0);
+  assert(ufg::BuildMobileMarkerVertices(entries, -1, -1, -1, false, 0, 1.f, 0, vertices) == 0);
+  // 2027.60: the next man for the Switch button; a man out of breath has an amber ring.
+  assert(ufg::BuildMobileMarkerVertices(entries, 1, -1, 2, true, 0, 1.f, 0, vertices) == 96 &&
+         vertices[5] < 1.f && vertices[48 + 5] > 2.f);
+  assert(ufg::BuildMobileMarkerVertices(entries, 1, 2, 2, true, 0, 0.f, 0, vertices) == 96 &&
+         vertices[5] == 1.f && vertices[6] == .58f && vertices[48 + 5] == 1.f);
   // Execute the actual retarget and collision gates, not copies of their policy.
   player.external = &human;
   player.possession = true;

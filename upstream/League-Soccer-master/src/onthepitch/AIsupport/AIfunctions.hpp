@@ -14,6 +14,9 @@ class Player;
 bool AI_UseCloseTouchControl(Player* player);
 bool AI_IsActivePressure(Player* player);
 bool AI_IsTouchPlayer(Player* player);
+// 2027.60: the man of the other team who has the ball at his feet, nullptr when it is loose, on its
+// way or in the air. Nobody takes such a ball without a tackle (pressingsystem.hpp).
+Player* AI_BallAtOpponentsFeet(Match* match, int teamID);
 bool AI_IsFreshMobilePowerShot(Match* match,int defendingTeamID,unsigned long window_ms=320);
 bool AI_HasRecentRecoveryContact(Player* player);
 

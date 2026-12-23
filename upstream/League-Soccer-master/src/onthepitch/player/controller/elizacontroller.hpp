@@ -58,6 +58,9 @@ protected:
   int mobileHelperCarrier=-1;
   unsigned long mobileHelperTime=0;
   Player* _MobileHelperCarrier();
+  // 2027.60 pressing (pressingsystem.hpp): the run of the man who closes the ball down and of the
+  // second man. False when he has no such job, or the ball is loose and he may go for it.
+  bool _PressCommand(PlayerCommandQueue& commandQueue);
   void GetOnTheBallCommands(std::vector<PlayerCommand>& commandQueue, Vector3& rawInputDirection,
                             float& rawInputVelocity);
 

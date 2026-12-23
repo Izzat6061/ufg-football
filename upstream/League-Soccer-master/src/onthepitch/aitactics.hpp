@@ -19,11 +19,6 @@ inline bool IsAutomaticRunnerEligible(bool active, bool humanControlled,
   return active && !humanControlled && !goalkeeper && !ballCarrier;
 }
 
-// Keep a closing defender committed unless a replacement is clearly better.
-// Ratings are distance in metres plus a positional-role penalty.
-inline bool ShouldKeepPressurePlayer(float currentRating, float bestRating) {
-  return currentRating <= bestRating + 1.5f;
-}
 inline float ClampSetting(float value) {
   return std::max(0.0f, std::min(value, 1.0f));
 }
@@ -104,12 +99,6 @@ inline float GetSupportWebScale(float supportDistance) {
 // base shape than full-backs.
 inline float GetDefenderSupportScale(float roleMindset) {
   return std::min(0.72f + ClampSetting(roleMindset) * 0.52f, 1.0f);
-}
-
-// Prefer a nearby midfielder or forward as the second presser when the distance
-// difference is small, preserving the back line without making pressure slow.
-inline float GetSecondaryPressureRolePenalty(float roleMindset) {
-  return (1.0f - ClampSetting(roleMindset)) * 1.0f;
 }
 
 // Under pressure, permit a safe lateral or slightly backward pass when it

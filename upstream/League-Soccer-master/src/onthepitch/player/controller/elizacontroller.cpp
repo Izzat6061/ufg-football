@@ -407,7 +407,10 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
     lastDesiredDirection = player->GetDirectionVec();
   lastDesiredVelocity = rawInputVelocityFloat;
 
-  if (match->IsInPlay() && !match->IsInSetPiece()) {
+  // 2027.60: the user's team-mates do not play at a ball that lies at an opponent's feet.
+  const bool leavesTackle = team->GetController()->LeavesTackleToUser();
+  if (match->IsInPlay() && !match->IsInSetPiece() &&
+      !(leavesTackle && AI_BallAtOpponentsFeet(match, team->GetID()))) {
     // ball control?
     _BallControlCommand(commandQueue, false, false,
                         false);  // last param true == enable sticky run direction.
@@ -424,7 +427,13 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
   }
 
   // movement
+  if (!manualMovement && match->IsInPlay() && !match->IsInSetPiece() && _PressCommand(commandQueue))
+    return;
   if (!manualMovement && match->IsInPlay() && !match->IsInSetPiece()) {
+    // After his turn as the second man he goes back to his place, and not at a trot.
+    const bool goesBack = CastPlayer()->GetPressClock().Resting(match->GetActualTime_ms());
+    if (goesBack && inputVelocityFloat > dribbleVelocity)
+      inputVelocityFloat = std::max(inputVelocityFloat, sprintVelocity * .8f);
     Player* opp = match->GetTeam(abs(team->GetID() - 1))->GetDesignatedTeamPossessionPlayer();
 
     if (CastPlayer() != match->GetDesignatedPossessionPlayer()) {
@@ -445,7 +454,8 @@ void ElizaController::RequestCommand(PlayerCommandQueue& commandQueue) {
         inputVelocityFloat = idleVelocity;
         inputDirection.Normalize(CastPlayer()->GetDirectionVec());
 
-      } else if (!teamHasBestPossession && CastPlayer()->GetManMarkingID() == -1 &&
+      } else if (!teamHasBestPossession && !goesBack && !leavesTackle &&
+                 CastPlayer()->GetManMarkingID() == -1 &&
                  ((opp->GetPosition() + opp->GetMovement() * 0.12f) -
                   (CastPlayer()->GetPosition() + CastPlayer()->GetMovement() * 0.04f))
                          .GetLength() < huntDistanceThreshold) {  // defend player
@@ -527,6 +537,53 @@ void ElizaController::Process() {
   _UpdateMobileTactics();
 }
 
+bool ElizaController::_PressCommand(PlayerCommandQueue& commandQueue) {
+  auto* controller = team->GetController();
+  const auto& picture = controller->GetPressPicture();
+  if (picture.carrier < 0 || CastPlayer()->GetFormationEntry().role == e_PlayerRole_GK)
+    return false;
+  const bool second = controller->GetTeamPressurePlayer() == player &&
+                      controller->GetEndApplyTeamPressure_ms() > match->GetActualTime_ms();
+  const bool first = !second && picture.container == player->GetID();
+  Player* carrier = AI_BallAtOpponentsFeet(match, team->GetID());
+  if ((!first && !second) || !carrier || carrier->GetID() != picture.carrier)
+    return false;
+  const Vector3 ball = carrier->GetPosition().Get2D(), run = carrier->GetMovement().Get2D();
+  const Vector3 self = player->GetPosition().Get2D();
+  const Vector3 goal(pitchHalfW * team->GetSide(), 0, 0);
+  Vector3 spot;
+  if (second) {
+    Player* other = team->GetPlayer(picture.container);
+    for (int i = 0; !other && i < picture.own.count; i++)
+      if (picture.own.man[i].user)
+        other = team->GetPlayer(picture.own.man[i].id);
+    if (!other)
+      other = team->GetDesignatedTeamPossessionPlayer();
+    // The computer's second man covers; he goes in himself when the first one has been beaten.
+    if (!controller->LeavesTackleToUser() && other && other != player &&
+        (ball - self).GetLength() + 1.f < (ball - other->GetPosition().Get2D()).GetLength())
+      return false;
+    spot = ufg::CoverSpot(ball, self, other && other != player ? other->GetPosition() : goal,
+                          picture.danger, goal);
+  } else
+    spot = ufg::ContainSpot(ball, run, picture.danger, goal);
+  const ufg::PressMove move =
+      ufg::MoveToSpot(self, spot, run, player->GetDirectionVec(), CastPlayer()->GetMaxVelocity());
+  PlayerCommand command;
+  command.desiredFunctionType = e_FunctionType_Movement;
+  command.useDesiredMovement = true;
+  command.desiredDirection = move.direction;
+  command.desiredVelocityFloat = move.velocity;
+  command.useDesiredLookAt = true;
+  // Far away he looks where he runs, near him he watches the ball.
+  command.desiredLookAt = move.distance > 7.f ? self + move.direction * 10.f
+                                              : match->GetBall()->Predict(40).Get2D();
+  commandQueue.push_back(command);
+  lastDesiredDirection = move.direction;
+  lastDesiredVelocity = move.velocity;
+  return true;
+}
+
 Player* ElizaController::_MobileHelperCarrier(){
   if(!match->IsInPlay()||match->IsInSetPiece()||match->GetPause()||
       team->GetController()->GetTeamPressurePlayer()!=player||
@@ -556,7 +613,8 @@ void ElizaController::_UpdateMobileTactics(){
   if(!carrier){mobileTactics.Clear();return;}
   const auto ball=match->GetBall()->Predict(0);const float distance=(player->GetPosition()-ball).Get2D().GetSquaredLength();
   bool urgent=player==carrier||CastPlayer()->HasPossession()||team->GetMobileIncomingPlayer()==player||
-      team->GetDesignatedTeamPossessionPlayer()==player||_MobileHelperCarrier()||distance<64.f;
+      team->GetDesignatedTeamPossessionPlayer()==player||_MobileHelperCarrier()||distance<64.f||
+      team->GetController()->GetPressPicture().container==player->GetID();
   if(carrier->GetTeamID()!=team->GetID()){
     unsigned closer=0;for(const auto& p:team->GetAllPlayers())if(p->IsActive()&&p.get()!=player&&
         (p->GetPosition()-ball).Get2D().GetSquaredLength()<distance)++closer;

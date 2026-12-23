@@ -242,7 +242,6 @@ void RunDefensiveSafetyChecks() {
   std::cout << "\n[Suite 5/5] Controller & Pointer Null Safety Tests...\n";
 
   TEST_ASSERT(AITactics::GetDefenderSupportScale(0.0f) > 0.0f, "Deep defender scale is positive");
-  TEST_ASSERT(AITactics::GetSecondaryPressureRolePenalty(1.0f) >= 0.0f, "Attacker penalty is non-negative");
 
   // Gamepad Deadzone and Radial Normalization
   auto ProcessAnalogStick = [](float x, float y) -> std::pair<float, float> {

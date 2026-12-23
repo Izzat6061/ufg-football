@@ -154,7 +154,7 @@ float PlayerBase::GetMaxVelocity() const {
   // 2026.21.3: a fresh knock (tackle, hard collision) slows the player for a
   // while (up to -25%); it was accumulated but never used before.
   const float knockFactor = 1.0f - 0.25f * injuryLevel;
-  return baseSprintVelocity * GetVelocityMultiplier() * fatigueFactor * knockFactor * breath.Pace();
+  return baseSprintVelocity * GetVelocityMultiplier() * fatigueFactor * knockFactor * condition.speed;
 }
 
 float PlayerBase::GetVelocityMultiplier() const {

@@ -23,6 +23,7 @@
 #include "../team.hpp"
 #include "base/geometry/triangle.hpp"
 #include "controller/elizacontroller.hpp"
+#include "controller/humancontroller.hpp"
 #include "controller/strategies/strategy.hpp"
 #include "utils/localization.hpp"
 #ifdef __ANDROID__
@@ -354,6 +355,17 @@ void Player::UpdatePossessionStats(bool onInterval) {
   }
 }
 
+bool Player::IsPressing() {
+  if (!match->IsInPlay() || match->IsInSetPiece() || HasPossession() || GetFloatVelocity() < 2.5f)
+    return false;
+  if (auto* human = dynamic_cast<HumanController*>(GetExternalController()))
+    return human->GetMobileDefenceMode() == 1;
+  auto* controller = team->GetController();
+  return controller->GetTeamPressurePlayer() == this &&
+         controller->GetEndApplyTeamPressure_ms() > match->GetActualTime_ms() &&
+         !team->HasPossession();
+}
+
 float Player::GetClosestOpponentDistance() const {
   Player* opp = AI_GetClosestPlayer(match->GetTeam(abs(team->GetID() - 1)), GetPosition(), false);
   return opp->GetPosition().GetDistance(GetPosition());
@@ -400,13 +412,18 @@ void Player::Process() {
       }
     const float fatigueWorkload = GameplayTuning::GetFatigueWorkloadFactor(
         (posAfter - posBefore).GetLength() * 100.0f, GetMaxVelocity(), hasPossession);
+    // 2027.60: pressing at a run costs two to two and a half times as much as an ordinary one.
+    const bool presses = IsPressing();
     fatigueFactorInv -= distance * 0.00003f * (2.0f - GetStaminaStat()) * fatigueWorkload *
+                        (presses ? ufg::Pressing.pressStamina : 1.0f) *
                         (1.0f / match->GetMatchDurationFactor());
     fatigueFactorInv = clamp(fatigueFactorInv, 0.01f, 1.0f);
     if (match->IsInPlay())
-      breath.Run(distance * 100.0f, GetMaxVelocity(), GetStaminaStat(), .01f);
+      breath.Run(distance * 100.0f, GetMaxVelocity(), GetStaminaStat(), .01f,
+                 presses ? ufg::Pressing.pressBreath : 1.0f);
     else
       breath.Run(0.0f, 1.0f, GetStaminaStat(), .01f);
+    condition = ufg::Condition(fatigueFactorInv, breath.left);
     // 2026.21.3: knocks from tackles/collisions wear off (a slide-tackle knock
     // of 0.3 = -7.5% top speed clears in ~30 s of real play).
     if (injuryLevel > 0.0f)

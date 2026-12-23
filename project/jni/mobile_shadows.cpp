@@ -146,12 +146,13 @@ void DrawMobilePressureMarks(const std::deque<blunted::VertexBufferQueueEntry>& 
                              unsigned int depthTexture) {
   if (!mobilePlaying.load())
     return;
-  const int primary = markerPlayer.load(), helper = pressureHelper.load();
-  if (primary < 0 && helper < 0)
+  const int primary = markerPlayer.load(), helper = pressureHelper.load(), next = nextDefender.load();
+  if (primary < 0 && helper < 0 && next < 0)
     return;
-  std::array<float, 96> vertices{};
-  const size_t size = BuildMobileMarkerVertices(players, primary, helper, mobileDefending.load(),
-                                                pressureMode.load(), markerStick.load(), vertices);
+  MarkerVertices vertices{};
+  const size_t size =
+      BuildMobileMarkerVertices(players, primary, helper, next, mobileDefending.load(), pressureMode.load(),
+                                markerBreath.load(), markerStick.load(), vertices);
   if (!size)
     return;
   // Callers establish a render-pass boundary; restore its documented baseline.
@@ -161,7 +162,7 @@ void DrawMobilePressureMarks(const std::deque<blunted::VertexBufferQueueEntry>& 
     const char* vs =
         "#version 300 es\nlayout(location=0)in vec3 position;layout(location=1)in vec2 corner;layout(location=2)in vec3 tint;uniform mat4 projectionMatrix;uniform mat4 viewMatrix;out vec2 local;out vec3 shade;void main(){local=corner;shade=tint;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}";
     const char* fs =
-        "#version 300 es\nprecision highp float;in vec2 local;in vec3 shade;uniform sampler2D sceneDepth;uniform bool useSceneDepth;out vec4 color;void main(){if(useSceneDepth){float z=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r;if(gl_FragCoord.z>z+0.00003)discard;}float r=length(local);float ring=smoothstep(0.61,0.64,r)*(1.0-smoothstep(0.73,0.76,r));float arrow=(1.0-smoothstep(0.035,0.07,abs(abs(local.x)*0.65+local.y-0.92)))*step(0.0,local.y)*step(abs(local.x),0.3);float a=max(ring*0.78,arrow*0.94);if(a<0.01)discard;color=vec4(shade,a);}";
+        "#version 300 es\nprecision highp float;in vec2 local;in vec3 shade;uniform sampler2D sceneDepth;uniform bool useSceneDepth;out vec4 color;void main(){if(useSceneDepth){float z=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r;if(gl_FragCoord.z>z+0.00003)discard;}float r=length(local);bool next=shade.r>1.5;float ring=smoothstep(0.61,0.64,r)*(1.0-smoothstep(0.73,0.76,r));if(next)ring*=0.8*smoothstep(0.16,0.24,abs(fract(atan(local.y,local.x)*1.2732395)-0.5));float arrow=next?0.0:(1.0-smoothstep(0.035,0.07,abs(abs(local.x)*0.65+local.y-0.92)))*step(0.0,local.y)*step(abs(local.x),0.3);float a=max(ring*0.78,arrow*0.94);if(a<0.01)discard;color=vec4(next?shade-vec3(2.0,0.0,0.0):shade,a);}";
     GLuint a = Compile(GL_VERTEX_SHADER, vs), b = Compile(GL_FRAGMENT_SHADER, fs);
     if (a && b) {
       markerProgram = glCreateProgram();

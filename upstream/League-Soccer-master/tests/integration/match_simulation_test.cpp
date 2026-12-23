@@ -55,14 +55,6 @@ TEST(AITacticsTest, CentreBacksRemainMoreDisciplinedThanFullBacks) {
   EXPECT_FLOAT_EQ(AITactics::GetDefenderSupportScale(1.0f), 1.0f);
 }
 
-TEST(AITacticsTest, SecondaryPressureFavoursAdvancedRolesAtSimilarDistance) {
-  EXPECT_GT(AITactics::GetSecondaryPressureRolePenalty(0.0f),
-            AITactics::GetSecondaryPressureRolePenalty(0.5f));
-  EXPECT_GT(AITactics::GetSecondaryPressureRolePenalty(0.5f),
-            AITactics::GetSecondaryPressureRolePenalty(1.0f));
-  EXPECT_FLOAT_EQ(AITactics::GetSecondaryPressureRolePenalty(1.0f), 0.0f);
-}
-
 TEST(GameplayTuningTest, FirstTouchPenaltyRespondsToPressureAndBlindSidePace) {
   const float composedFrontTouch =
       GameplayTuning::GetFirstTouchContextPenalty(2.0f, 0.9f, 0.9f, 4.0f, 1.0f);

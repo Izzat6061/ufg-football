@@ -3,6 +3,7 @@
 #define _HPP_PLAYERBASE
 
 #include "../../data/playerdata.hpp"
+#include "../pressingsystem.hpp"
 #include "../sprintmodel.hpp"
 #include "controller/icontroller.hpp"
 #include "humanoid/humanoidbase.hpp"
@@ -113,6 +114,11 @@ public:
     fatigueFactorInv = clamp(fatigueFactorInv, 0.01f, 1.0f);
   }
   float GetConfidenceFactor() const { return confidenceFactor; }
+  // 2027.60 pressing (pressingsystem.hpp): his breath for sprints, what it leaves him of his pace
+  // and sharpness, and the clock of his pressing.
+  float GetBreath() const { return breath.left; }
+  const ufg::PressCondition& GetCondition() const { return condition; }
+  ufg::PressClock& GetPressClock() { return pressClock; }
 
   float GetInjuryLevel() const { return injuryLevel; }
   void Injure(float severity) {
@@ -146,6 +152,8 @@ protected:
 
   float fatigueFactorInv;
   ufg::SprintBreath breath;
+  ufg::PressCondition condition;
+  ufg::PressClock pressClock;
   float confidenceFactor;
   float injuryLevel;
 
