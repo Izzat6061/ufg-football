@@ -1391,6 +1391,7 @@ media/sounds/kick_02.wav
 media/sounds/kick_03.wav
 media/sounds/kick_04.wav
 media/sounds/kick_05.wav
+media/sounds/rain.wav
 media/sounds/whistle2.wav
 media/sounds/whistle3.wav
 media/sounds/whistle_full.wav
