@@ -146,8 +146,32 @@ def steady(path, sigma):
 
 
 # ---- pose sequences ---------------------------------------------------------------------------
+class Shape:
+    """How the game draws a man (2027.57.3). The skeleton is one for all, of 1.92 m. Everybody is drawn
+    in his own height, made smaller about the place he stands on (`tall`, HumanoidBase::zMultiplier),
+    and the trunk, the shoulders and the arms hang on the joints of his own model (`bind`,
+    ApplyDonorUpperRig): shoulders five centimetres wider and ten lower than those of the skeleton. The
+    legs keep the joints of the skeleton. What happens between two men or between a man and the ball is
+    measured on the drawn body - reckoned on the skeleton, a hand ended ten centimetres off or in it.
+    `palm`: from the elbow to the middle of the palm of each arm."""
+
+    def __init__(self, tall=1., bind=None, palm=(.445, .445)):
+        rest = np.zeros((BONES, 3))
+        for b, p in enumerate(PARENT):
+            rest[b] = [0, 0, PELVIS] if p < 0 else rest[p] + OFFSETS[b]
+        self.tall, self.offsets, self.bind = tall, OFFSETS.copy(), rest
+        self.palm = [np.array([0., 0., -x]) for x in palm]
+        if bind is not None:
+            self.bind = np.concatenate([bind[:7], rest[7:]]).astype(float)
+            for b in range(1, 7):
+                self.offsets[b] = self.bind[b] - self.bind[PARENT[b]]
+
+
 class Seq:
-    """root [n, 3], q [n, 13, 4], contact [n, 2] (how firmly left / right stand, 0..1)."""
+    """root [n, 3], q [n, 13, 4], contact [n, 2] (how firmly left / right stand, 0..1).
+
+    `shape`: how the man is drawn whose poses these are; until grow() that is the skeleton itself."""
+    shape = Shape()
 
     def __init__(self, root, q, contact=None):
         self.root = np.asarray(root, float)
@@ -158,12 +182,31 @@ class Seq:
         return len(self.root)
 
     def __getitem__(self, s):
-        return Seq(self.root[s], self.q[s], self.contact[s])
+        return self.like(Seq(self.root[s], self.q[s], self.contact[s]))
+
+    def like(self, other):
+        other.shape = self.shape
+        return other
 
     def copy(self):
-        return Seq(self.root.copy(), self.q.copy(), self.contact.copy())
+        return self.like(Seq(self.root.copy(), self.q.copy(), self.contact.copy()))
 
-    def fk(self):
+    def grow(self, shape):
+        """From the ground of the skeleton to that of the scene: a man who is drawn smaller makes
+        smaller steps, and his boots stand still on the turf all the same."""
+        self.root[:, :2] *= shape.tall / self.shape.tall
+        self.shape = shape
+        return self
+
+    def drawn(self):
+        """The joints where the game draws them."""
+        pos, world = self.fk(self.shape.offsets)
+        if self.shape.tall != 1.:
+            foot = np.concatenate([self.root[:, :2], np.zeros((len(self), 1))], 1)[:, None]
+            pos = foot + (pos - foot) * self.shape.tall
+        return pos, world
+
+    def fk(self, offsets=OFFSETS):
         n = len(self)
         pos, world = np.zeros((n, BONES, 3)), np.zeros((n, BONES, 4))
         for b, p in enumerate(PARENT):
@@ -172,13 +215,13 @@ class Seq:
                 world[:, b] = self.q[:, b]
             else:
                 world[:, b] = qmul(world[:, p], self.q[:, b])
-                pos[:, b] = pos[:, p] + qrot(world[:, p], OFFSETS[b])
+                pos[:, b] = pos[:, p] + qrot(world[:, p], offsets[b])
         return pos, world
 
     def sole(self):
         """The balls of both feet [n, 2, 3]."""
-        pos, world = self.fk()
-        return np.stack([pos[:, a] + qrot(world[:, a], BALL) for _, _, a in LEGS], 1)
+        pos, world = self.drawn()
+        return np.stack([pos[:, a] + qrot(world[:, a], BALL) * self.shape.tall for _, _, a in LEGS], 1)
 
     def turned(self, yaw, about=(0, 0), to=None):
         """Turned by `yaw` about a place of the ground, which then goes `to` another."""
@@ -196,8 +239,8 @@ class Seq:
         i = np.minimum(x.astype(int), max(0, len(self) - 2))
         j = np.minimum(i + 1, len(self) - 1)
         w = x - i
-        return Seq(self.root[i] * (1 - w[:, None]) + self.root[j] * w[:, None],
-                   qlerp(self.q[i], self.q[j], w), self.contact[i] * (1 - w[:, None]) + self.contact[j] * w[:, None])
+        return self.like(Seq(self.root[i] * (1 - w[:, None]) + self.root[j] * w[:, None],
+                             qlerp(self.q[i], self.q[j], w), self.contact[i] * (1 - w[:, None]) + self.contact[j] * w[:, None]))
 
 
 def mix(a, b, w):
@@ -587,13 +630,14 @@ class Actor:
         self.pieces.append([int(round(start * RATE)), seq, int(round(fade * RATE)), 'clip'])
         return self
 
-    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None):
+    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None, timed=None):
         """From one piece to the next along the places `way` [(x, y)]: the course is smooth, and so
         is the speed - from the speed of the piece before (or `v0`) to that of the piece after (or
-        `v1`), with whatever it takes in between to be there in time."""
+        `v1`), with whatever it takes in between to be there in time. `timed` [(second, x, y)]: where he
+        is at what time, with sprints, brakes and turns; then nothing else counts."""
         self.pieces.append([int(round(start * RATE)), None, int(round(fade * RATE)), 'run',
                             dict(end=int(round(end * RATE)), way=[tuple(p) for p in way], phase=phase,
-                                 v0=v0, v1=v1, face=face)])
+                                 v0=v0, v1=v1, face=face, timed=timed)])
         return self
 
     def _fit(self, seq, k, speed):
@@ -667,6 +711,9 @@ class Actor:
             travel *= total / travel[-1]
             self.paces = getattr(self, 'paces', []) + ['%.1f>%.1f>%.1f' % (v_in, pace, v_out)]
             at = np.stack([np.interp(travel, length, fine[:, c]) for c in range(2)], 1)
+            if o['timed'] is not None:
+                plan = np.array(o['timed'], float)
+                at = gaussian(spline(plan[:, 0], plan[:, 1:])(np.clip(frames / RATE, plan[0, 0], plan[-1, 0])), 12.)
             pos = np.zeros((len(frames), 2))
             middle = (frames >= t_from) & (frames <= t_to)
             pos[middle] = at[frames[middle] - t_from]
@@ -802,18 +849,24 @@ def hinged(down, axis):
     return qmatrix(np.stack([axis, np.cross(z, axis), z], 2))
 
 
-def solve_arm(seq, side, target, use, pole=None):
+def solve_arm(seq, side, target, use, pole=None, hand=HAND, twist=0.):
     """The hand goes to target [n, 3]; `pole` [n, 3]: where the elbow points (nothing: out, back and
     down, as an elbow does). The elbow is a hinge, so both bones of the led arm lie in one plane. The
     arm of the take and the led arm are blended joint by joint: the hand swings on an arc round its
-    shoulder, as a hand does, and there is one way round for the whole movement."""
+    shoulder, as a hand does, and there is one way round for the whole movement. `hand`: what goes to
+    the target (the wrist; the middle of the palm of who holds somebody), `twist`: the palm turned
+    down (radians)."""
     shoulder, elbow = ARMS[side]
-    pos, world = seq.fk()
+    shape = seq.shape
+    pos, world = seq.fk(shape.offsets)
     chest = world[:, PARENT[shoulder]]
     H = pos[:, shoulder]
-    l1, l2 = np.linalg.norm(OFFSETS[elbow]), np.linalg.norm(HAND)
+    l1, l2 = np.linalg.norm(shape.offsets[elbow]), np.linalg.norm(hand)
     if pole is None:
         pole = qrot(chest, np.array([.6 if side == 0 else -.6, .6, -.5]))
+    if shape.tall != 1.:
+        foot = seq.root * [1, 1, 0]
+        target = foot + (target - foot) / shape.tall
     to = target - H
     d = np.clip(np.linalg.norm(to, axis=1), abs(l1 - l2) + .06, (l1 + l2) * .995)
     n = to / np.maximum(np.linalg.norm(to, axis=1), 1e-9)[:, None]
@@ -822,9 +875,11 @@ def solve_arm(seq, side, target, use, pole=None):
     along = (l1 ** 2 - l2 ** 2 + d ** 2) / (2 * d)
     K = n * along[:, None] + out * np.sqrt(np.maximum(0, l1 ** 2 - along ** 2))[:, None]
     A = n * d[:, None]
-    tilt = qbetween(OFFSETS[elbow], np.array([0., 0., -1.]))
+    tilt = qbetween(shape.offsets[elbow], np.array([0., 0., -1.]))
     upper = qmul(limb(K, out), tilt)
     lower = hinged(A - K, np.cross(n, out))
+    if twist:
+        lower = qmul(lower, qaxis(UP, np.array(float(twist) * (-1 if side == 0 else 1))))
     led = {shoulder: qmul(qinv(chest), upper), elbow: qmul(qinv(upper), lower)}
     w = np.asarray(use, float)[:, None]
     for bone, goal in led.items():
@@ -962,10 +1017,10 @@ def drop_to_turf(seq, sigma=7.):
 def look(seq, target, use, chest=.25, limit=1.15, down=.6):
     """Eyes: the head (and a part of the chest) turns to target [n, 3], weighted by use [n]."""
     use = gaussian(np.broadcast_to(np.asarray(use, float), (len(seq),)).copy(), 8.)
-    pos, world = seq.fk()
+    pos, world = seq.drawn()
     target = np.broadcast_to(np.asarray(target, float), (len(seq), 3))
     for bone, part in ((1, chest), (2, 1.)):
-        eye = pos[:, 2] + np.array([0, 0, .12])
+        eye = pos[:, 2] + np.array([0, 0, .12 * seq.shape.tall])
         want = target - eye
         front = qrot(world[:, bone], FRONT)
         yaw = np.arctan2(want[:, 1], want[:, 0]) - np.arctan2(front[:, 1], front[:, 0])
@@ -979,7 +1034,7 @@ def look(seq, target, use, chest=.25, limit=1.15, down=.6):
         fix = qmul(qaxis(UP, yaw), qaxis(side, rise))
         new = qmul(fix, world[:, bone])
         seq.q[:, bone] = qmul(qinv(world[:, PARENT[bone]]), new)
-        pos, world = seq.fk()
+        pos, world = seq.drawn()
 
 
 def reach_ball(seq, side, frame, ball, before=9, after=7, on=.10):

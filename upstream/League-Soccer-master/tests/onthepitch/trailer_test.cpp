@@ -20,6 +20,7 @@ Vector3 At(const char* name, float scene) {
   return track && film::Motion::Sample(*track, scene, p) ? p.root : Vector3(999, 999, 0);
 }
 const char* const Stars[StarCount] = {"farrukh", "abdu", "neymar", "messi", "ronaldo"};
+constexpr float Tall[StarCount] = {1.82f / 1.92f, 1.82f / 1.92f, 1.75f / 1.92f, 1.69f / 1.92f, 1.87f / 1.92f};
 constexpr float Strike = 12.0f, Goal = 55.f;
 }  // namespace
 
@@ -181,6 +182,88 @@ TEST(Trailer, TheFootballersMoveLikeMen) {
   keeper.lies = true;
   ASSERT_NE(Recording().motion.Find("keeper"), nullptr);
   filmcheck::Alive(*Recording().motion.Find("keeper"), "keeper", keeper);
+}
+
+// 2027.57.3: the ball never jumps from one boot to the other: whenever it changes its way or its speed at
+// once, a boot is at it.
+TEST(Trailer, OnlyABootTurnsTheBall) {
+  const auto way = [](float t) { return (At("ball", t + .01f) - At("ball", t - .01f)) * 50.f; };
+  for (float t = .3f; t < Strike; t += .01f) {
+    EXPECT_LT((At("ball", t) - At("ball", t - .01f)).GetLength(), .33f) << t;
+    if ((way(t + .015f) - way(t - .015f)).Get2D().GetLength() < 2.2f)
+      continue;
+    float gap = 9;
+    for (float at = t - .03f; at < t + .031f; at += .01f)
+      for (int i = 0; i < StarCount; i++) {
+        film::Pose pose;
+        film::Motion::Sample(*Recording().motion.Find(Stars[i]), at, pose);
+        const auto body = filmcheck::Stand(pose);
+        const Vector3 foot(pose.root.coords[0], pose.root.coords[1], 0);
+        for (int s = 0; s < 2; s++)
+          for (float along = -.08f; along < .19f; along += .03f) {
+            const Vector3 boot = body.joint[11 + s] + body.world[11 + s] * Vector3(0, -along, -.05f);
+            gap = std::min(gap, float((foot + (boot - foot) * Tall[i] - At("ball", at)).GetLength()));
+          }
+      }
+    EXPECT_LT(gap, .24f) << t;
+  }
+}
+
+// 2027.57.3: ... and between two touches it only rolls. Seen from the man who has it, it is never on the
+// other side of him within three frames: that looked as if it were put there.
+TEST(Trailer, TheBallNeverJumpsBetweenTheFeet) {
+  const struct {
+    int man;
+    float from, to;
+  } spells[] = {{0, .2f, 1.95f}, {1, 3.6f, 4.45f}, {2, 5.98f, 7.95f}, {3, 9.6f, 10.45f}};
+  for (const auto& spell : spells) {
+    float most = 0, when = 0;
+    for (float t = spell.from + .05f; t < spell.to; t += .01f) {
+      const Vector3 now = At("ball", t) - At(Stars[spell.man], t),
+                    before = At("ball", t - .05f) - At(Stars[spell.man], t - .05f);
+      const float step = (now - before).Get2D().GetLength();
+      if (step > most) {
+        most = step;
+        when = t;
+      }
+    }
+    if (std::getenv("UFG_FILM_REPORT"))
+      std::printf("film %-10s the ball moves %.3f m against him in 0.05 s at %.2f\n", Stars[spell.man], most, when);
+    EXPECT_LT(most, .24f) << Stars[spell.man] << " at " << when;
+  }
+}
+
+// 2027.57.3: the others do not look on while four men pass the ball: they run at it.
+TEST(Trailer, TheOtherTeamPresses) {
+  const float passes[] = {2.05f, 4.55f, 8.05f, 10.55f};
+  for (float pass : passes) {
+    const Vector3 ball = At("ball", pass - .1f);
+    int running = 0, near = 0;
+    for (int i = 0; i < 10; i++) {
+      const std::string who = "es" + std::to_string(i);
+      if ((At(who.c_str(), pass) - ball).Get2D().GetLength() > 11.f)
+        continue;
+      near++;
+      float path = 0;
+      for (float t = pass - 1.f; t < pass; t += .05f)
+        path += (At(who.c_str(), t + .05f) - At(who.c_str(), t)).Get2D().GetLength();
+      running += path > 2.4f;  // metres in the second before the pass; a walk is 1.4
+    }
+    if (std::getenv("UFG_FILM_REPORT"))
+      std::printf("film pass at %.2f: %d near, %d of them running\n", pass, near, running);
+    EXPECT_GE(running, 2) << pass;
+    EXPECT_GE(running * 3, near * 2) << pass;  // two of three at least
+  }
+}
+
+// 2027.57.3: the embrace of the five.
+TEST(Trailer, NoArmGoesThroughABody) {
+  std::vector<filmcheck::Man> men;
+  for (int i : {4, 3, 2, 1, 0})
+    men.push_back({Recording().motion.Find(std::string("joy_") + Stars[i]), Tall[i], std::string("joy_") + Stars[i]});
+  filmcheck::ArmsOutside(men, 20.f, 30.9f);
+  for (int i = 0; i < StarCount; i++)
+    filmcheck::ArmsOutside({{Recording().motion.Find(Stars[i]), Tall[i], Stars[i]}}, .75f, 13.f);
 }
 
 TEST(Trailer, TheBallGoesFromManToManAndIntoTheTopCorner) {

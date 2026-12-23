@@ -102,6 +102,19 @@ TEST(GoalCelebration, FiveLivingMenInEveryScene) {
   }
 }
 
+// 2027.57.3: they hold each other, and no arm goes through a body.
+TEST(GoalCelebration, NoArmGoesThroughABody) {
+  for (int joy = 0; joy < GoalJoyCount; joy++) {
+    film::Reel reel;
+    const std::string name = std::string("joy_") + GoalJoyName(joy);
+    ASSERT_TRUE(reel.Parse(filmcheck::Read(name + ".ufm"))) << name;
+    std::vector<filmcheck::Man> men;
+    for (int i = 0; i < GoalActorCount; i++)
+      men.push_back({reel.motion.Find("man" + std::to_string(i)), 1.82f / 1.92f, name + "_man" + std::to_string(i)});
+    filmcheck::ArmsOutside(men, 0.f, reel.End());
+  }
+}
+
 TEST(GoalCelebration, TheScorerIsInThePictureAndNobodyCoversTheLens) {
   for (int joy = 0; joy < GoalJoyCount; joy++) {
     film::Reel reel;

@@ -43,6 +43,42 @@ inline Body Stand(const film::Pose& pose) {
   b.head = b.joint[2] + b.world[2] * Vector3(0, 0, .16f);
   return b;
 }
+// 2027.57.3: a man as the game draws him: in his own height, with the trunk and the arms on the joints
+// of his model (donorvisualrig.hpp; here those of a middling one). What happens between two men has
+// to be measured on this body.
+struct Drawn {
+  Vector3 joint[7];  // the pelvis, the chest, the neck, the shoulders, the elbows
+  Quaternion world[film::BoneCount];
+  Vector3 arm[2][5];  // the elbow, the forearm, the wrist, the palm, the fingers
+  float tall;
+};
+inline Drawn Draw(const film::Pose& pose, float tall = 1.82f / 1.92f) {
+  static const Vector3 rest[7] = {{0, 0, .96f}, {0, .002f, 1.065f}, {0, .055f, 1.54f}, {.205f, .035f, 1.49f},
+                                  {-.205f, .035f, 1.49f}, {.195f, .035f, 1.162f}, {-.195f, .035f, 1.162f}};
+  static const int parent[7] = {-1, 0, 1, 1, 1, 3, 4};
+  Drawn d;
+  d.tall = tall;
+  const Body skeleton = Stand(pose);
+  for (int i = 0; i < film::BoneCount; i++)
+    d.world[i] = skeleton.world[i];
+  d.joint[0] = pose.root + Vector3(0, 0, film::PelvisHeight);
+  for (int i = 1; i < 7; i++)
+    d.joint[i] = d.joint[parent[i]] + d.world[parent[i]] * (rest[i] - rest[parent[i]]);
+  const Vector3 foot(pose.root.coords[0], pose.root.coords[1], 0);
+  for (auto& j : d.joint)
+    j = foot + (j - foot) * tall;
+  for (int s = 0; s < 2; s++)
+    for (int k = 0; k < 5; k++)
+      d.arm[s][k] = d.joint[5 + s] + d.world[5 + s] * Vector3(0, 0, -.11f * float(k) * tall);
+  return d;
+}
+// Is a point deep in his trunk: more than six centimetres under the shirt from the front, the back or
+// the side?
+inline bool Inside(const Drawn& d, const Vector3& point) {
+  const Vector3 q = d.world[1].GetInverse() * (point - d.joint[1]) * (1.f / d.tall) + Vector3(0, .002f, 1.065f);
+  const float x = q.coords[0] / .13f, y = (q.coords[1] - .02f) / .095f;
+  return q.coords[2] > 1.f && q.coords[2] < 1.42f && x * x + y * y < 1.f;
+}
 inline float Angle(const Quaternion& a, const Quaternion& b) {
   float d = 0;
   for (int i = 0; i < 4; i++)
@@ -118,6 +154,34 @@ inline void Alive(const film::Track& track, const std::string& who, const Limits
     EXPECT_LE(longest, limits.longest) << who;
     EXPECT_LT(slide, limits.runs ? limits.slide : .2f) << who << " at " << slideAt;
   }
+}
+// Nobody's arm goes through a body, not his own and not another's.
+struct Man {
+  const film::Track* track;
+  float tall;
+  std::string who;
+};
+inline void ArmsOutside(const std::vector<Man>& men, float from, float to) {
+  int inside = 0;
+  for (float t = from; t < to; t += .04f) {
+    std::vector<Drawn> all;
+    for (const auto& m : men) {
+      film::Pose pose;
+      ASSERT_TRUE(film::Motion::Sample(*m.track, t, pose)) << m.who;
+      all.push_back(Draw(pose, m.tall));
+    }
+    for (size_t a = 0; a < all.size(); a++)
+      for (size_t b = 0; b < all.size(); b++)
+        for (int s = 0; s < 2; s++)
+          for (int k = a == b ? 1 : 0; k < 5; k++)
+            if (Inside(all[b], all[a].arm[s][k])) {
+              inside++;
+              EXPECT_TRUE(false) << men[a].who << (s ? " right" : " left") << " arm in " << men[b].who << " at " << t;
+              k = 5;
+            }
+  }
+  if (std::getenv("UFG_FILM_REPORT"))
+    std::printf("film %-22s arms in bodies: %d\n", men[0].who.c_str(), inside);
 }
 // The shots of a reel: one after another without a hole, no jump inside a shot, never in the turf.
 inline void Shots(const film::Reel& reel, float from, float to, float gap, float step = .16f) {
