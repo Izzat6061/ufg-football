@@ -3,7 +3,7 @@ package org.libsdl.app;
 
 /**
  * Everything drawn over the picture of the trailer - the opening title, the names in the close-ups
- * and the last emblem - as a function of the film's own time. 2027.58: the film in the game is a
+ * and the last emblem - as a function of the film's own time. 2027.57.1: the film in the game is a
  * finished video (UFGFilmActivity); these titles are laid over its frames by tools/film, and the
  * live trailer (UFGMobileView), which is only shown when a phone cannot play the video, calls the
  * same function. No words but the name of the game and of the five players. The coloured backdrop
@@ -19,7 +19,7 @@ final class UFGTrailerFilm {
   static final int CURTAIN_MS = 620;  // from edge to edge
   private static final int NIGHT = 0xff070c26, BLUE = 0xff10276b, CRIMSON = 0xffa30f2b, GOLD = 0xffffc857;
 
-  volatile int[] plan = {3400, 23100, 1700, 32000, 56940, 61250, 74000, 79600};
+  volatile int[] plan = {3400, 23100, 1700, 33000, 47770, 52080, 64830, 70430};
   volatile String[] names = {"", "", "", "", ""};
 
   void set(int[] plan, String[] names) {

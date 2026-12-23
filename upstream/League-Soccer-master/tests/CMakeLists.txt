@@ -24,7 +24,6 @@ add_executable(gameplayfootball_math_tests
   base/math_test.cpp
   onthepitch/ball_physics_test.cpp
   onthepitch/gameplay_audit_test.cpp
-  onthepitch/feint_test.cpp
   onthepitch/goal_celebration_test.cpp
   onthepitch/matchday_feel_test.cpp
   onthepitch/shot_and_levels_test.cpp
@@ -47,7 +46,6 @@ target_link_libraries(gameplayfootball_math_tests PRIVATE
 # 2027.57: the recorded scenes (media/film/*.ufm) are checked as they are shipped.
 target_compile_definitions(gameplayfootball_math_tests PRIVATE
   UFG_FILM_DIR="${PROJECT_SOURCE_DIR}/../../project/app/src/main/assets/media/film"
-  UFG_ANIM_DIR="${PROJECT_SOURCE_DIR}/../../project/app/src/main/assets/media/animations"
 )
 
 gtest_discover_tests(gameplayfootball_math_tests

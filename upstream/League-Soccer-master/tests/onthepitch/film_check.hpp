@@ -51,7 +51,7 @@ inline float Angle(const Quaternion& a, const Quaternion& b) {
 }
 struct Limits {
   float turn = 40.f;     // degrees a joint may turn in 1/60 s: the leg of a hard shot, a sprinter's arm
-  float jerk = 14.5f;    // ... and how much of it may come from nowhere, against the frames around it
+  float jerk = 13.f;     // ... and how much of it may come from nowhere, against the frames around it
   float speed = 18.5f;   // m/s of a hand (a sprinter's) or half of a boot's
   float air = .06f;      // m the lower boot may be over the turf ...
   float longest = .55f;  // ... for no longer than this (s)

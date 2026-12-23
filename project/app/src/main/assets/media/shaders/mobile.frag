@@ -55,45 +55,6 @@ flat in vec3 frag_crowd_cloth;
 in float frag_local_height;
 in vec2 frag_glove;
 out vec4 stdout;
-#ifdef UFG_STUDIO
-// The film studio of the PC (tools/mobile_preview/studio) lights the picture itself: here only the
-// surface. x: 0 as it is drawn, .1 cloth, .2 skin, .3 hair and boots, .4 the pitch (chalk in
-// studio_albedo.r), .5 people of the stands, .6 a thing on the pitch.
-layout(location=1) out vec4 studio_albedo;
-layout(location=2) out vec4 studio_normal;
-uniform float studiokit,studioperson;
-in vec3 frag_rest,frag_rest_x,frag_rest_y;
-float studioHash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float studioNoise(vec3 x){
-  vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
-  return mix(mix(mix(studioHash(i),studioHash(i+vec3(1,0,0)),f.x),mix(studioHash(i+vec3(0,1,0)),studioHash(i+vec3(1,1,0)),f.x),f.y),
-    mix(mix(studioHash(i+vec3(0,0,1)),studioHash(i+vec3(1,0,1)),f.x),mix(studioHash(i+vec3(0,1,1)),studioHash(i+vec3(1,1,1)),f.x),f.y),f.z);
-}
-// The folds of a shirt and of shorts (metres of relief) at the place p of the body at rest: they
-// hang from the shoulders, gather at the waist and in the arm pits.
-float studioFolds(vec3 p){
-  float person=studioperson;
-  vec3 q=p+vec3(person*3.1,0.0,person*1.7);
-  float h=0.0;
-  vec2 warp=vec2(studioNoise(q*5.0),studioNoise(q*5.0+7.0))-.5;
-  if(p.z>.98){
-    float side=smoothstep(.05,.17,abs(p.x)),waist=smoothstep(1.28,1.02,p.z),arm=smoothstep(.19,.25,abs(p.x));
-    // from the arm pit down to the middle
-    float along=p.z*1.0-abs(p.x)*1.5;
-    float a=studioNoise(vec3(along*17.0+warp.x*3.0,q.x*4.0+warp.y*2.0,q.y*4.0))-.5;
-    // rings over the waist, where the shirt meets the shorts
-    float b=studioNoise(vec3(q.z*26.0+warp.y*4.0+abs(p.x)*9.0,q.x*5.0,q.y*5.0))-.5;
-    float c=studioNoise(vec3(q.x*22.0+warp.x*3.0,q.z*4.5,q.y*7.0))-.5;
-    h=.034*a*(.45+.55*side)*(1.0-arm)+.030*b*waist*(1.0-arm)+.017*c*(1.0-waist)*(1.0-arm);
-    h+=arm*.022*(studioNoise(vec3(abs(p.x)*34.0+warp.x*3.0,q.y*9.0,q.z*9.0))-.5);
-  }else if(p.z>.44){
-    float a=studioNoise(vec3(q.x*20.0+warp.x*4.0,q.y*17.0,q.z*4.0+warp.y*2.0))-.5;
-    float b=studioNoise(vec3(q.z*20.0+abs(p.x)*18.0,q.x*7.0,q.y*7.0))-.5;
-    h=.032*a*smoothstep(1.0,.80,p.z)+.020*b*smoothstep(.82,.95,p.z);
-  }else h=.0030*(studioNoise(vec3(q.xy*30.0,q.z*42.0))-.5);
-  return h;
-}
-#endif
 // 2027.55 the pictures of the supporters store the shirt as shade*(1,0,1) plus the rest: skin, hair
 // and denim never have both red and blue over green, so the shirt - and nothing else - takes the
 // colour of the team, also between texels and in the mip levels (tools/crowd/make_supporters.py).
@@ -291,42 +252,6 @@ void main() {
     base.rgb*=.80;
   }
   if (base.a < 0.12) discard;
-#ifdef UFG_STUDIO
-  if(pitchsurface>.5){
-    float lowS=min(base.r,min(base.g,base.b)),chromaS=max(base.r,max(base.g,base.b))-lowS;
-    stdout=vec4(0.0,0.0,0.0,1.0);
-    studio_albedo=vec4(smoothstep(.12,.42,lowS)*(1.0-smoothstep(.05,.14,chromaS)),0.0,0.0,1.0);
-    studio_normal=vec4(0.0,0.0,1.0,.4);
-    return;
-  }
-  if(crowdparams.x>.5){
-    // The stands of an evening match as below, and nothing else: they are most of the picture.
-    vec3 c=base.rgb,at=frag_world_position,up=normalize(frag_normal);
-    if(crowdparams.x>1.5){
-      vec3 facet=normalize(cross(dFdx(at),dFdy(at)));
-      if(!gl_FrontFacing)facet=-facet;
-      up=normalize(mix(up,facet,frag_glove.x));
-    }
-    float l=dot(c,vec3(.2126,.7152,.0722));
-    c=mix(vec3(l),c,1.02)*.60;c=max(c+(c-vec3(l*.60))*.22,0.0);
-    float light=.78+.27*max(dot(up,UFG_SUN),0.0);
-    if(crowdparams.x>1.5)light*=mix(.78,1.0,smoothstep(.03,.38,frag_local_height));
-    bool sideS=abs(at.y)*1.35>abs(at.x);
-    float deep=sideS?abs(at.y):abs(at.x);
-    light*=(1.0-.24*smoothstep(sideS?47.0:62.0,sideS?64.0:80.0,deep))*(1.0-.14*(sideS?step(0.0,at.y):step(at.x,0.0)));
-    float dq=sideS?abs(at.y)-58.8:abs(at.x)-78.8,dl=sideS?abs(at.y)-40.0:abs(at.x)-59.0;
-    light*=.33*(1.0+1.6*(1.0-smoothstep(0.0,8.0,dq))*smoothstep(9.8,10.2,at.z)*(1.0-smoothstep(12.0,15.5,at.z))+
-      1.5*(1.0-smoothstep(0.0,13.0,dl))*(1.0-smoothstep(1.5,6.0,at.z)));
-    c*=light*vec3(1.04,1.0,.92)*.92;
-    l=dot(c,vec3(.2126,.7152,.0722));
-    c=mix(vec3(l),c,.95)*vec3(.86,.93,1.16)*(.72+1.5*l/(l+.10));
-    c+=vec3(.05,.11,.30)*.016*(.45+.35*smoothstep(20.0,140.0,length(frag_position.xyz)));
-    stdout=vec4(c*1.12,1.0);
-    studio_albedo=vec4(0.0,0.0,0.0,1.0);
-    studio_normal=vec4(up,.5);
-    return;
-  }
-#endif
   if(pitchsurface>0.5&&turforiginal>0.5){
     // ORIGINAL League Soccer turf: the pitch textures come from the original procedural
     // generator (proceduralpitch.cpp, UFG branches off) and are shaded with the original
@@ -548,25 +473,6 @@ void main() {
                    dFdy(detailHeight)*dx.x-dFdx(detailHeight)*dy.x)/max(abs(determinant),.000001)*sign(determinant);
     normal=normalize(normal+vec3(clamp(-slope*.0012,vec2(-.065),vec2(.065))*detailFade*turfMask,0.0));
   }
-#ifdef UFG_STUDIO
-  if(playerskin>.5){
-    float kind=studiokit>.5?.1:studiokit<-.5?.3:.2;
-    if(studiokit>.5&&frag_glove.x<.5){
-      const float e=.004;
-      float h0=studioFolds(frag_rest);
-      vec3 g=vec3(studioFolds(frag_rest+vec3(e,0,0)),studioFolds(frag_rest+vec3(0,e,0)),studioFolds(frag_rest+vec3(0,0,e)))-h0;
-      vec3 zx=cross(frag_rest_x,frag_rest_y);
-      vec3 slope=(g.x*frag_rest_x+g.y*frag_rest_y+g.z*zx)/e;
-      normal=normalize(normal-(slope-dot(slope,normal)*normal)*.85);
-      // the cloth in a fold is a little darker
-      base.rgb*=clamp(1.0+h0*13.0,.72,1.12);
-    }
-    stdout=vec4(0.0,0.0,0.0,1.0);
-    studio_albedo=vec4(base.rgb,1.0);
-    studio_normal=vec4(normal,kind);
-    return;
-  }
-#endif
   // Raise the shaded-side fill slightly while keeping sunlit whites at 1.0.
   // 2027.34: the turf keeps its level with the lower sun (.76+.24*.90 before).
   float light = 0.78 + 0.27 * max(dot(normal, UFG_SUN), 0.0);
@@ -893,20 +799,6 @@ void main() {
   // of clipping, so a white kit in the sun keeps its folds (1.0 -> .91, 1.3 -> .98).
   // (2) Players and turf get +8% saturation and a slight S-curve for depth; the stands,
   // sky and boards keep their tuned look.
-#ifdef UFG_STUDIO
-  {
-    bool onPitch=crowdparams.x<.5&&adboard<.5&&frag_world_position.z<4.0&&abs(frag_world_position.x)<58.5&&abs(frag_world_position.y)<40.0;
-    float bright=max(color.r,max(color.g,color.b));
-    // lamps are lamps: far over white
-    if(crowdparams.x<.5&&adboard<.5&&!onPitch)color*=1.0+5.0*smoothstep(.85,1.35,bright);
-    if(adboard>.5)color*=.80;
-    if(crowdparams.x>.5)color*=1.12;
-    stdout=vec4(onPitch?vec3(0.0):max(color,0.0),1.0);
-    studio_albedo=vec4(goalnet>.5?vec3(.34):base.rgb,1.0);
-    studio_normal=vec4(normal,onPitch?.6:crowdparams.x>.5?.5:adboard>.5?.7:0.0);
-    return;
-  }
-#endif
   vec3 over=max(color-.80,0.0);
   color-=over-over/(1.0+over*4.5);
   if(playerskin>.5||pitchsurface>.5){

@@ -7,7 +7,6 @@
 #include "mobile_shadows.hpp"
 #include "mobile_sky.hpp"
 #include "mobile_atmosphere.hpp"
-#include "mobile_studio.hpp"
 #include "base/log.hpp"
 #endif
 
@@ -53,10 +52,6 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   Matrix4 projectionMatrix = renderer->CreatePerspectiveMatrix(
       view.width / (view.height * 1.0f), buffer.cameraNearCap, buffer.cameraFarCap);
   Matrix4 viewMatrix = buffer.cameraMatrix;
-#if UFG_STUDIO_BUILD
-  // PC only: this frame of the trailer is shot in the film studio (project/jni/mobile_studio.cpp)
-  const bool studio = ufg::studio::Begin(projectionMatrix, viewMatrix, buffer.cameraNearCap, buffer.cameraFarCap);
-#endif
 
   // not sorting actually seems to be fastest atm. (the sorting being slower than the performance
   // win by reducing state changes)
@@ -111,30 +106,14 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
 #endif
   renderer->ClearBuffer(Vector3(0.19, 0.38, 0.68), true, true);
   ufg::TickStands();
-#if UFG_STUDIO_BUILD
-  if (studio)
-    ufg::studio::Open();
-#endif
   renderer->RenderVertexBuffer(buffer.visibleGeometry, e_RenderMode_Full);
   if (!buffer.visibleGeometry.empty()) ufg::worldFrames.fetch_add(1);
   renderer->UseShader("");
   renderer->SetTextureUnit(0);
-#if UFG_STUDIO_BUILD
-  if (studio)
-    ufg::studio::Light([](void* r) { static_cast<Renderer3D*>(r)->RenderMobilePlanarShadows(); }, renderer);
-#endif
   ufg::DrawMobileCloth(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
                        ufg::standsSeconds.load(), ufg::crowdTimeSeconds.load());
   ufg::DrawMobileSky(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
                      ufg::standsSeconds.load());
-#if UFG_STUDIO_BUILD
-  if (studio) {
-    ufg::DrawMobileFloodlights(projectionMatrix, viewMatrix, ufg::eveningMatch.load(), ufg::standsSeconds.load());
-    ufg::studio::End();
-    buffer.visibleGeometry.clear(); buffer.visibleLights.clear(); buffer.skyboxes.clear();
-    return true;
-  }
-#endif
   ufg::DrawMobilePlayerShadows(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   ufg::DrawMobilePressureMarks(buffer.visibleGeometry,projectionMatrix,viewMatrix);
   renderer->RenderMobilePlanarShadows();  // 2027.34: after the contact blobs, before guides

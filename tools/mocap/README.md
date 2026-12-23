@@ -90,12 +90,6 @@ python3 tools/mocap/ufg_mocap.py project/mocap_sources/cmu/127_05.bvh out.anim \
   стопы скользят;
 - клипы с руками выше плеч отброшены.
 
-### Финты матча (2027.58, в игре)
-
-`feints.py` собирает одиннадцать клипов `ufg_feint_*.anim` (переступ, двойной, уклон, «радуга») из записей
-бега CMU и инструментов фильма (`film_lib.py`, `film_scenes.py`): бёдра и корпус — запись, путь стопы
-вокруг мяча поставлен по мячу. `--sheet <папка>` рисует фигуры по кадрам для проверки глазами.
-
 ### Подъём с газона (в игре)
 
 `tools/mocap/cmu_getups.py` → `movement_special/idle/special/ufg_cmu_*_standup.anim`:

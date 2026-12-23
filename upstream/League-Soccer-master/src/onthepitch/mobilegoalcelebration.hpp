@@ -16,25 +16,16 @@
 namespace ufg {
 constexpr int GoalActorCount = 5;            // the scorer and the four who reach him
 constexpr unsigned long GoalStart = 600;     // ms after the goal: the cut to the scene
-// The scorer of the leap lands 2.74 s into his scene (joy_leap.ufm); the stand takes breath .55 s
-// before (tools/audio/make_stand_call.py).
-constexpr unsigned long GoalLandingTime = GoalStart + 3070, GoalCallTime = GoalLandingTime - 550;
 constexpr unsigned long GoalWipeTime = 380;  // the last of the scene lies under the wipe to the replay
+constexpr unsigned long GoalLongest = 9000;
 enum GoalJoy { JoyWings, JoyKnees, JoyLeap, JoyFists, JoySky, JoyCrowd, GoalJoyCount };
 inline const char* GoalJoyName(int joy) {
   static const char* const names[GoalJoyCount] = {"wings", "knees", "leap", "fists", "sky", "crowd"};
   return joy >= 0 && joy < GoalJoyCount ? names[joy] : "";
 }
-// Those the stadium knows by their joy celebrate in their own way at every goal (2027.58: Ronaldo's
-// leap with the turn, Messi's hands to the sky, Neymar's play with the stand, Mbappe's fists).
+// The three with a face of their own have a celebration of their own.
 inline int GoalJoyForModel(const std::string& model) {
-  static constexpr struct { const char* model; GoalJoy joy; } own[] = {
-      {"ronaldo", JoyLeap}, {"messi", JoySky},   {"neymar", JoyCrowd},     {"mbappe", JoyFists},
-      {"farrukh", JoyWings}, {"abdujabborov", JoyKnees}, {"israilov", JoyLeap}};
-  for (const auto& one : own)
-    if (model == one.model)
-      return one.joy;
-  return -1;
+  return model == "farrukh" ? JoyWings : model == "abdujabborov" ? JoyKnees : model == "israilov" ? JoyLeap : -1;
 }
 // The others: another one from goal to goal.
 inline int GoalJoyForSeed(unsigned seed) {

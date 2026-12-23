@@ -511,7 +511,10 @@ void GeneratePitch(int resX, int resY, int resSpecularX, int resSpecularY, int r
 
   float scale = 0.06f;
 
-  int seed = static_cast<int>(time(nullptr));
+  // Every match has its own turf. The film of the trailer is shot in pieces by several processes
+  // (tools/film), and they must all stand on the same grass.
+  const bool film = ufg::filmRecording.load();
+  int seed = film ? 27 : static_cast<int>(time(nullptr));
   Perlin* perlin1 = new Perlin(4, 0.06f * scale, 0.5f, seed);            // low freq
   Perlin* perlin2 = new Perlin(4, 0.14f * scale, 0.5f, seed + 139882);   // mid freq
   //  Perlin *perlin3 = new Perlin(4, 25.4 / 20.0,   3, 423423); // high freq
@@ -558,15 +561,20 @@ void GeneratePitch(int resX, int resY, int resSpecularX, int resSpecularY, int r
     }
   }
 
+  if (film)
+    fastrandseed = 27;  // the grain too; its numbers are only the same again for one thread at a time
   std::thread pitchThread[4];
-  float grassNormalRepeatMultiplier = (random(0, 1) > 0.5f) ? 1.0f : 0.5f;
+  float grassNormalRepeatMultiplier = (film || random(0, 1) > 0.5f) ? 1.0f : 0.5f;
   for (int i = 0; i < 4; i++) {
     pitchThread[i] = std::thread(&CreateChunk, i + 1, resX, resY, resSpecularX, resSpecularY,
                                  resNormalX, resNormalY, grassNormalRepeatMultiplier);
+    if (film)
+      pitchThread[i].join();
   }
 
   for (int i = 0; i < 4; i++) {
-    pitchThread[i].join();
+    if (pitchThread[i].joinable())
+      pitchThread[i].join();
   }
 
   delete perlin1;

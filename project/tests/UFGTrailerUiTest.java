@@ -10,7 +10,7 @@ import javax.imageio.ImageIO;
 /**
  * What is drawn over the trailer (UFGTrailerFilm), on screens of three shapes and in the video: no
  * words but the name of the game and of the five players, the coloured backdrop only at the title
- * and at the last emblem (2027.58: it looked like a fault when it came again and again), nothing
+ * and at the last emblem (2027.57.1: it looked like a fault when it came again and again), nothing
  * over the football itself. Then the question, the player's picture and button, the copy for the
  * gallery, the clock between two snapshots, the sound's corrections and the frame rate of the live
  * trailer. Usage: UFGTrailerUiTest <assets dir> <output dir>.

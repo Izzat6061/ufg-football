@@ -22,7 +22,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 /**
- * 2027.58: the trailer is a film that was shot beforehand by the game itself (tools/film), 60
+ * 2027.57.1: the trailer is a film that was shot beforehand by the game itself (tools/film), 60
  * pictures a second with its sound in one file. The phone only plays it: the decoder of its own
  * chip draws the picture, and the game stands still behind this window, so nothing can stutter,
  * run slowly or lose the sound. A touch shows the button that closes the film; back closes it.

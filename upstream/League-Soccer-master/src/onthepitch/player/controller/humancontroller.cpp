@@ -471,6 +471,43 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
       inputVelocityFloat = CastPlayer()->GetFloatVelocity() * dot;
     }
 
+    // 2026.21.10 feint: on the Special rising edge (sideways swipe on Sprint) the carrier
+    // cuts the ball ~75 deg to one side for 0.32 s - towards the stick, or away from the
+    // nearest opponent when the stick is neutral.
+    {
+      const unsigned long now = match->GetActualTime_ms();
+      const bool carrying = CastPlayer()->HasPossession() && match->GetDesignatedPossessionPlayer() == player;
+      if (carrying && hid->GetButton(e_ButtonFunction_Special) &&
+          !hid->GetPreviousButtonState(e_ButtonFunction_Special)) {
+        const Vector3 facing = CastPlayer()->GetDirectionVec().Get2D().GetNormalized(Vector3(-team->GetSide(), 0, 0));
+        const Vector3 left(-facing.coords[1], facing.coords[0], 0);
+        float side = 0;
+        const Vector3 stick = hid->GetDirection().Get2D();
+        if (stick.GetLength() > .3f)
+          side = stick.GetDotProduct(left) >= 0 ? 1.f : -1.f;
+        else {
+          float nearest = 1e9f;
+          for (const auto& opponent : match->GetTeam(1 - team->GetID())->GetAllPlayers()) {
+            if (!opponent->IsActive())
+              continue;
+            const Vector3 delta = (opponent->GetPosition() - player->GetPosition()).Get2D();
+            if (delta.GetLength() < nearest) {
+              nearest = delta.GetLength();
+              side = delta.GetDotProduct(left) >= 0 ? -1.f : 1.f;
+            }
+          }
+          if (side == 0)
+            side = 1;
+        }
+        feintDirection = facing.GetRotated2D(side * 1.31f);
+        feintUntil = now + 320;
+      }
+      if (carrying && now < feintUntil) {
+        inputDirection = feintDirection;
+        inputVelocityFloat = std::max(inputVelocityFloat, dribbleVelocity + .6f);
+      }
+    }
+
     // ball control?
     bool keepCurrentBodyDirection = false;
     // sidestep dribble disabled for now, too quirky: if (hid->GetButton(e_ButtonFunction_Dribble))
@@ -648,8 +685,6 @@ void HumanController::Process() {
   mobileSprintCut.Update(matchTimeForCut,touch&&hid->GetButton(e_ButtonFunction_Sprint),
       match->IsInPlay()&&!match->IsInSetPiece()&&CastPlayer()->HasPossession()&&hid->GetDirection().GetLength()>.15f,cutDot);
   _UpdateMobileDefence(_MobileContainmentTarget());
-  if(hid->GetButton(e_ButtonFunction_Special)&&!hid->GetPreviousButtonState(e_ButtonFunction_Special))
-    _AskFeint();
 
   const PlayerSwitchMode switchMode = ReadConfiguredPlayerSwitchMode(*GetConfiguration());
   const bool fullyManualSwitching = switchMode == PlayerSwitchMode::FullyManual;
@@ -856,41 +891,6 @@ float HumanController::GetFloatVelocity() {
 int HumanController::GetReactionTime_ms() {
   if(hid&&hid->GetDeviceType()==e_HIDeviceType_Touch)return 0;
   return IController::GetReactionTime_ms();  // already have human reaction time to contend with
-}
-
-// 2027.58: a swipe on "Рывок". Sideways: a stepover, two of them or the drop of the shoulder (by the
-// man who has the ball), and the ball goes to the side of the stick, or away from the nearest
-// opponent when the stick says nothing; up: the rainbow flick.
-void HumanController::_AskFeint() {
-  if (!match->IsInPlay() || match->IsInSetPiece() || match->GetBallRetainer() ||
-      match->GetDesignatedPossessionPlayer() != player || !team->HasPossession())
-    return;
-  const Vector3 facing =
-      CastPlayer()->GetDirectionVec().Get2D().GetNormalized(Vector3(-team->GetSide(), 0, 0));
-  const Vector3 left(-facing.coords[1], facing.coords[0], 0);
-  float nearest = 1e9f, beside = 0.0f;
-  for (const auto& opponent : match->GetTeam(1 - team->GetID())->GetAllPlayers()) {
-    if (!opponent->IsActive())
-      continue;
-    const Vector3 delta = (opponent->GetPosition() - player->GetPosition()).Get2D();
-    if (delta.GetLength() < nearest && delta.GetDotProduct(facing) > -.3f * delta.GetLength()) {
-      nearest = delta.GetLength();
-      beside = delta.GetDotProduct(left);
-    }
-  }
-  const float asked = hid->GetDirection().Get2D().GetDotProduct(left);
-  const int side = std::fabs(asked) > ufg::kFeintStick ? (asked > 0.0f ? 1 : -1)
-                                                       : (beside > 0.0f ? -1 : 1);
-  bool flick = false;
-#ifdef __ANDROID__
-  if (hid->GetDeviceType() == e_HIDeviceType_Touch)
-    flick = static_cast<TouchGamepad*>(hid)->IsFlick();
-#endif
-  const ufg::Feint kind =
-      flick ? ufg::Feint::Rainbow
-            : ufg::SidewaysFeint(CastPlayer()->GetStat("technical_dribble"),
-                                 player->GetPlayerData()->IsLeftFooted(), nearest);
-  CastPlayer()->CastHumanoid()->AskFeint(kind, side);
 }
 
 void HumanController::Reset() {

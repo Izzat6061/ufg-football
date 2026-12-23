@@ -66,10 +66,6 @@ uniform vec3 crowdhomeprimary,crowdhomesecondary,crowdawayprimary,crowdawaysecon
 out float frag_local_height;
 // 2027.6 keeper gloves: x = hand vertex, y = cuff (0) to fingertips (1).
 out vec2 frag_glove;
-#ifdef UFG_STUDIO
-// tools/mobile_preview/studio: the place on the body at rest and how the body is turned there.
-out vec3 frag_rest,frag_rest_x,frag_rest_y;
-#endif
 
 // 2027.55 the stands. Everybody is on their feet and looks at the pitch. The fan clubs have their
 // own sectors - behind "their" goal and two blocks of the far stand, home on the left (-1), away
@@ -141,16 +137,10 @@ void main(void) {
   frag_crowd_cells=vec4(0.0);frag_crowd_cloth=vec3(0.0);
   vec3 animatedNormal = normal;
   frag_glove=vec2(0.0);
-#ifdef UFG_STUDIO
-  frag_rest=position.xyz;frag_rest_x=vec3(1.0,0.0,0.0);frag_rest_y=vec3(0.0,1.0,0.0);
-#endif
   if(playerskin > 0.5){
     // Albedo-only donor parts carry original weights in otherwise-unused
     // tangent streams. Same affine linear blend as the CPU implementation.
     vec3 p=vec3(0.0),n=vec3(0.0);
-#ifdef UFG_STUDIO
-    vec3 rx=vec3(0.0),ry=vec3(0.0);
-#endif
     for(int b=0;b<3;b++){
       float w=bitangent[b];
       if(w<=0.0)continue;
@@ -164,13 +154,7 @@ void main(void) {
       mat3 r=mat3(skinColumns[j],skinColumns[j+1],skinColumns[j+2]);
       p+=(r*position.xyz+skinColumns[j+3])*w;
       n+=(r*normal)*w;
-#ifdef UFG_STUDIO
-      rx+=r[0]*w;ry+=r[1]*w;
-#endif
     }
-#ifdef UFG_STUDIO
-    frag_rest_x=mat3(modelMatrix)*normalize(rx);frag_rest_y=mat3(modelMatrix)*normalize(ry);
-#endif
     animatedPosition=vec4(p,1.0);animatedNormal=normalize(n);
   }
   if (crowdparams.x > 1.5) {
@@ -290,9 +274,6 @@ void main(void) {
       if(netimpactparams.x>0.0){
         float age=tNet-netimpactparams.y;
         if(age>=0.0&&age<4.8&&worldPosition.x*netimpact.x>0.0){
-          // 2027.58 the cords give way in four frames, not in one: in slow motion that was a jerk.
-          float rise=smoothstep(0.0,0.07,age);
-          age=max(age-0.07,0.0);
           vec2 deltaYZ=worldPosition.yz-netimpact.yz;
           float d2=dot(deltaYZ,deltaYZ);
           float dist=sqrt(d2+0.001);
@@ -302,7 +283,7 @@ void main(void) {
           float mainWave=exp(-age*1.85)*(0.66*cos(age*14.5-dist*2.8)+0.34);
           float tremor=exp(-age*3.2)*0.18*sin(age*26.0-dist*5.2)*ringEnv;
           float rest=clamp(abs(netimpact.x)-55.3,0.0,1.6)*0.26*netimpactparams.x*exp(-d2/0.55)*(1.0-smoothstep(1.2,4.6,age));
-          float push=(netimpactparams.x*(0.62*mainWave*pocket+0.24*mainWave*ringEnv+tremor)+rest)*anchor*rise;
+          float push=(netimpactparams.x*(0.62*mainWave*pocket+0.24*mainWave*ringEnv+tremor)+rest)*anchor;
           worldPosition.x+=sign(worldPosition.x)*push;
           // Side netting whips outward laterally; roof net lifts/billows vertically.
           worldPosition.y+=sideMask*sign(worldPosition.y)*push*0.58;

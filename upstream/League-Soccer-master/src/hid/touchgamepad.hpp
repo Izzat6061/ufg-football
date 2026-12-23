@@ -24,7 +24,6 @@ public:
   void SubmitSnapshot(float x, float y, unsigned int buttons, bool gameplay,float charge=0);
   float GetActionCharge();
   unsigned int GetActionFlags();
-  bool IsFlick();  // 2027.58 the last feint was asked with a swipe up
   void SetGameplayMode(bool gameplay);
   static bool IsGameplayMode() { return gameplayMode.load(); }
   void Reset();
@@ -43,7 +42,6 @@ private:
   unsigned int lastMask = 0;
   float actionCharge = 0;
   unsigned int actionFlags=0;
-  bool flick=false;
   void ResetUnlocked();
 };
 }

@@ -196,7 +196,7 @@ else()
   add_definitions(-DUFG_NO_SWAPPY=1)
   set(UFG_SWAPPY_LIB "")
 endif()
-add_library(main SHARED ${P_CORE_SOURCES} mobile_bridge.cpp mobile_crash.cpp mobile_studio.cpp mobile_room.cpp mobile_ui.cpp mobile_canvas.cpp mobile_competitions.cpp mobile_career.cpp mobile_skinning.cpp mobile_shadows.cpp mobile_sky.cpp mobile_atmosphere.cpp mobile_pacing.cpp)
+add_library(main SHARED ${P_CORE_SOURCES} mobile_bridge.cpp mobile_crash.cpp mobile_room.cpp mobile_ui.cpp mobile_canvas.cpp mobile_competitions.cpp mobile_career.cpp mobile_skinning.cpp mobile_shadows.cpp mobile_sky.cpp mobile_atmosphere.cpp mobile_pacing.cpp)
 target_link_libraries(main PRIVATE
     gamelib
     hidlib

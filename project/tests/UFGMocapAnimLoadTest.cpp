@@ -4,14 +4,12 @@
 // write (".expect" files from tools/mocap/test_ufg_mocap.py). Argument: the test temp dir.
 #include "utils/animation.hpp"
 #include "utils/animationextensions/footballanimationextension.hpp"
-#include "onthepitch/feint.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -107,7 +105,6 @@ int main(int argc, char** argv) {
   // The motion-captured clips shipped in the game (tools/mocap/cmu_kicks.py): the engine reads
   // them as shots with the ball touched at frame 30 and the procedural kick shape switched off.
   int shipped = 0;
-  std::map<int, int> feints;
   const char* animDir = argc > 2 ? argv[2] : std::getenv("UFG_ANIM_DIR");
   if (animDir) {
     for (const auto& entry : std::filesystem::recursive_directory_iterator(animDir)) {
@@ -150,28 +147,6 @@ int main(int argc, char** argv) {
                anim.GetVariable("incoming_retain_state") == "right_elbow" &&
                anim.GetVariable("specialvar1") == "1" && anim.GetIncomingVelocity() == 0.f &&
                ball.coords[2] >= 1.5f && ball.coords[2] <= 2.1f;
-      } else if (type == "special") {
-        // 2027.58 the feints (tools/mocap/feints.py, feint.hpp): the ball is led along the places
-        // the clip knows, so the clip itself has no touch; which feint it is, is in its name too.
-        const int kind = std::atoi(anim.GetVariable("specialvar1").c_str());
-        const std::string is = kind == int(ufg::Feint::Step)         ? "ufg_feint_step1_"
-                               : kind == int(ufg::Feint::DoubleStep) ? "ufg_feint_step2_"
-                               : kind == int(ufg::Feint::Drop)       ? "ufg_feint_drop_"
-                               : kind == int(ufg::Feint::Rainbow)    ? "ufg_feint_rainbow_"
-                                                                     : "?";
-        const ufg::FeintTrack track =
-            ufg::ReadFeintTrack(anim.GetVariable("ufg_ball"), anim.GetVariable("ufg_release"),
-                                anim.GetVariable("ufg_speed"), false);
-        good = good && !touched && name.rfind(is, 0) == 0 && track.Good() &&
-               track.release == std::atoi(anim.GetVariable("ufg_release").c_str()) &&
-               track.release + 10 < anim.GetFrameCount() && anim.GetFrameCount() <= 160 &&
-               track.speed > 1.5f && track.speed < 7.5f && anim.GetIncomingVelocity() > 0.f &&
-               anim.GetOutgoingVelocity() > 0.f &&
-               anim.GetVariable("incoming_special_state").empty() &&
-               anim.GetVariable("outgoing_special_state").empty();
-        for (const Vector3& place : track.places)
-          good = good && place.coords[2] >= .1f && place.coords[2] < 1.2f;
-        feints[kind]++;
       } else {
         good = false;
       }
@@ -184,12 +159,6 @@ int main(int argc, char** argv) {
       shipped++;
     }
     std::printf("%d shipped motion-capture clips checked\n", shipped);
-    // every feint at more than one pace
-    for (int kind = int(ufg::Feint::Step); kind <= int(ufg::Feint::Rainbow); kind++)
-      if (feints[kind] < 2) {
-        std::printf("FAIL feint %d has %d clips\n", kind, feints[kind]);
-        failures++;
-      }
     // 2027.27: the walk cycle of tools/mocap/cmu_walkout.py lives outside media/animations. 2027.57:
     // the trailer walks to its own recordings (media/film), this one is the source of the reveal
     // walk (tools/models/reveal_full_walk_mocap.py): the calm pace of a man who walks out.

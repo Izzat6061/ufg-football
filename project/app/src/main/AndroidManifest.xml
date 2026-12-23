@@ -42,7 +42,7 @@
             android:theme="@style/AppTheme"
             android:exported="${ufgTestUi}" />
 
-        <!-- 2027.58: the player of the trailer; the game stands still behind it -->
+        <!-- 2027.57.1: the player of the trailer; the game stands still behind it -->
         <activity android:name="org.libsdl.app.UFGFilmActivity"
             android:maxAspectRatio="3.0"
             android:screenOrientation="sensorLandscape"

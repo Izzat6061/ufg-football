@@ -60,6 +60,8 @@ static std::string Field(const std::string& json, const char* key) {
   return json.substr(p, e - p);
 }
 int main(int argc, char** argv) {
+  if (const char* quality = getenv("UFG_HOST_QUALITY"))  // 0..2, as in the settings of the phone
+    ufg::graphicsQuality = atoi(quality);
   const char* action = getenv("UFG_HOST_ACTION");  // e.g. "trailer" or "quick"
   std::thread([action] {
     bool sent = false;
@@ -201,19 +203,7 @@ int main(int argc, char** argv) {
         if (press)
           touch->SubmitSnapshot(0, 0, std::fmod(t, 3.0) < 2.9 ? 512u : 0u, true, .25f);
         else
-        {
-          // UFG_HOST_FEINT=1: "Рывок" is held and swiped every four seconds, up every third time;
-          // he passes only in the last second of the four
-          static const bool feints = std::getenv("UFG_HOST_FEINT") != nullptr;
-          unsigned mask = t < passEnd ? 1u : 0u;
-          if (feints) {
-            const double part = std::fmod(t, 4.0);
-            mask = part > 3.0 ? mask | 16u : 16u;
-            if (part < .5)
-              mask |= 64u | (int(t / 4.0) % 3 == 2 ? 32768u : 0u);
-          }
-          touch->SubmitSnapshot(x, y, mask, true, .25f);
-        }
+          touch->SubmitSnapshot(x, y, t < passEnd ? 1u : 0u, true, .25f);
       }
     }).detach();
   }

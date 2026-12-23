@@ -229,6 +229,106 @@ def contacts(seq, high=.045, fast=.75):
     return out
 
 
+SOLE = .027  # the ball of the foot over the turf when the boot stands on it
+
+
+def upright(q, rest):
+    """The trunk stands as the actor's stands (2027.57.1). The bones of his spine are not laid as ours:
+    in the T-pose of the files, a man bolt upright, our chest leaned back by 9..13 degrees - and with
+    it every walk and every run: chest back, belly out. The lean of the T-pose is taken out of the
+    pelvis and of the chest; head, arms and legs keep the directions of the actor. What a pelvis is
+    tipped forward against the chest all the time is limited too: that hollow back is the skeleton of
+    the file, not the man."""
+    n = len(q)
+    world = np.zeros_like(q)
+    for b in range(BONES):
+        world[:, b] = q[:, b] if PARENT[b] < 0 else qmul(world[:, PARENT[b]], q[:, b])
+    side = np.array([1., 0, 0])
+
+    def pitch(w):
+        front = qrot(w[:, 0], FRONT) * np.array([1., 1, 0])
+        front /= np.maximum(np.linalg.norm(front, axis=1), 1e-6)[:, None]
+        return [np.arcsin(np.clip((qrot(w[:, b], UP) * front).sum(1), -1, 1)) for b in (0, 1)]
+    first = np.zeros((1, BONES, 4))
+    for b in range(BONES):
+        first[:, b] = rest[None, b] if PARENT[b] < 0 else qmul(first[:, PARENT[b]], rest[None, b])
+    back = [float(x[0]) for x in pitch(first)]
+    for b in (0, 1):
+        world[:, b] = qmul(world[:, b], qaxis(side, np.full(n, -back[b])))
+    pelvis, chest = pitch(world)
+    hollow = float(np.median(pelvis - chest))
+    limit = math.radians(5.)
+    if hollow > limit:
+        world[:, 0] = qmul(world[:, 0], qaxis(side, np.full(n, limit - hollow)))
+    out = q.copy()
+    for b in range(BONES):
+        out[:, b] = world[:, b] if PARENT[b] < 0 else qmul(qinv(world[:, PARENT[b]]), world[:, b])
+    return out
+
+
+def fitted(motion, clip):
+    """The actor in the size of our player (2027.57.1). His angles alone are not enough: his thigh and
+    shin, his hips and feet are not in the proportions of our skeleton, so with angles only the body
+    jerked (its height hung on whichever ankle was the lower one), the boots floated over the turf and
+    slid along it. Here the body follows the actor's own hips, scaled by the length of the leg, and
+    each boot follows his own foot; thigh and shin are solved between the two."""
+    j = m.resolve_joints(motion)
+    C, _ = m.source_basis(motion, j)
+    n = len(clip.root)
+    at = np.arange(n) / RATE * motion.fps
+    frames = np.arange(len(motion.pos))
+    at = np.maximum(at, 2 / RATE * motion.fps)
+    place = lambda joint: np.stack([np.interp(at, frames, (motion.pos[:, j[joint]] @ C.T)[:, c]) for c in range(3)], 1)
+    rest = motion.pos[0] @ C.T  # frame 0 is the T-pose
+    foot = (rest[j['l_foot'], 2] + rest[j['r_foot'], 2]) / 2
+    length = sum(np.linalg.norm(rest[j[s + a]] - rest[j[s + b]]) for s in ('l_', 'r_')
+                 for a, b in (('thigh', 'shin'), ('shin', 'foot'))) / 2
+    scale = (np.linalg.norm(OFFSETS[9]) + np.linalg.norm(OFFSETS[11])) / length
+    q = np.array([[m.matrix_to_quat(clip.local[i][b]) for b in range(BONES)] for i in range(n)])
+    late = np.maximum(np.arange(n), 2)  # nothing of the T-pose gets into the first poses
+    q = continuous(upright(q[late], q[0]))
+    hips = (place('l_thigh') + place('r_thigh')) / 2 * scale
+    floor = foot * scale - m.ANKLE_REST_HEIGHT
+    root = hips - qrot(q[:, 0], np.array([0, 0, OFFSETS[7, 2]])) - np.array([0, 0, PELVIS + floor])
+    start = np.array([*root[2 if n > 2 else 0, :2], 0.])
+    seq = Seq(root - start, q)
+    seq.root, seq.q = gaussian(seq.root, 1.6), qnorm(gaussian(seq.q, 1.6))  # marker noise
+    for side, name in enumerate(('l_foot', 'r_foot')):
+        # A lost marker turns a boot where no ankle can go: those moments are filled from both sides.
+        bone = LEGS[side][2]
+        twist = np.degrees(2 * np.arctan(q[:, bone, 2] / np.maximum(np.abs(q[:, bone, 3]), 1e-6) * np.sign(q[:, bone, 3])))
+        about = qnorm(np.stack([0 * twist, 0 * twist, q[:, bone, 2], q[:, bone, 3]], 1))
+        swing = qmul(q[:, bone], qinv(about))
+        bend, tip = np.degrees(2 * np.arcsin(np.clip(swing[:, :2] * np.sign(swing[:, 3:]), -1, 1))).T
+        bad = (bend > 26) | (bend < -58) | (np.abs(twist) > 38) | (np.abs(tip) > 32)
+        if bad.any() and not bad.all():
+            bad = np.convolve(bad, np.ones(5), 'same') > 0
+            good = np.flatnonzero(~bad)
+            i = np.clip(np.searchsorted(good, np.arange(n)), 1, len(good) - 1)
+            a, b = good[i - 1], good[i]
+            fill = qlerp(q[a, bone], q[b, bone], smooth((np.arange(n) - a) / np.maximum(1, b - a)))
+            seq.q[:, bone] = qnorm(gaussian(continuous(np.where(bad[:, None], fill, q[:, bone])[:, None])[:, 0], 2.))
+        ankle = place(name) * scale - start
+        ankle[:, 2] = m.ANKLE_REST_HEIGHT + (place(name)[:, 2] - rest[j[name], 2]) * scale
+        pos, world = seq.fk()
+        solve_leg(seq, side, gaussian(ankle, 1.6), np.ones(n), pos, world)
+    return seq
+
+
+def stand_on_turf(seq):
+    """Which foot stands, and the slow correction of the height that puts it on the turf. The quick
+    movement of the body stays the actor's."""
+    for _ in range(3):
+        seq.contact = contacts(seq)
+        ball = seq.sole()[:, :, 2]
+        total = seq.contact.sum(1)
+        good = np.flatnonzero(total > 0)
+        if not len(good):
+            return
+        error = (seq.contact * (ball - SOLE)).sum(1)[good] / total[good]
+        seq.root[:, 2] -= gaussian(np.interp(np.arange(len(seq)), good, error), 22.)
+
+
 class Takes:
     def __init__(self, sources, cache):
         self.sources, self.cache = File(sources), File(cache)
@@ -238,18 +338,16 @@ class Takes:
         if name in self.loaded:
             return self.loaded[name].copy()
         store = self.cache / (name + '.npz')
-        if store.exists():
-            data = np.load(store)
-            root, q = data['root'].astype(float), data['q'].astype(float)
-        else:
-            clip, _ = m.retarget(m.load_any(self.sources / (name + '.bvh')), 0., None, 1, True, None, True, 0)
-            root, local = np.array(clip.root), np.array(clip.local)
-            q = np.array([[m.matrix_to_quat(local[i, b]) for b in range(BONES)] for i in range(len(root))])
+        if not store.exists():
+            motion = m.load_any(self.sources / (name + '.bvh'))
+            clip, _ = m.retarget(motion, 0., None, 1, True, None, True, 0)
+            made = fitted(motion, clip)
             self.cache.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(store, root=root.astype(np.float32), q=q.astype(np.float32))
-        seq = Seq(root[2:], continuous(q)[2:])  # frame 0 is the T-pose of the file
-        seq.root, seq.q = gaussian(seq.root, 1.2), qnorm(gaussian(seq.q, 1.2))  # marker noise
-        seq.contact = contacts(seq)
+            np.savez_compressed(store, root=made.root.astype(np.float32), q=made.q.astype(np.float32))
+        data = np.load(store)  # also the first time: the films do not depend on what was cached
+        root, q = data['root'].astype(float), data['q'].astype(float)
+        seq = Seq(root[2:], continuous(q)[2:])
+        stand_on_turf(seq)
         self.loaded[name] = seq
         return seq.copy()
 
@@ -261,6 +359,60 @@ class Takes:
 
 
 # ---- gait -------------------------------------------------------------------------------------
+def bend_way(seq, angle, a, b):
+    """The course of a take bends by `angle` (rad) between the frames a and b: he runs round a corner
+    and leans into it."""
+    t = np.arange(len(seq))
+    yaw = angle * smooth((t - a) / max(1, b - a))
+    v = np.diff(seq.root[:, :2], axis=0, prepend=seq.root[:1, :2])
+    c, s = np.cos(yaw), np.sin(yaw)
+    v = np.stack([c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1]], 1)
+    out = seq.copy()
+    out.root[:, :2] = seq.root[0, :2] + np.cumsum(v, axis=0)
+    speed = gaussian(np.linalg.norm(v, axis=1) * RATE, 8.)
+    lean = np.clip(gaussian(np.gradient(yaw) * RATE, 8.) * speed * .05, -.22, .22)
+    ahead = heading(seq.q[:, 0]) + yaw
+    axis = np.stack([np.cos(ahead), np.sin(ahead), 0 * ahead], 1)
+    out.q[:, 0] = qmul(qaxis(axis, -lean), qmul(qaxis(UP, yaw), seq.q[:, 0]))
+    return out
+
+
+def longer_steps(seq, factor, until, over=14):
+    """The same steps, longer: up to frame `until` the body covers `factor` times the way (the boots
+    follow in lock_feet)."""
+    t = np.arange(len(seq))
+    k = 1 + (factor - 1) * (1 - smooth((t - until) / over))
+    v = np.diff(seq.root[:, :2], axis=0, prepend=seq.root[:1, :2]) * k[:, None]
+    out = seq.copy()
+    way = np.cumsum(v, axis=0)
+    out.root[:, :2] = way - way[until] + seq.root[until, :2]
+    return out
+
+
+def join(one, a, b, two, c, d, over=20):
+    """Where one take can go over into another: the frames i (a..b) and j (c..d) at which the bodies,
+    their feet above all, are placed and move most alike while the one fades into the other."""
+    weight = np.array([1, .6, .3, .3, .3, .5, .5, 1, 1, 1.5, 1.5, 3, 3])
+    def told(seq):
+        yaw = gaussian(heading(seq.q[:, 0]), 8.)
+        pos = seq.fk()[0]
+        place = np.concatenate([steady(seq.root[:, :2], 6.), np.zeros((len(seq), 1))], 1)
+        p = qrot(qaxis(UP, -yaw)[:, None], pos - place[:, None])
+        return p, np.gradient(p, axis=0) * RATE
+    p, v = told(one)
+    q, w = told(two)
+    best = None
+    for i in range(a, b + 1, 2):
+        for j in range(c, d + 1, 2):
+            k = np.arange(0, over + 1, 4)
+            if i + over >= len(one) or j + over >= len(two):
+                continue
+            cost = ((np.linalg.norm(p[i + k] - q[j + k], axis=-1) + .05 * np.linalg.norm(v[i + k] - w[j + k], axis=-1)) * weight).sum(-1).mean()
+            if best is None or cost < best[0]:
+                best = (cost, i, j)
+    return best
+
+
 class Cycle:
     """One full gait cycle of a take, straight and in place; phase 0 = the left foot lands."""
     N = 160
@@ -346,10 +498,8 @@ class Gait:
         self.speeds = np.array([c.speed for c in self.cycles])
 
     def weights(self, speed):
-        # Faster than the fastest take: the change from a run to a sprint goes on (longer strides,
-        # higher knees), up to a third more of it.
-        top = self.speeds[-1] + (.8 * (self.speeds[-1] - self.speeds[-2]) if len(self.speeds) > 1 else 0)
-        v = np.clip(speed, self.speeds[0], top)
+        # Never beyond the fastest take: a pose nobody has made is a puppet's (2027.57.1).
+        v = np.clip(speed, self.speeds[0], self.speeds[-1])
         i = np.clip(np.searchsorted(self.speeds, v) - 1, 0, max(0, len(self.speeds) - 2))
         if len(self.speeds) == 1:
             return i, np.zeros_like(v)
@@ -360,7 +510,7 @@ class Gait:
         length = np.array([c.stride for c in self.cycles])
         j = np.minimum(i + 1, len(length) - 1)
         out = length[i] * (1 - w) + length[j] * w
-        top = np.maximum(np.asarray(speed, float) / (self.speeds[-1] * 1.22), 1.)
+        top = np.maximum(np.asarray(speed, float) / self.speeds[-1], 1.)
         out = out * top ** .55  # a sprinter flies further between two steps
         slow = np.asarray(speed) < self.speeds[0]  # shorter steps below the slowest cycle
         return np.where(slow, out * np.clip(np.asarray(speed) / self.speeds[0], .35, 1) ** .5, out)
@@ -437,16 +587,13 @@ class Actor:
         self.pieces.append([int(round(start * RATE)), seq, int(round(fade * RATE)), 'clip'])
         return self
 
-    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None, timed=None,
-            cadence=1.):
+    def run(self, start, end, way=(), fade=.18, phase=None, v0=None, v1=None, face=None):
         """From one piece to the next along the places `way` [(x, y)]: the course is smooth, and so
         is the speed - from the speed of the piece before (or `v0`) to that of the piece after (or
-        `v1`), with whatever it takes in between to be there in time. `timed`: [(second, x, y)] instead
-        of `way` - where he is when. `face`(seconds, places, course) -> where he looks (rad): then he
-        can go backwards as well. `cadence`: shorter, quicker steps than the pace asks for."""
+        `v1`), with whatever it takes in between to be there in time."""
         self.pieces.append([int(round(start * RATE)), None, int(round(fade * RATE)), 'run',
                             dict(end=int(round(end * RATE)), way=[tuple(p) for p in way], phase=phase,
-                                 v0=v0, v1=v1, face=face, timed=timed, cadence=cadence)])
+                                 v0=v0, v1=v1, face=face)])
         return self
 
     def _fit(self, seq, k, speed):
@@ -498,8 +645,6 @@ class Actor:
                 tail = steady(after[1].root[:, :2], 9.)
                 to_v = (tail[min(len(tail) - 1, 8)] - tail[0]) * RATE / 8
                 knots, t_to = knots + [tuple(tail[0])], after[0]
-            if o['timed']:
-                knots = [k[1:] for k in o['timed']]
             knots = np.array(knots, float)
             gaps = np.maximum(np.linalg.norm(np.diff(knots, axis=0), axis=1), .2)
             u = np.concatenate([[0.], np.cumsum(gaps)])
@@ -523,13 +668,6 @@ class Actor:
             self.paces = getattr(self, 'paces', []) + ['%.1f>%.1f>%.1f' % (v_in, pace, v_out)]
             at = np.stack([np.interp(travel, length, fine[:, c]) for c in range(2)], 1)
             pos = np.zeros((len(frames), 2))
-            if o['timed']:
-                timed = [k for k in o['timed'] if tail is None or k[0] < t_to / RATE - .05]
-                if tail is not None:  # and on into the piece that follows
-                    timed.append((t_to / RATE, *tail[0]))
-                ts = [k[0] for k in timed]
-                way = spline(ts, [k[1:] for k in timed], (0., 0.) if o['v0'] is None else None, (0., 0.) if tail is None else to_v)
-                at = way(np.clip(np.arange(t_from, t_to + 1) / RATE, ts[0], ts[-1]))
             middle = (frames >= t_from) & (frames <= t_to)
             pos[middle] = at[frames[middle] - t_from]
             if lead is not None:
@@ -548,12 +686,7 @@ class Actor:
                 good = np.flatnonzero(~slow)
                 yaw = np.interp(np.arange(len(yaw)), good, yaw[good])
             yaw = gaussian(yaw, 7.)
-            facing = yaw.copy()
-            if o['face'] is not None:
-                facing = o['face'](frames / RATE, pos, yaw)
-            # against the way he looks his steps run backwards
-            onward = gaussian(np.clip(np.cos(yaw - facing) * 2.5, -1, 1), 8.)
-            rate = speed * onward / np.maximum(self.gait.stride(speed), .25) / RATE * o['cadence']
+            rate = speed / np.maximum(self.gait.stride(speed), .25) / RATE
             advance = np.concatenate([[0.], np.cumsum(rate[:-1])])
             start_phase = end_phase = None
             if before is not None:
@@ -586,6 +719,9 @@ class Actor:
             else:
                 phase = advance
             s = self.gait.pose(phase, speed)
+            facing = yaw.copy()
+            if o['face'] is not None:
+                facing = o['face'](frames / RATE, pos, yaw)
             turn = qaxis(UP, facing + math.pi / 2)
             # into the acceleration, and into the bend
             acc = gaussian(np.gradient(speed) * RATE, 9.)
@@ -612,6 +748,13 @@ class Actor:
 
 
 # ---- bodies on the turf ---------------------------------------------------------------------------
+def soft_reach(d, full, start=.97, most=.998):
+    """How far a leg reaches: near its full length the knee gives less and less, it never snaps
+    straight."""
+    a, b = full * start, full * (most - start)
+    return np.where(d > a, a + b * (1 - np.exp(-np.maximum(0, d - a) / b)), d)
+
+
 def solve_leg(seq, side, target, use, pos=None, world=None):
     """The ankle of one leg goes to target [n, 3] where use > 0; the knee keeps its plane."""
     thigh, knee, ankle = LEGS[side]
@@ -621,22 +764,17 @@ def solve_leg(seq, side, target, use, pos=None, world=None):
     l1, l2 = np.linalg.norm(K - H, axis=1), np.linalg.norm(A - K, axis=1)
     target = A + (target - A) * use[:, None]
     to = target - H
-    d = np.clip(np.linalg.norm(to, axis=1), np.abs(l1 - l2) + 1e-3, (l1 + l2) * .9995)
+    d = np.maximum(soft_reach(np.linalg.norm(to, axis=1), l1 + l2), np.abs(l1 - l2) + 1e-3)
     n = to / np.maximum(np.linalg.norm(to, axis=1), 1e-9)[:, None]
     pole = (K - H) - n * ((K - H) * n).sum(1, keepdims=True)
-    toes = qrot(world[:, ankle], FRONT)
-    toes -= n * (toes * n).sum(1, keepdims=True)
-    # A foot pointed straight down the leg says little: then the front of the thigh.
-    front = qrot(world[:, thigh], FRONT)
+    # Where a knee folds to: the front of the thigh and of the body. (It used to be asked of the toes as
+    # well; behind a runner they point backwards, and the knee turned over within a frame.)
+    front = qrot(world[:, thigh], FRONT) + .5 * qrot(world[:, 0], FRONT)
     front -= n * (front * n).sum(1, keepdims=True)
-    toes = toes + front
-    toes /= np.maximum(np.linalg.norm(toes, axis=1), 1e-9)[:, None]
+    front /= np.maximum(np.linalg.norm(front, axis=1), 1e-9)[:, None]
     # A straight (or, in a take, an over-stretched) knee has no way of its own: it folds to the front.
-    own = smooth((pole * toes).sum(1) / .05)[:, None]
-    pole = pole / np.maximum(np.linalg.norm(pole, axis=1), 1e-4)[:, None] * own + toes * (1 - own)
-    # ... and it does not change its mind from one frame to the next.
-    pole = gaussian(pole / np.maximum(np.linalg.norm(pole, axis=1), 1e-9)[:, None], 4.)
-    pole -= n * (pole * n).sum(1, keepdims=True)
+    own = smooth((pole * front).sum(1) / .05)[:, None]
+    pole = pole / np.maximum(np.linalg.norm(pole, axis=1), 1e-4)[:, None] * own + front * (1 - own)
     pole /= np.maximum(np.linalg.norm(pole, axis=1), 1e-9)[:, None]
     along = (l1 ** 2 - l2 ** 2 + d ** 2) / (2 * d)
     K2 = H + n * along[:, None] + pole * np.sqrt(np.maximum(0, l1 ** 2 - along ** 2))[:, None]
@@ -655,6 +793,13 @@ def limb(down, back):
     y = back - z * (back * z).sum(1, keepdims=True)
     y /= np.maximum(np.linalg.norm(y, axis=1), 1e-9)[:, None]
     return qmatrix(np.stack([np.cross(y, z), y, z], 2))
+
+
+def hinged(down, axis):
+    """The frame of a bone that points along `down` and turns round the hinge `axis`. Unlike limb() it
+    has no blind side: a forearm bent past a right angle keeps its palm where it was."""
+    z = -down / np.maximum(np.linalg.norm(down, axis=1), 1e-9)[:, None]
+    return qmatrix(np.stack([axis, np.cross(z, axis), z], 2))
 
 
 def solve_arm(seq, side, target, use, pole=None):
@@ -679,40 +824,14 @@ def solve_arm(seq, side, target, use, pole=None):
     A = n * d[:, None]
     tilt = qbetween(OFFSETS[elbow], np.array([0., 0., -1.]))
     upper = qmul(limb(K, out), tilt)
-    lower = limb(A - K, out)
+    lower = hinged(A - K, np.cross(n, out))
     led = {shoulder: qmul(qinv(chest), upper), elbow: qmul(qinv(upper), lower)}
     w = np.asarray(use, float)[:, None]
     for bone, goal in led.items():
         way = continuous(qmul(qinv(seq.q[:, bone]), goal))
         if (way[:, 3:] * w).sum() < 0:
             way = -way
-        # A part of the whole turn, not a straight blend: that one hurries through the middle of a
-        # wide turn, and the forearm whirled.
-        size = np.linalg.norm(way[:, :3], axis=1)
-        whole = 2 * np.arctan2(size, way[:, 3])
-        seq.q[:, bone] = qmul(seq.q[:, bone], qaxis(way[:, :3] + np.array([1e-12, 0, 0]), whole * w[:, 0]))
-
-
-def posture(seq, pelvis=None, chest=None, neck=None):
-    """How he holds himself. The marker sets of the takes put the spine of an upright man anywhere
-    between 10 degrees back and 25 degrees forward, and a chest behind the pelvis reads as a belly.
-    The middle lean (degrees, forward is positive) of the three bones is brought to the given one;
-    the arms and the legs keep their own way."""
-    pos, world = seq.fk()
-    front = qrot(world[:, 0], FRONT)
-    front[:, 2] = 0
-    front /= np.maximum(np.linalg.norm(front, axis=1), 1e-6)[:, None]
-    new = world.copy()
-    for bone, wanted in ((0, pelvis), (1, chest), (2, neck)):
-        if wanted is None:
-            continue
-        up = qrot(world[:, bone], UP)
-        now = np.median(np.arctan2((up * front).sum(1), up[:, 2]))
-        new[:, bone] = qmul(world[:, bone], qaxis(np.array([1., 0, 0]), np.full(len(seq), math.radians(wanted) - now)))
-    for bone, parent in enumerate(PARENT):
-        seq.q[:, bone] = new[:, bone] if parent < 0 else qmul(qinv(new[:, parent]), new[:, bone])
-    seq.q = continuous(seq.q)
-    return seq
+        seq.q[:, bone] = qmul(seq.q[:, bone], qnorm(way * w + np.array([0, 0, 0, 1.]) * (1 - w)))
 
 
 def calm(seq, sigma=1.8):
@@ -724,53 +843,21 @@ def calm(seq, sigma=1.8):
     return seq
 
 
-def settle(seq, limit=5.):
-    """A straight leg or a folded arm has no plane of its own: solved for one frame this way and for
-    the next that way, the bone spins round its own length at once and the cloth with it. The spin is
-    spread over the tenths of a second beside it. Knees, boots, elbows and hands stay where they are.
-    Returns the greatest such spin that was found (degrees in a hundredth of a second)."""
-    found = 0.
-    for bone, end in ((7, OFFSETS[9]), (8, OFFSETS[10]), (9, OFFSETS[11]), (10, OFFSETS[12]),
-                      (3, OFFSETS[5]), (4, OFFSETS[6]), (5, HAND), (6, HAND)):
-        for sigma in (5., 8., 12.):
-            _, world = seq.fk()
-            w = continuous(world[:, bone])
-            along = qrot(w, end / np.linalg.norm(end))
-            rest = qmul(qmul(w[1:], qinv(w[:-1])), qinv(qbetween(along[:-1], along[1:])))
-            rest = np.where(rest[:, 3:] < 0, -rest, rest)
-            spin = np.degrees(2 * np.arctan2((rest[:, :3] * along[1:]).sum(1), rest[:, 3]))
-            padded = np.pad(np.abs(spin), 9, mode='edge')
-            near = np.median([padded[k:k + len(spin)] for k in (0, 1, 2, 3, 15, 16, 17, 18)], 0)
-            hot = np.nonzero(np.abs(spin) > limit + near * 1.6)[0]
-            if not len(hot):
-                break
-            found = max(found, float(np.abs(spin[hot]).max()))
-            angle = np.concatenate([[0.], np.cumsum(spin)])
-            use = np.zeros(len(w))
-            wide = int(3 * sigma) + 10
-            for i in hot:
-                a, z = max(0, i - wide), min(len(w), i + wide + 2)
-                use[a:z] = np.maximum(use[a:z], smooth((wide + .5 - np.abs(np.arange(a, z) - i - .5)) / 10.))
-            fix = np.radians((gaussian(angle, sigma) - angle) * use)
-            new = qmul(qaxis(along, fix), w)
-            child = [k for k, p in enumerate(PARENT) if p == bone]
-            seq.q[:, bone] = qmul(qinv(world[:, PARENT[bone]]), new)
-            for k in child:
-                seq.q[:, k] = qmul(qinv(new), world[:, k])
-    return found
-
-
-def lock_feet(seq, ease=7, lift=True):
-    """The foot that stands does not move; nothing goes through the turf. Returns the longest
-    correction (m): a large one means the plan of the path does not fit the steps."""
+def lock_feet(seq, ease=11, lift=True):
+    """The foot that stands does not move; nothing goes through the turf. Where a standing leg would
+    have to stretch to its full length for it, the body comes down a little instead: a knee that snaps
+    straight is what makes a figure look like a puppet. Returns the longest correction (m): a large
+    one means the plan of the path does not fit the steps."""
     longest = 0.
+    pos, world = seq.fk()
+    n = len(seq)
+    goals, held = [], []
     for side in range(2):
-        pos, world = seq.fk()
         ankle = LEGS[side][2]
         ball = pos[:, ankle] + qrot(world[:, ankle], BALL)
         stand = seq.contact[:, side] > .5
-        offset, use = np.zeros((len(seq), 3)), np.zeros(len(seq))
-        i, n, left = 0, len(seq), -99
+        offset, use = np.zeros((n, 3)), np.zeros(n)
+        i, left = 0, -99
         while i < n:
             if not stand[i]:
                 i += 1
@@ -793,21 +880,70 @@ def lock_feet(seq, ease=7, lift=True):
                 w = np.where(frames > j, smooth((b - frames) / max(1, b - j)), w)
                 near = np.clip(frames, i, j)
                 move = anchor[None, :] - ball[near]
-                move[:, 2] = 0
+                move[:, 2] = np.clip(SOLE - ball[near, 2], -.05, .05) * min(1., (j - i) / 12.)
                 stronger = w > use[frames]
                 offset[frames[stronger]] = move[stronger]
                 use[frames] = np.maximum(use[frames], w)
-                longest = max(longest, float(np.linalg.norm(move[(frames >= i) & (frames <= j)], axis=1).max()))
+                longest = max(longest, float(np.linalg.norm(move[:, :2][(frames >= i) & (frames <= j)], axis=1).max()))
             i = j + 1
-        target = pos[:, ankle] + offset * use[:, None]
+        target = pos[:, ankle] + gaussian(offset * use[:, None], 1.5)
         if lift:  # the sole on the turf, never in it
-            sole = np.minimum(ball[:, 2], pos[:, ankle, 2] + qrot(world[:, ankle], TOE)[:, 2])
-            low = np.maximum(0, .024 - sole)
-            target[:, 2] += low
-            heel = np.maximum(0, .088 - target[:, 2])
-            target[:, 2] += heel
-        solve_leg(seq, side, target, np.ones(len(seq)), pos, world)
+            sole = np.minimum(ball[:, 2], pos[:, ankle, 2] + qrot(world[:, ankle], TOE)[:, 2]) + target[:, 2] - pos[:, ankle, 2]
+            target[:, 2] += gaussian(np.maximum(0, .024 - sole), 1.5)
+            target[:, 2] += np.maximum(0, .088 - target[:, 2])
+        goals.append(target)
+        held.append(use)
+    down = np.zeros(n)
+    for side in range(2):
+        thigh, knee, ankle = LEGS[side]
+        full = np.linalg.norm(OFFSETS[knee]) + np.linalg.norm(OFFSETS[ankle])
+        d = goals[side] - pos[:, thigh]
+        room = np.sqrt(np.maximum((full * .972) ** 2 - (d[:, :2] ** 2).sum(1), 0))
+        down = np.maximum(down, np.clip(-d[:, 2] - room, 0, .07) * held[side])
+    if down.max() > 0:
+        wide = np.max([np.roll(down, k) for k in range(-4, 5)], axis=0)
+        seq.root[:, 2] -= gaussian(wide, 4.)
+        pos, world = seq.fk()
+    for side in range(2):
+        solve_leg(seq, side, goals[side], np.ones(n), pos, world)
     return longest
+
+
+def step_over(seq, a, b, first=0, lift=.06):
+    """Between the seconds a and b he goes from one stance to another as a man does: one foot after
+    the other is lifted and put down, instead of both of them creeping over the turf."""
+    a, b = int(round(a * RATE)), int(round(b * RATE))
+    a, b = max(0, a), min(len(seq) - 1, b)
+    pos, world = seq.fk()
+    middle = (a + b) // 2
+    k = np.arange(len(seq))
+    for side in (0, 1):
+        ankle = LEGS[side][2]
+        i, j = (a, middle + 2) if side == first else (middle - 2, b)
+        u = smooth((k - i) / max(1, j - i))[:, None]
+        target = pos[a, ankle] * (1 - u) + pos[b, ankle] * u
+        target[:, 2] += lift * np.sin(np.pi * np.clip((k - i) / max(1, j - i), 0, 1)) ** 2
+        inside = (k >= a) & (k <= b)
+        target = np.where(inside[:, None], target, pos[:, ankle])
+        solve_leg(seq, side, target, np.ones(len(seq)), pos, world)
+        seq.contact[a:b + 1, side] = ((k < i + 3) | (k > j - 3))[a:b + 1]
+
+
+def pick_up(seq, a, b, clear=.085):
+    """Where a run becomes a walk the boot that swings through is carried over the turf, not dragged
+    along it: between the seconds a and b a moving boot keeps `clear` metres of air under it."""
+    pos, world = seq.fk()
+    sole = seq.sole()
+    k = np.arange(len(seq)) / RATE
+    inside = smooth((k - a) / .12) * smooth((b - k) / .12)
+    for side in (0, 1):
+        over = gaussian(np.linalg.norm(np.gradient(sole[:, side, :2], axis=0), axis=1) * RATE, 2.)
+        up = np.maximum(clear - sole[:, side, 2], 0) * smooth((over - .9) / 1.2) * inside
+        if up.max() < .005:
+            continue
+        up = gaussian(up, 3.5)
+        seq.contact[:, side] = np.where(up > .012, 0, seq.contact[:, side])
+        solve_leg(seq, side, pos[:, LEGS[side][2]] + up[:, None] * UP, np.ones(len(seq)), pos, world)
 
 
 def drop_to_turf(seq, sigma=7.):
@@ -919,11 +1055,7 @@ def write_film(path, tracks, rate=50):
             blob.append(data.tobytes())
             continue
         if isinstance(seq, Seq):
-            seq = seq.copy()
-            found = settle(seq)
-            if found:
-                print('   %-12s a bone spun by %.0f degrees at once: settled' % (name, found))
-            seq = calm(seq)
+            seq = calm(seq.copy())
             root, q = seq.root[::step], continuous(seq.q[::step])
         else:
             root, q = seq[::step, :3], continuous(seq[::step, None, 3:])

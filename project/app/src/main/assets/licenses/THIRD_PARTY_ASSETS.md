@@ -88,7 +88,7 @@ Changes: decimated meshes, man_player got knitted socks on the shins (generated 
 Ball: "SoccerBall" (Sports Balls Set) — HighPSI Studios, CC0 1.0, user-supplied pack `soccer-ball-free-game-ready-pbr-3-lods.zip` (SHA-256 `e1dc9278c91065728cee7d47c240c79f0f4f38724ecec903523e1b954e6e729b`). Converted by `tools/models/ball_to_ase.py` to `media/objects/balls/hps.ase` + `ball_hps.jpg` (LOD0, axes changed, drawn 15 % larger, base colour × AO). `generic.object` points to it; the old `generic.ase`/`ball.jpg` stay in the package unused.
 
 Whistle: `whistle2.wav`, `whistle3.wav` are synthesized by `tools/audio/make_sounds.py` (no recording, no third-party rights); they replace the BigSoundBank-derived whistles. No GitHub repository with a clear licence and a usable recording was found (candidates had no licence, broken files or Git LFS pointers only).
-Trailer music: `media/trailer/trailer_film.m4a` is composed and synthesized by `tools/audio/make_trailer_music.py` (no recording, no samples, no third-party rights), and so is the call of the stand, `media/sounds/stand_call.wav` (`tools/audio/make_stand_call.py`). `media/trailer/ufg_trailer.mp4` is the game itself, shot by `tools/film` with the assets listed here.
+Trailer music: `media/trailer/trailer_film.m4a` is composed and synthesized by `tools/audio/make_trailer_music.py` (no recording, no samples, no third-party rights). `media/trailer/ufg_trailer.mp4` is the game itself, shot by `tools/film` with the assets listed here.
 
 Crowd: `crowd01.wav`, `crowd02.wav` are still derived from Gregor Quendel's CC BY 4.0 recordings (section "Stadium crowd" above); 2027.16 changes: four detuned/time-shifted layers mixed, EQ, synthetic stadium reverb, 0.4 s loop crossfade (`tools/audio/make_sounds.py`). Hashes in `licenses/audio_sources.json`.
 
@@ -99,9 +99,6 @@ Crowd: `crowd01.wav`, `crowd02.wav` are still derived from Gregor Quendel's CC B
 ## 2027.15-2027.26: motion capture (CMU)
 
 Kicks, get-ups, turns, goal celebrations and (2027.26) the goalkeeper's one-handed throw (`animations/pass|highpass/idle/special/ufg_cmu_gk_throw_*.anim`, CMU clip 33_01) are retargeted from the CMU Graphics Lab Motion Capture Database (BVH conversion by Bruce Hahne), free for research and commercial use without restrictions. Clip list, SHA-256 and cut times: `docs/animation_sources.csv`, `tools/mocap/cmu_selection.csv`, `tools/mocap/CMU_NOTICE.md`.
-
-The feints of the match (2027.58, `animations/special/ufg_feint_*.anim`) use the running clips of the same
-database; what the feet do round the ball is keyed in this project (`tools/mocap/feints.py`).
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
@@ -140,8 +137,7 @@ club-kit fabric, socks, simplified with meshoptimizer/gltfpack, MIT), the game's
 The archive's skin normal map (`Aksel_Skin_NRM_2K.png`) and skin shader (`mobile_skin_sss.glsl`)
 are not used. The models replace the generic bodies football_player / man_player for players
 without their own model and for the officials; man_player (`generic_mp`) and the menu body
-`hammaga` were removed. 2027.58: the grey iris of the shared eye texture is coloured
-(`tools/models/eye_colour.py`).
+`hammaga` were removed.
 
 ## 2027.51 national-team crests (Кубок Наций UFG)
 

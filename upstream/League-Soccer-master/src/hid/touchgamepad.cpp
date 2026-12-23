@@ -18,7 +18,7 @@ void TouchGamepad::ResetUnlocked() {
   current.fill(false); previous.fill(false); pending.fill(false); pulses.fill(false);
   direction = Vector3(0, 0, 0); targetDirection = Vector3(0, 0, 0); lastMask = 0; menuActivate = menuBack = false;
   actionCharge = 0;
-  actionFlags=0;flick=false;
+  actionFlags=0;
 }
 void TouchGamepad::Reset() { std::lock_guard<std::mutex> lock(mutex); ResetUnlocked(); }
 void TouchGamepad::SetGameplayMode(bool gameplay) {
@@ -37,7 +37,6 @@ void TouchGamepad::SubmitSnapshot(float x, float y, unsigned int buttons, bool g
   }
   if ((buttons & ~lastMask & 15) != 0 && std::isfinite(charge)) actionCharge=std::max(0.f,std::min(1.f,charge));
   if((buttons&~lastMask&15)!=0)actionFlags=buttons&ufg::MobilePassFlags;
-  if((buttons&~lastMask&64)!=0)flick=(buttons&ufg::MobileFlickFlag)!=0;
   lastMask = buttons;
   std::array<bool, e_ButtonFunction_Size> next{};
   if (gameplay) {
@@ -97,7 +96,6 @@ Vector3 TouchGamepad::GetDirection() {
   return Vector3(x, y, 0);
 }
 float TouchGamepad::GetActionCharge() { std::lock_guard<std::mutex> lock(mutex); return actionCharge; }
-bool TouchGamepad::IsFlick(){std::lock_guard<std::mutex> lock(mutex);return flick;}
 unsigned int TouchGamepad::GetActionFlags(){std::lock_guard<std::mutex> lock(mutex);return actionFlags;}
 Vector3 TouchGamepad::GetMenuDirection() { std::lock_guard<std::mutex> lock(mutex); return Vector3(direction.coords[0], -direction.coords[1], 0); }
 bool TouchGamepad::ConsumeMenuActivate() { std::lock_guard<std::mutex> lock(mutex); bool v=menuActivate; menuActivate=false; return v; }

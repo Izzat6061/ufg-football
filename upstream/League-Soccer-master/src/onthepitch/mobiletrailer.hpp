@@ -43,14 +43,14 @@ constexpr unsigned long WalkStart = BannerEnd;
 constexpr unsigned long WalkFrontEnd = WalkStart + 2550;    // both teams, from the front
 constexpr unsigned long WalkSideEnd = WalkFrontEnd + 2550;  // along the columns and up over them
 constexpr unsigned long StarShot = 1700;                    // each of the five close-ups
-constexpr unsigned long LastStarStays = 400;                // the last of them a little longer
+constexpr unsigned long LastStarStays = 1400;               // the last of them longer: the eyes, then the game
 constexpr unsigned long WalkEnd = WalkSideEnd + StarCount * StarShot + LastStarStays;
 constexpr unsigned long AttackStart = WalkEnd;  // a plain cut to the kick-off, on the drum
 constexpr unsigned long EndCard = 5600;                // the last emblem, then back to the menu
 // The match never kicks off behind the film (an hour: a recording runs slower than real time).
 constexpr unsigned long PresentationDuration = 3600000, PreparePlaces = PresentationDuration - 700;
 constexpr float BannerLead = 1.5f;  // seconds the banner is already moving when its shot begins
-constexpr float NetLine = 20.15f;   // the second of the scene the ball crosses the line at
+constexpr float NetLine = 12.55f;   // the second of the scene the ball crosses the line at
 
 inline float Smooth(float x) {
   x = std::clamp(x, 0.f, 1.f);
@@ -127,7 +127,7 @@ struct Plan {
 inline float Noise(const Plan& plan, float ms) {
   if (ms < float(AttackStart))
     return 1.f;
-  const float attack = .58f + .22f * Smooth((ms - float(plan.strike) + 9000.f) / 6000.f);
+  const float attack = .58f + .22f * Smooth((ms - float(AttackStart) - 8000.f) / 4000.f);
   return attack + (1.f - attack) * Smooth((ms - float(plan.net)) / 260.f);
 }
 struct Shot {
@@ -218,7 +218,8 @@ inline Shot WalkSideShot(float seconds) {
 // near his eyes; every one of the five has its own angle and its own slow move.
 inline Shot StarWalkShot(int star, const Vector3& at, float height, float seconds) {
   Shot s;
-  const float k = Smooth(seconds / (StarShot * .001f));
+  const unsigned long length = StarShot + (star == int(StarCount) - 1 ? LastStarStays : 0);
+  const float k = Smooth(seconds / (length * .001f));
   const float head = height * .93f;
   //                              from the side, ahead, below the eyes, up, field of view
   struct Angle { float side0, side1, ahead0, ahead1, low0, low1, fov; };

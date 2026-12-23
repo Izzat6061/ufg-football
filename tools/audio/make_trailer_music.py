@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""The sound of the UFG Football 2027 trailer: one track for the whole film (2027.57, 2027.58).
+"""The sound of the UFG Football 2027 trailer: one track for the whole film (2027.57).
 
     python3 tools/audio/make_trailer_music.py project/app/src/main/assets
 
 writes media/trailer/trailer_film.m4a, second for second what the film shows
 (src/onthepitch/mobiletrailer.hpp): the music, composed and synthesised here note by note (every
 sound a sum of oscillators and filtered noise, no samples), and over it the stadium - the kicks, the
-net and the stands of the game itself (media/sounds), and the call of the stand at the landing of
-the leap (make_stand_call.py). tools/film/finish.sh puts it into the video; the live trailer plays
-this file beside its picture.
+net and the stands of the game itself (media/sounds). The game plays this file with the film, and
+the recorder puts it into the video as it is.
 
 The beat is .425 s: four beats are one close-up of the opening (ufg::trailer::StarShot, 1.7 s), so
 every cut to a star falls on a drum. The moments of the move come from the recording of the scene
@@ -22,9 +21,6 @@ import tempfile
 import wave
 
 import numpy as np
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import make_stand_call  # noqa: E402
 
 RATE = 44100
 BEAT = .425
@@ -209,42 +205,25 @@ def chord(track, at, seconds, low, notes, gain=.3, **kw):
 
 
 # --- the film (seconds): ufg::trailer of mobiletrailer.hpp
-ATTACK = 32.0
+ATTACK = 33.0
 WALK = 18.0
 STARS = 23.1
-# seconds of the recorded scene (tools/mocap/film_scenes.py)
-RAINBOW, SLALOM, STEPOVERS, LANDING = 8.55, 14.6, 17.2, 30.74
-
-
-def tracks_of(path):
-    """The plain tracks of a recorded scene: {name: (first second, rate, [n, values])}."""
-    with open(path, 'rb') as f:
-        data = f.read()
-    at, out = 8, {}
-    for _ in range(struct.unpack('<H', data[6:8])[0]):
-        name = data[at:at + 16].split(b'\0')[0].decode()
-        start, rate, count, bones, values = struct.unpack('<f4H', data[at + 16:at + 28])
-        at += 52
-        if values:
-            out[name] = (start, rate, np.frombuffer(data[at:at + 4 * count * values], '<f4').reshape(count, values))
-        at += 4 * count * values if values else 2 * count * (3 + 4 * bones)
-    return out
 
 
 def marks(path):
-    """The moments of the recorded scene, seconds from the start of the move. The camera runs slowly
-    at the great ones: every lens says which second of the scene (its last value) it shows when."""
-    plain = tracks_of(path)
-    v = plain['marks'][2][0]
-
-    def film(scene, after=0.):
-        for name in sorted(n for n in plain if n.startswith('cam')):
-            start, rate, lens = plain[name]
-            if lens[0, -1] <= scene <= lens[-1, -1] and start >= after:
-                return start + float(np.interp(scene, lens[:, -1], np.arange(len(lens)))) / rate
-        raise SystemExit('nobody films second %.2f of the scene' % scene)
-    return dict(strike=v[0], net=v[1], fans=v[2], joy=v[3], last=v[4], passes=v[5:9],
-                rainbow=film(RAINBOW), slalom=film(SLALOM), stepovers=film(STEPOVERS), landing=film(LANDING))
+    """The moments of the recorded scene, seconds from the start of the move."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    at = 8
+    for _ in range(struct.unpack('<H', data[6:8])[0]):
+        name = data[at:at + 16].split(b'\0')[0].decode()
+        count, bones, values = struct.unpack('<3H', data[at + 22:at + 28])
+        at += 52
+        if name == 'marks':
+            v = np.frombuffer(data[at:at + 4 * count * values], '<f4')[:values]
+            return dict(strike=v[0], net=v[1], fans=v[2], joy=v[3], last=v[4], passes=v[5:9])
+        at += 4 * count * values if values else 2 * count * (3 + 4 * bones)
+    raise SystemExit('no marks in ' + path)
 
 
 def opening(t):
@@ -287,7 +266,7 @@ def opening(t):
     for k, bar in enumerate([('Bb', ['Bb1', 'Bb2'], ['F3', 'Bb3', 'D4'], 'F4'), ('F', ['F1', 'F2'], ['A3', 'C4', 'F4'], 'A4'),
                              ('C', ['C2', 'C3'], ['G3', 'C4', 'E4'], 'G4'), ('G', ['G1', 'G2'], ['G3', 'Bb3', 'D4'], 'Bb4'),
                              ('A', ['A1', 'A2'], ['A3', 'C#4', 'E4'], 'A4')]):
-        plan.append((STARS + 1.7 * k, 1.7 if k < 4 else ATTACK - STARS - 6.8) + bar)
+        plan.append((STARS + 1.7 * k, 1.7) + bar)
     for k, (a, d, name, low, up, top) in enumerate(plan):
         t.add(a, boom(), .75 if k != 1 else .45, room=.35)
         t.add(a, cymbal(2.2), .10, room=.5)
@@ -301,10 +280,14 @@ def opening(t):
             t.add(a + i * BEAT / 2, spiccato(note, 1. if i % 4 == 0 else .7), .30, pan=-.25, room=.35)
         for i in range(1, int(round(d / BEAT))):
             t.add(a + i * BEAT, drum(.6, 62, .5), .36, pan=(.35, -.35)[i % 2], room=.3)
-    # the last of them stays longer: a roll of drums into the kick-off
-    for i in range(8):
-        t.add(ATTACK - (8 - i) * BEAT / 4, drum(.35 + .07 * i, 70, .35), .20 + .03 * i, pan=.25 * (-1) ** i, room=.3)
-    t.add(ATTACK - 1.5, riser(1.5), .36, room=.4)
+    # the emblem: one hit that rings, the heart, and the air before the football
+    a = STARS + 5 * 1.7
+    t.add(a, boom(), 1.0, room=.6)
+    t.add(a, cymbal(3.), .16, room=.6)
+    chord(t, a, 1.2, ['D1', 'D2'], ['A3', 'D4'], .22, attack=.05, release=.9)
+    t.add(a + .1, choir('D4', 1.0, attack=.3), .09, room=.9)
+    t.add(a + .55, heart(), .55, room=.2)
+    t.add(a + .3, riser(ATTACK - a - .3), .34, room=.4)
 
 
 def attack(t, m):
@@ -313,45 +296,29 @@ def attack(t, m):
              ('G', ['G1', 'G2'], ['G3', 'Bb3', 'D4', 'G4', 'D4', 'Bb3']), ('Bb', ['Bb1', 'Bb2'], ['Bb3', 'D4', 'F4', 'Bb4', 'F4', 'D4']),
              ('C', ['C2', 'C3'], ['C4', 'E4', 'G4', 'C5', 'G4', 'E4']), ('A', ['A1', 'A2'], ['A3', 'C#4', 'E4', 'A4', 'E4', 'C#4'])]
     bar = BEAT * 6
-    t.add(ATTACK, boom(), .85, room=.4)
-    t.add(ATTACK, cymbal(2.6), .14, room=.5)
-    # ten bars: it rises through the passes, holds its breath for the ball over two heads, and climbs
-    # again through the slalom and the last man
-    bars = int(np.ceil(m['strike'] / bar))
-    order = [0, 0, 1, 2, 3, 0, 1, 2, 3, 5]
-    for b in range(bars):
-        name, low, run = steps[order[max(0, min(len(order) - 1, b + len(order) - bars))]]
-        a, k = ATTACK + b * bar, b / max(1, bars - 1)
-        force = min(1., .48 + .52 * k ** .85)
+    t.add(ATTACK, boom(), .55, room=.4)
+    for b in range(int(np.ceil(m['strike'] / bar))):
+        name, low, run = steps[min(b, 5)]
+        a, force = ATTACK + b * bar, min(1., .34 + .12 * b)
         bar_now = min(bar, ATTACK + m['strike'] - a)
-        chord(t, a, bar_now, low, [run[1], run[3]] if k > .2 else [run[1]], .13 + .10 * force, attack=.25, release=.4)
+        chord(t, a, bar_now, low, [run[1], run[3]] if b > 1 else [run[1]], .13 + .10 * force, attack=.25, release=.4)
         for i in range(int(round(bar_now / (BEAT / 2)))):
             t.add(a + i * BEAT / 2, spiccato(run[i % 6], 1. if i % 3 == 0 else .72, 7 + 6 * force), .20 + .18 * force,
                   pan=-.3, room=.35)
-            if k > .2:
+            if b > 1:
                 t.add(a + i * BEAT / 2, spiccato(run[(i + 2) % 6], .7, 6 + 6 * force), .10 + .12 * force, pan=.4, room=.4)
         for i in range(int(np.ceil(bar_now / BEAT - .05))):
             strong = i in (0, 3)
             if b or strong:
                 t.add(a + i * BEAT, drum(.5 + .5 * force if strong else .4 + .2 * force, 52 if strong else 66, .6),
                       .22 + .30 * force, pan=(0, .3, -.3)[i % 3], room=.3)
-        if k > .4:
+        if b > 2:
             t.add(a, brass(low[1], bar_now * .85, force), .22 * force, room=.5)
-        if k > .6:
+        if b > 3:
             t.add(a, choir(run[3], bar_now, attack=.3, release=.4), .13 * force, room=.8)
             for i in range(int(round(bar_now / (BEAT / 2)))):
                 t.add(a + i * BEAT / 2, drum(.35 + .02 * i, 78, .3), .20, pan=.2 * (-1) ** i, room=.3)
-    t.add(ATTACK + m['strike'] - 5 * bar, riser(5 * bar), .26, room=.3)
-    # what makes the stadium gasp: the heel flicks the ball up, the second man slides past, the feet
-    # begin to fly over the ball
-    for at, chord_of, size in ((m['rainbow'], ('D4', 'A4', 'D5'), .85), (m['slalom'], ('Bb3', 'F4', 'D5'), .6),
-                               (m['stepovers'], ('A3', 'E4', 'C#5'), .6)):
-        a = ATTACK + at
-        t.add(a - 1.1, riser(1.1), .26 * size, room=.4)
-        t.add(a, boom(), .7 * size, room=.5)
-        t.add(a, cymbal(3.), .20 * size, room=.7)
-        for n in chord_of:
-            t.add(a, choir(n, 1.3, attack=.12, release=1.2), .13 * size, room=.85)
+    t.add(ATTACK, riser(5 * bar), .24, room=.3)
     # the strike, and the flight: the whole stadium holds its breath
     a, flight = ATTACK + m['strike'], m['net'] - m['strike']
     t.add(a, boom(), 1.1, room=.5)
@@ -447,16 +414,14 @@ def stadium(sounds, m, seconds):
     n = int(seconds * RATE)
     out = np.zeros((n, 2))
     A, S, N, L = ATTACK, ATTACK + m['strike'], ATTACK + m['net'], ATTACK + m['last']
-    B, M, F = A + m['rainbow'], A + m['slalom'], A + m['stepovers']
     calm = endless(recording(os.path.join(sounds, 'crowd01.wav')), seconds + 7)
     loud = endless(recording(os.path.join(sounds, 'crowd02.wav')), seconds + 7)
     calm /= np.sqrt(np.mean(calm ** 2)) + 1e-9
     loud /= np.sqrt(np.mean(loud ** 2)) + 1e-9
-    out += calm[:n] * .055 * envelope([(0, 0), (2.4, .10), (3.6, .8), (8.8, 1.), (14, 1.), (18, .8), (A, .7),
+    out += calm[:n] * .055 * envelope([(0, 0), (2.4, .10), (3.6, .8), (8.8, 1.), (14, 1.), (18, .8), (31.6, .8), (31.9, .25), (A, .7),
                                        (S - 1, 1.), (S + .15, .35), (N - .1, .3), (N + .1, 1.), (L, 1.), (seconds - .4, 0)], n)
     out += loud[:n] * .070 * envelope([(0, 0), (3.4, 0), (8.6, .25), (9.1, .9), (13.7, .9), (14.3, .35), (17.8, .5), (18.3, .75),
-                                       (A - .3, .7), (A + 1., .16), (B - .5, .20), (B + .5, .85), (B + 2.4, .28), (M - .3, .30),
-                                       (M + .5, .75), (M + 2., .35), (F - .2, .40), (F + .5, .75), (S - .3, .9), (S + .2, .12), (N - .1, .12),
+                                       (31.5, .7), (31.9, .1), (A, .12), (S - 4, .35), (S - .3, .75), (S + .2, .12), (N - .1, .12),
                                        (N + .12, 1.9), (N + 5, 1.5), (L, 1.1), (seconds - .4, 0)], n)
     # the roar of the goal: three crowds at once
     for k, delay in enumerate((.0, .11, .23)):
@@ -467,8 +432,6 @@ def stadium(sounds, m, seconds):
         i = int(at * RATE)
         x = x[:max(0, n - i)]
         out[i:i + len(x)] += x / (np.abs(x).max() + 1e-9) * gain
-    # the call: he comes down and the whole stand comes down with him
-    put(A + m['landing'] - make_stand_call.LANDS, make_stand_call.call(), .62)
     kicks = [os.path.join(sounds, 'kick_0%d.wav' % k) for k in (2, 3, 4, 5)]
     for at, path in zip(m['passes'], kicks):
         put(A + at, recording(path), .34)
@@ -501,7 +464,7 @@ if __name__ == '__main__':
     opening(tracks[0])
     attack(tracks[1], m)
     goal(tracks[2], m)
-    music = sum(master(t, hall_s, level) for t, hall_s, level in zip(tracks, (2.2, 1.6, 3.0), (.70, .68, .74)))
+    music = sum(master(t, hall_s, level) for t, hall_s, level in zip(tracks, (2.2, 1.6, 3.0), (.70, .62, .74)))
     x = music + stadium(os.path.join(assets, 'media/sounds'), m, len(music) / RATE)
     # nothing clips: a soft knee for the loudest moments
     x = np.where(np.abs(x) > .7, np.sign(x) * (.7 + .27 * np.tanh((np.abs(x) - .7) / .27)), x)

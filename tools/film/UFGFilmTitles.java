@@ -1,4 +1,4 @@
-// UFG_MODIFIED_NOTICE: UFG Football 2027.58 titles over the frames of the trailer, 2026-12-22.
+// UFG_MODIFIED_NOTICE: UFG Football 2027.57.1 titles over the frames of the trailer, 2026-12-22.
 package org.libsdl.app;
 
 import java.awt.Graphics2D;
@@ -20,10 +20,12 @@ import javax.imageio.ImageIO;
  * 1920 x 800, to the standard output. Usage: UFGFilmTitles <assets> <frames dir> [from] [to] [step].
  */
 public final class UFGFilmTitles {
-  static final int FIRST = 198, LAST = 4470, PIECE = 178, SHOT_HEIGHT = 804;
+  static final int FIRST = 198, LAST = 3932, PIECE = 178, SHOT_HEIGHT = 864;
   static final String[] STARS = {"Farrukh", "Abdujabborov", "Neymar", "Messi", "Ronaldo"};
   static File shot(File dir, int frame) {
-    final int first = FIRST + (Math.min(LAST - 1, frame) - FIRST) / PIECE * PIECE;
+    // The first frame of a piece is taken from the end of the piece before it: when the game has
+    // only just started, somebody at the edge of the picture may not be there yet.
+    final int first = FIRST + Math.max(0, Math.min(LAST - 1, frame) - 1 - FIRST) / PIECE * PIECE;
     return new File(dir, String.format("c%05d/f%04d.jpg", first, frame - first + 1));
   }
   static byte[] frame(File assets, File dir, UFGTrailerFilm film, int i) throws Exception {

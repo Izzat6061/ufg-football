@@ -284,19 +284,6 @@ void Humanoid::Process() {
     interruptAnim = e_InterruptAnim_ReQueue;
   }
 
-  // 2027.58: after a feint he plays on as soon as his foot is off the ball
-  if (interruptAnim == e_InterruptAnim_None && feint.away && currentAnim->anim == feint.clip &&
-      currentAnim->frameNum >= feint.track.release + 9 && match->GetActualTime_ms() % 20 == 0)
-    interruptAnim = e_InterruptAnim_ReQueue;
-  const bool feintNow = FeintMayStart();
-  if (feintNow && interruptAnim == e_InterruptAnim_None)
-    interruptAnim = e_InterruptAnim_ReQueue;
-  const bool fooled = !feintNow && FooledNow();
-  if (fooled && interruptAnim == e_InterruptAnim_None &&
-      currentAnim->functionType == e_FunctionType_Movement &&
-      match->GetActualTime_ms() - fooledFrom_ms < 10)
-    interruptAnim = e_InterruptAnim_ReQueue;
-
   if (interruptAnim != e_InterruptAnim_None) {
     // if (CastPlayer()->GetDebug()) SetGreenDebugPilon(GetPosition() + GetMovement());
 
@@ -308,25 +295,13 @@ void Humanoid::Process() {
       commandQueue.push_back(GetBasicMovementCommand(
           tripDirection,
           spatialState.floatVelocity));  // backup, if there's no applicable trip anim
-    } else if (!feintNow) {
+    } else {
       CastPlayer()->RequestCommand(commandQueue);
-      if (fooled) {  // he has bought it: the wrong way, his eyes on the ball
-        PlayerCommand wrong;
-        wrong.desiredFunctionType = e_FunctionType_Movement;
-        wrong.useDesiredMovement = true;
-        wrong.desiredDirection = fooledWay.GetNormalized(spatialState.directionVec);
-        wrong.desiredVelocityFloat = fooledWay.GetLength();
-        wrong.useDesiredLookAt = true;
-        wrong.desiredLookAt = match->GetBall()->Predict(0).Get2D();
-        commandQueue.assign(1, wrong);
-      }
     }
 
     // iterate through the command queue and pick the first that is applicable
 
-    bool found = feintNow && StartFeint();
-    if (feintNow && !found)
-      CastPlayer()->RequestCommand(commandQueue);
+    bool found = false;
     bool preferPassAndShot = false;  // pass/shot and such; in that case we want trap/ballcontrol
                                      // anims to be less prefered
     for (unsigned int i = 0; i < commandQueue.size(); i++) {
@@ -511,8 +486,6 @@ void Humanoid::Process() {
     CastPlayer()->TriggerControlledBallCollision();
     // SetGreenDebugPilon(spatialState.position);
   }
-
-  LeadFeintBall();
 
   // ------------------------ EXPERIMENTAL ------------------------------------------------
   bool controlledBallCollision = CastPlayer()->IsControlledBallCollisionTriggered();
@@ -1473,307 +1446,6 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   return true;
 }
 
-// 2027.58 feints (feint.hpp).
-namespace {
-bool FeintDebug() {  // UFG_FEINT_DEBUG=1 on the PC preview: a line for every one
-  static const bool on = std::getenv("UFG_FEINT_DEBUG") != nullptr;
-  return on;
-}
-}  // namespace
-
-void Humanoid::AskFeint(ufg::Feint kind, int side) {
-  if (feint.kind != ufg::Feint::None && !feint.away)
-    return;  // one at a time
-  static const char* test = std::getenv("UFG_FEINT_TEST");  // 41..44 on the PC preview: only that one
-  if (test && ufg::IsFeint(atoi(test)))
-    kind = ufg::Feint(atoi(test));
-  feintAsked = kind;
-  feintSide = side >= 0 ? 1 : -1;
-  feintAskedUntil_ms = match->GetActualTime_ms() + ufg::kFeintAsk_ms;
-  if (FeintDebug())
-    std::printf("[feint] t=%lu asked by %s kind=%d side=%d\n", match->GetActualTime_ms(),
-                player->GetPlayerData()->GetLastName().c_str(), int(kind), feintSide);
-}
-
-void Humanoid::Fool(const Vector3& way, unsigned long from_ms, unsigned long until_ms) {
-  fooledWay = way.Get2D();
-  fooledFrom_ms = from_ms;
-  fooledUntil_ms = until_ms;
-}
-
-bool Humanoid::FooledNow() const {
-  const unsigned long now = match->GetActualTime_ms();
-  return now >= fooledFrom_ms && now < fooledUntil_ms && match->IsInPlay() &&
-         !match->IsInSetPiece() && match->GetLastTouchTeamID() != team->GetID();
-}
-
-bool Humanoid::FeintMayStart() {
-  if (feintAsked == ufg::Feint::None)
-    return false;
-  if (match->GetActualTime_ms() > feintAskedUntil_ms || !match->IsInPlay() || match->IsInSetPiece() ||
-      match->GetBallRetainer()) {
-    feintAsked = ufg::Feint::None;
-    if (FeintDebug())
-      std::printf("[feint] t=%lu %s could not: anim=%s frame %d/%d ball %.2f m\n",
-                  match->GetActualTime_ms(), player->GetPlayerData()->GetLastName().c_str(),
-                  currentAnim->anim->GetName().c_str(), currentAnim->frameNum, currentAnim->touchFrame,
-                  (match->GetBall()->Predict(0) - spatialState.position).GetLength());
-    return false;
-  }
-  if (interruptAnim != e_InterruptAnim_None && interruptAnim != e_InterruptAnim_Switch)
-    return false;
-  const auto type = currentAnim->functionType;
-  if ((type != e_FunctionType_Movement && type != e_FunctionType_BallControl &&
-       type != e_FunctionType_Trap) ||
-      !currentAnim->anim->GetVariable("incoming_special_state").empty() ||
-      !currentAnim->anim->GetVariable("outgoing_special_state").empty() ||
-      match->GetDesignatedPossessionPlayer() != player ||
-      match->GetLastTouchTeamID() != team->GetID())
-    return false;
-  if (currentAnim->touchFrame >= 0 && std::abs(currentAnim->frameNum - currentAnim->touchFrame) <= 1)
-    return false;  // his foot is on it
-  const Vector3 ball = match->GetBall()->Predict(0);
-  const Vector3 rel = (ball.Get2D() - spatialState.position).GetRotated2D(-spatialState.angle);
-  const Vector3 pace =
-      (match->GetBall()->GetMovement().Get2D() - spatialState.movement).GetRotated2D(-spatialState.angle);
-  return ufg::FeintBallReady(feintAsked, -rel.coords[1], rel.coords[0], ball.coords[2],
-                             -pace.coords[1]);
-}
-
-// The clip is chosen and laid from where he is. Everything the engine knows of a clip stays: bumps,
-// trips and tackles end it like any other.
-bool Humanoid::StartFeint() {
-  const int wanted = int(feintAsked), side = feintSide;
-  feintAsked = ufg::Feint::None;
-  int best = -1;
-  float nearest = 1e9f;
-  const std::vector<Animation*>& all = anims->GetAnimations();
-  for (std::size_t i = 0; i < all.size(); i++) {
-    if (all[i]->GetAnimType() != "special" ||
-        atoi(all[i]->GetVariable("specialvar1").c_str()) != wanted)
-      continue;
-    // made to his right; the mirrored one goes to his left
-    const std::string& name = all[i]->GetName();
-    const bool mirrored = name.size() > 7 && name.compare(name.size() - 7, 7, "_mirror") == 0;
-    if (mirrored != (side > 0))
-      continue;
-    const float off = std::fabs(float(atof(all[i]->GetVariable("ufg_speed").c_str())) -
-                                spatialState.floatVelocity);
-    if (off < nearest) {
-      nearest = off;
-      best = int(i);
-    }
-  }
-  if (best < 0) {
-    if (FeintDebug())
-      std::printf("[feint] no clip for %d\n", wanted);
-    return false;
-  }
-  Animation* clip = anims->GetAnim(best);
-  FeintPlay play;
-  play.kind = ufg::Feint(wanted);
-  play.side = side;
-  play.clip = clip;
-  play.track = ufg::ReadFeintTrack(clip->GetVariable("ufg_ball"), clip->GetVariable("ufg_release"),
-                                   clip->GetVariable("ufg_speed"), side > 0);
-  play.root = match->GetAnimPositionCache(clip);
-  play.angle = spatialState.angle;
-  if (!play.track.Good() || int(play.root.size()) <= play.track.release) {
-    if (FeintDebug())
-      std::printf("[feint] %s cannot be played: %d places, %d frames, away at %d\n",
-                  clip->GetName().c_str(), int(play.track.places.size()), int(play.root.size()),
-                  play.track.release);
-    return false;
-  }
-  CalculateFactualSpatialState();
-  const ufg::FeintPace pace = ufg::PaceOfFeint(spatialState.floatVelocity, play.track.speed);
-  const Vector3 heading = Vector3(0, -1, 0).GetRotated2D(play.angle);
-  std::vector<Vector3> places(play.root.size());
-  for (std::size_t i = 0; i < places.size(); i++)
-    places[i] = play.root[i].Get2D().GetRotated2D(play.angle) * pace.scale +
-                heading * pace.Rest(int(i));
-  *previousAnim = *currentAnim;
-  currentAnim->anim = clip;
-  currentAnim->id = best;
-  CountAnimUsage(clip);
-  currentAnim->functionType = e_FunctionType_Special;
-  currentAnim->entryFrame = 0;
-  currentAnim->frameNum = 0;
-  currentAnim->touchFrame = -1;
-  currentAnim->originatingInterrupt = e_InterruptAnim_ReQueue;
-  currentAnim->radiusOffset = 0;
-  currentAnim->touchPos = Vector3(0);
-  currentAnim->rotationSmuggle.begin =
-      clamp(ModulateIntoRange(-pi, pi, spatialState.relBodyAngleNonquantized -
-                                           clip->GetIncomingBodyAngle()) *
-                bodyRotationSmoothingFactor,
-            -bodyRotationSmoothingMaxAngle, bodyRotationSmoothingMaxAngle);
-  currentAnim->rotationSmuggle.end = 0;
-  currentAnim->rotationSmuggleOffset = 0;
-  for (Vector3* shift : {&currentAnim->fullActionSmuggle, &currentAnim->actionSmuggle,
-                         &currentAnim->actionSmuggleOffset, &currentAnim->actionSmuggleSustain,
-                         &currentAnim->actionSmuggleSustainOffset, &currentAnim->movementSmuggle,
-                         &currentAnim->movementSmuggleOffset})
-    *shift = Vector3(0);
-  currentAnim->incomingMovement = spatialState.movement;
-  currentAnim->outgoingMovement = CalculateOutgoingMovement(places);
-  currentAnim->positions = places;
-  currentAnim->positionOffset = Vector3(0);
-  PlayerCommand command;
-  command.desiredFunctionType = e_FunctionType_Special;
-  command.useDesiredMovement = true;
-  command.desiredDirection = currentAnim->outgoingMovement.GetNormalized(heading);
-  command.desiredVelocityFloat = currentAnim->outgoingMovement.GetLength();
-  currentAnim->originatingCommand = command;
-
-  feint = play;
-  startPos = spatialState.position;  // (the caller sets the same)
-  feint.gap = match->GetBall()->Predict(0) - FeintBallPlace(0);
-  team->SetLastTouchPlayer(CastPlayer());
-  if (FeintDebug())
-    std::printf("[feint] t=%lu team=%d %s kind=%d side=%d speed=%.1f clip=%.1f gap=%.2f dribble=%.2f %s\n",
-                match->GetActualTime_ms(), team->GetID(), player->GetPlayerData()->GetLastName().c_str(),
-                wanted, side, spatialState.floatVelocity, play.track.speed, feint.gap.GetLength(),
-                CastPlayer()->GetStat("technical_dribble"), clip->GetName().c_str());
-  if (FeintDebug())
-    feintLook_ms = match->GetActualTime_ms() + play.track.release * 10 + 1200;
-  if (FeintDebug())  // UFG_FEINT_SLOW=.04: from here on slowly, to look at every frame of it
-    if (const char* slow = std::getenv("UFG_FEINT_SLOW"))
-      EnvironmentManager::GetInstance().SetGameTimeScale(float(atof(slow)));
-  FoolRivals();
-  return true;
-}
-
-Vector3 Humanoid::FeintBallPlace(int frame) const {
-  const int i = std::clamp(frame, 0, int(currentAnim->positions.size()) - 1);
-  const Vector3 rel = feint.track.At(i) - feint.root.at(i).Get2D();
-  Vector3 place = startPos + currentAnim->positions.at(i) + rel.Get2D().GetRotated2D(feint.angle) +
-                  feint.gap * ufg::FeintGap(i);
-  place.coords[2] = std::max(.11f, float(rel.coords[2] + feint.gap.coords[2] * ufg::FeintGap(i)));
-  return place;
-}
-
-void Humanoid::LeadFeintBall() {
-  if (feintLook_ms && match->GetActualTime_ms() >= feintLook_ms) {
-    feintLook_ms = 0;
-    const Player* last = match->GetLastTouchPlayer();
-    std::printf("[feint] t=%lu came of it: %s, ball %.1f m from him%s\n", match->GetActualTime_ms(),
-                match->GetLastTouchTeamID() != team->GetID() ? "LOST"
-                : last == player                             ? "KEPT"
-                                                             : "PASSED",
-                (match->GetBall()->Predict(0) - spatialState.position).Get2D().GetLength(),
-                match->IsInPlay() && !match->IsInSetPiece() ? "" : " (play stopped)");
-  }
-  if (feint.kind == ufg::Feint::None)
-    return;
-  if (currentAnim->anim != feint.clip || currentAnim->functionType != e_FunctionType_Special) {
-    if (!feint.away && FeintDebug())
-      std::printf("[feint] t=%lu broken off by %s\n", match->GetActualTime_ms(),
-                  currentAnim->anim->GetName().c_str());
-    feint = FeintPlay();  // a bump, a trip or the next thing he does
-    return;
-  }
-  if (feint.away)
-    return;
-  Ball* ball = match->GetBall();
-  const int frame = currentAnim->frameNum;
-  const Vector3 now = ball->Predict(0);
-  if (match->GetLastTouchPlayer() != player || !match->IsInPlay() || match->GetBallRetainer() ||
-      (now - FeintBallPlace(frame)).GetLength() > ufg::kFeintLost) {
-    if (FeintDebug())
-      std::printf("[feint] t=%lu frame %d: the ball is gone, %.2f m, touched by %s\n", match->GetActualTime_ms(),
-                  frame, (now - FeintBallPlace(frame)).GetLength(),
-                  match->GetLastTouchPlayer() == player ? "him" : "another");
-    feint.away = true;  // somebody has it: he only ends his step
-    return;
-  }
-  if (frame >= feint.track.release) {
-    ReleaseFeintBall();
-    return;
-  }
-  ball->SetMomentum(ufg::LimitVector((FeintBallPlace(frame + 1) - now) * 100.0f, 17.0f));
-  match->UpdateLatestMentalImageBallPredictions();
-}
-
-void Humanoid::ReleaseFeintBall() {
-  feint.away = true;
-  Ball* ball = match->GetBall();
-  const Vector3 now = ball->Predict(0);
-  const float dribble = clamp(CastPlayer()->GetStat("technical_dribble"), 0.0f, 1.0f);
-  const Vector3 exit = currentAnim->outgoingMovement.Get2D();
-  const Vector3 way = exit.GetNormalized(spatialState.directionVec);
-  Vector3 stick;
-  if (IController* human = CastPlayer()->GetExternalController())
-    stick = human->GetDirection().Get2D();
-  // the thumb may bend it, not send it somewhere the boot does not point
-  const float bend = stick.GetLength() > ufg::kFeintStick
-                         ? clamp(float(stick.GetAngle2D(way)), -.42f, .42f)
-                         : 0.0f;
-  if (feint.kind == ufg::Feint::Rainbow) {
-    const ufg::FeintFlick flick =
-        ufg::FlickOf(spatialState.floatVelocity, dribble, random(0.0f, 1.0f), random(-1.0f, 1.0f));
-    // aimed at a place in the air on the way down: on the turf it would have bounced
-    constexpr float down = .75f;
-    Vector3 target = now.Get2D() + way.GetRotated2D(bend * .7f + flick.aside) * flick.metres * down;
-    target.coords[2] = ufg::FlickHeight(flick, now.coords[2], flick.seconds * down);
-    ball->Touch(ufg::MobileFlightVelocity(now, target, flick.seconds * down, BallPhysicsConfig()));
-    ball->SetRotation(Vector3(way.coords[1], -way.coords[0], 0) * -900.0f, .8f);
-    if (FeintDebug())
-      std::printf("[feint] flick from %.2f m behind, %.2f m high; his %.2f m/s, ball %.2f and %.2f up, %.2f s\n",
-                  -(now - spatialState.position).Get2D().GetDotProduct(way), now.coords[2],
-                  spatialState.floatVelocity, ball->GetMovement().Get2D().GetLength(),
-                  ball->GetMovement().coords[2], flick.seconds);
-  } else {
-    const float speed = clamp(exit.GetLength() * 1.18f + .75f + (1.0f - dribble) * .5f, 2.6f, 9.5f);
-    ball->Touch(way.GetRotated2D(bend) * speed);
-  }
-  ball->TriggerBallTouchSound(.32f);
-  team->SetLastTouchPlayer(CastPlayer());
-  match->GetMatchData()->RecordBallTouch(team->GetID());
-  CastPlayer()->UpdatePossessionStats(false);
-}
-
-// Those in front of him look at his hips and go the wrong way; how many do depends on both men.
-void Humanoid::FoolRivals() {
-  Team* other = match->GetTeam(1 - team->GetID());
-  const float dribble = clamp(CastPlayer()->GetStat("technical_dribble"), 0.0f, 1.0f);
-  const Vector3 heading = Vector3(0, -1, 0).GetRotated2D(feint.angle);
-  const Vector3 left(-heading.coords[1], heading.coords[0], 0);
-  const unsigned long now = match->GetActualTime_ms();
-  const unsigned long away = now + (unsigned long)(feint.track.release * 10);
-  const float level =
-      other->GetHumanGamerCount() == 0 ? match->GetCpuProfile(other->GetID()).tackle : 0.0f;
-  bool any = false;
-  for (const auto& rival : other->GetAllPlayers()) {
-    if (!rival->IsActive() || rival->GetFormationEntry().role == e_PlayerRole_GK ||
-        rival->GetExternalController())
-      continue;  // nobody takes the thumb out of a person's hand
-    const Vector3 rel = rival->GetPosition().Get2D() - spatialState.position;
-    const float distance = rel.GetLength();
-    if (distance > 4.4f || rel.GetDotProduct(heading) < -.4f * distance)
-      continue;
-    const float eye = clamp(rival->GetStat("technical_standingtackle") * .55f +
-                                rival->GetStat("physical_reaction") * .45f, 0.0f, 1.0f);
-    const bool falls =
-        ufg::FeintFools(feint.kind, dribble, eye, level, distance, random(0.0f, 1.0f));
-    if (FeintDebug())
-      std::printf("[feint] t=%lu rival %s at %.1f m eye=%.2f %s\n", now,
-                  rival->GetPlayerData()->GetLastName().c_str(), distance, eye,
-                  falls ? "FOOLED" : "stays");
-    if (!falls)
-      continue;
-    any = true;
-    // a rainbow: he stands and looks up; else to the side the ball does not go, giving ground
-    const Vector3 wrong = feint.kind == ufg::Feint::Rainbow
-                              ? heading * .7f
-                              : left * (-2.7f * feint.side) + heading * 1.3f;
-    rival->CastHumanoid()->Fool(wrong, now + (unsigned long)ufg::FeintFallsAfter_ms(eye),
-                                away + (unsigned long)ufg::FeintStaysFooled_ms(dribble, eye));
-  }
-  if (any && CastPlayer()->GetExternalController())
-    CastPlayer()->SetShieldUntil_ms(away + 260);
-}
-
 bool Humanoid::CarrierShieldsBall() {
   switch (currentAnim->functionType) {
     case e_FunctionType_Shot:
@@ -2288,9 +1960,6 @@ void Humanoid::SelectRetainAnim() {
 
 void Humanoid::ResetSituation(const Vector3& focusPos) {
   HumanoidBase::ResetSituation(focusPos);
-  feint = FeintPlay();
-  feintAsked = ufg::Feint::None;
-  fooledUntil_ms = 0;
   // printf("humanoid reset\n");
 }
 

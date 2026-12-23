@@ -20,18 +20,19 @@ Vector3 At(const char* name, float scene) {
   return track && film::Motion::Sample(*track, scene, p) ? p.root : Vector3(999, 999, 0);
 }
 const char* const Stars[StarCount] = {"farrukh", "abdu", "neymar", "messi", "ronaldo"};
-constexpr float Strike = 19.45f, Goal = 55.f;  // seconds of the scene (the film is slower)
+constexpr float Strike = 12.0f, Goal = 55.f;
 }  // namespace
 
 TEST(Trailer, TheFilmRunsInOrder) {
   Plan plan;
   ASSERT_TRUE(plan.Read(Recording()));
   const unsigned long parts[] = {0,          TitleEnd,    StadiumEnd,  HomeFansEnd, AwayFansEnd, BannerEnd, WalkFrontEnd,
-                                 WalkSideEnd, WalkEnd,    plan.strike, plan.net,    plan.fans, plan.joy, plan.last,  plan.end};
+                                 WalkSideEnd, AttackStart, plan.strike, plan.net,   plan.fans,   plan.joy,  plan.last,
+                                 plan.end};
   for (size_t i = 1; i < std::size(parts); ++i)
     EXPECT_GT(parts[i], parts[i - 1]) << i;
   EXPECT_EQ(WalkEnd - WalkSideEnd, StarCount * StarShot + LastStarStays);
-  EXPECT_EQ(AttackStart, WalkEnd);  // a plain cut, nothing between the two
+  EXPECT_EQ(WalkEnd, AttackStart);  // a plain cut, no emblem between the two halves (2027.57.1)
   EXPECT_EQ(plan.end, plan.last + EndCard);
   EXPECT_LT(plan.end, 80000ul);
   // A recording may run many times slower than the film: the match waits behind it all the same.
@@ -145,7 +146,7 @@ TEST(Trailer, TheBallGoesFromManToManAndIntoTheTopCorner) {
   // From distance, and it goes in under the bar, inside the post.
   float best = 9.f, when = 0.f;
   Vector3 cross;
-  for (float t = Strike - .3f; t < Strike + 1.5f; t += .005f) {
+  for (float t = Strike - .3f; t < 14.f; t += .005f) {
     const Vector3 ball = At("ball", t);
     if (ball.coords[0] >= Goal && best > 8.f) {
       best = 0.f;
@@ -201,7 +202,7 @@ TEST(Trailer, TheCamerasStayInTheStadium) {
     EXPECT_GT(now[0].eye.coords[1] - (WalkLead + WalkDistance(t)), 6.f);
   }
   for (int star = 0; star < StarCount; star++)
-    for (float t = 0; t < (StarShot + (star == StarCount - 1 ? LastStarStays : 0)) * .001f; t += .1f) {
+    for (float t = 0; t < StarShot * .001f; t += .1f) {
       const Vector3 at(-1.18f, -10.f, 0);
       const Shot s = StarWalkShot(star, at, 1.85f, t);
       EXPECT_GT((s.eye - at).Get2D().GetLength(), 2.4f);

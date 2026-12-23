@@ -53,9 +53,9 @@ def slim(pos, h, cy, depth_scale, width_scale):
     return out.astype(np.float32)
 
 
-def rewrite(path, transform=None, drop=None):
+def rewrite(path, transform=None, drop=None, turn=None):
     """Apply transform(pos float32 [n,3]) to every vertex and weight key; drop(texture, v, idx)
-    returns the triangles to keep."""
+    returns the triangles to keep; turn(pos, normals) the normals of the new surface."""
     b = bytearray(Path(path).read_bytes())
     parts_count, weight_count = struct.unpack_from('<II', b, 8)
     out = bytearray(b[:16])
@@ -71,6 +71,8 @@ def rewrite(path, transform=None, drop=None):
         vstart = at + 16 + length
         v = np.frombuffer(bytes(b[vstart:vstart + nv * 32]), '<f4').reshape(-1, 8).copy()
         idx = np.frombuffer(bytes(b[vstart + nv * 32:vstart + nv * 32 + ni * 4]), '<u4').copy()
+        if turn:
+            v[:, 3:6] = turn(v[:, :3].copy(), v[:, 3:6].copy())
         if transform:
             v[:, :3] = transform(v[:, :3])
         if drop:

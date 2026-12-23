@@ -132,7 +132,7 @@ public final class UFGActivity extends SDLActivity {
     super.onRequestPermissionsResult(request, permissions, results);
   }
   private boolean filmOpen;
-  /** 2027.58: the trailer is a finished film; the game stands still behind its window. */
+  /** 2027.57.1: the trailer is a finished film; the game stands still behind its window. */
   void watchFilm() {
     if (filmOpen)
       return;

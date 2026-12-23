@@ -495,7 +495,7 @@ final class UFGMobileView extends View {
   // 2026.21.13 control tips during the first three matches: one short hint at a time.
   private long playStart;
   private boolean tipsThisMatch;
-  private static final String[] TIPS = {"Свайп по «Рывку» в сторону — финт, вверх — «радуга» через соперника",
+  private static final String[] TIPS = {"Свайп по «Рывку» в сторону — финт",
       "Потяните «Рывок и прессинг» вверх — партнёр тоже идёт в отбор",
       "Свайп по «Пасу» вверх или вниз — навес",
       "Угловой и штрафной: джойстик двигает прицел, «Пас» — навес"};
@@ -1090,7 +1090,7 @@ final class UFGMobileView extends View {
     else
       showMessage("Видео не открылось. Трейлер можно посмотреть из главного меню: Настройки → Трейлер.");
   }
-  /** 2027.58: the finished film into the gallery. Old Androids ask for the storage permission first. */
+  /** 2027.57.1: the finished film into the gallery. Old Androids ask for the storage permission first. */
   void saveTrailer(boolean mayAsk) {
     if (android.os.Build.VERSION.SDK_INT < 29
         && activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)

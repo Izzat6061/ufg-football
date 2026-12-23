@@ -94,20 +94,6 @@ public final class UFGGestureStateTest {
     check(s.mask() == 128, "press side swipe becomes match-up, not blind sprint");
     s.up(1, 1200);
     check(s.mask() == 0, "match-up releases");
-    // 2027.58 feints: a swipe on Sprint while he runs on; up is the rainbow flick
-    for (int dx : new int[] {-80, 80}) {
-      s = swipe(UFGGestureState.SPRINT, dx, 0);
-      check(s.mask() == (16 | 64), "a sideways swipe is a feint and the run goes on");
-      s.up(1, 1200);
-      check(s.mask() == 0, "the feint is sent once");
-    }
-    s = swipe(UFGGestureState.SPRINT, 0, -80);
-    check(s.mask() == (16 | 64 | UFGGestureState.FLICK_FLAG) && UFGGestureState.FLICK_FLAG < 65536,
-        "a swipe up is the flick, inside the 16 bits the game takes");
-    s.up(1, 1200);
-    check(s.mask() == 0, "the flick releases");
-    s = swipe(UFGGestureState.SPRINT, 0, 80);
-    check(s.mask() == 16, "a swipe down stays a run");
     s = swipe(UFGGestureState.SHOT, 0, 0);
     check(s.mask() == 0, "shot waits for release charge");
     s.up(1, 1120);

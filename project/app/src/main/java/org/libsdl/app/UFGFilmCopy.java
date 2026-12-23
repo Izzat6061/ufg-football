@@ -24,7 +24,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 2027.58: the trailer as a video in the gallery (Movies / UFG Football 27). The film is ready in
+ * 2027.57.1: the trailer as a video in the gallery (Movies / UFG Football 27). The film is ready in
  * the game, so it is only copied, byte for byte, with its sound; that takes a second or two.
  */
 final class UFGFilmCopy {

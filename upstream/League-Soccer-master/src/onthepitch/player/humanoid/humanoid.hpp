@@ -4,7 +4,6 @@
 
 #include "../../../gamedefines.hpp"
 #include "humanoidbase.hpp"
-#include "onthepitch/feint.hpp"
 
 using namespace blunted;
 
@@ -33,14 +32,6 @@ public:
   int GetCurrentFrame() { return currentAnim->frameNum; }
 
   void SelectRetainAnim();
-
-  // 2027.58 feints (feint.hpp): he starts it as soon as the ball is at his feet; `side`: where the
-  // ball goes afterwards, 1 his left, -1 his right.
-  void AskFeint(ufg::Feint kind, int side);
-  bool FeintAsked() const { return feintAsked != ufg::Feint::None; }
-  bool Feinting() const { return feint.kind != ufg::Feint::None; }
-  // He falls for one: between two moments he goes `way` (metres a second).
-  void Fool(const Vector3& way, unsigned long from_ms, unsigned long until_ms);
 
   virtual void ResetSituation(const Vector3& focusPos);
 
@@ -89,30 +80,6 @@ protected:
   bool PlaceShot(Vector3& velocity, float offset, bool computer);
   bool CarrierShieldsBall();  // 2027.55: the human dribbler keeps the ball from this opponent
   float turnCarry = 0.0f;
-  struct FeintPlay {
-    ufg::Feint kind = ufg::Feint::None;
-    int side = 1;
-    const Animation* clip = nullptr;
-    ufg::FeintTrack track;
-    std::vector<Vector3> root;  // of the clip, in its own frame
-    radian angle = 0;
-    Vector3 gap;                // from its place in the clip to where the ball was
-    bool away = false;          // the ball has left the boot
-  };
-  FeintPlay feint;
-  unsigned long feintLook_ms = 0;  // (UFG_FEINT_DEBUG: when to say what came of it)
-  ufg::Feint feintAsked = ufg::Feint::None;
-  int feintSide = 1;
-  unsigned long feintAskedUntil_ms = 0;
-  Vector3 fooledWay;
-  unsigned long fooledFrom_ms = 0, fooledUntil_ms = 0;
-  bool FeintMayStart();
-  bool StartFeint();
-  Vector3 FeintBallPlace(int frame) const;
-  void LeadFeintBall();
-  void ReleaseFeintBall();
-  void FoolRivals();
-  bool FooledNow() const;
   mutable bool missDiveReach = false;  // 2027.26: keeper dives at an unreachable shot (no save)
   mutable int stat_GetBodyBallDistanceAdvantage_RadiusDeny;
   mutable int stat_GetBodyBallDistanceAdvantage_DistanceDeny;
