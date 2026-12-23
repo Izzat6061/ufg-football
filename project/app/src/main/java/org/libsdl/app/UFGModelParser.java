@@ -49,10 +49,6 @@ final class UFGModelParser {
     m.pointsEarned = root.optInt("pointsEarned", -1);
     m.pointsBonus = root.optInt("pointsBonus");
     m.pointsTotal = root.optInt("pointsTotal");
-    m.heroId = root.optInt("heroId");
-    m.heroSide = root.optInt("heroSide");
-    m.heroMs = root.optInt("heroMs");
-    m.heroLength = root.optInt("heroLength");
     JSONArray goals = root.optJSONArray("goals");
     if (goals != null)
       for (int i = 0; i < goals.length(); i++) {

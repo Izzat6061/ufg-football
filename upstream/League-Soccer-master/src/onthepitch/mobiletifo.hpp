@@ -47,11 +47,10 @@ inline float TifoRaise(float seconds) {
 // At the left end (seen by the presentation camera); in a semi-final and a final at both ends.
 inline bool TifoAtBothEnds(int importance) { return importance >= kSemiFinal; }
 // 2027.56 the presentation: the flight over the empty ground (with the match card), the two fan
-// clubs, the banner of an important match, the star of each team at the touchline, the line-ups.
+// clubs, the banner of an important match, the line-ups. (2027.62: no close-ups of single players.)
 constexpr unsigned long kDescent_ms = 4600, kLongDescent_ms = 7000;  // without / with no 3D fans
 constexpr unsigned long kFanShots_ms = 3800, kHomeFanShot_ms = 2000;
 constexpr unsigned long kTifoShotLength_ms = 10000;
-constexpr unsigned long kHeroShot_ms = 2500, kHeroShots_ms = 2 * kHeroShot_ms;
 constexpr unsigned long kLineUp_ms = 4000;  // each of the two line-ups
 inline unsigned long TifoShotStart_ms(bool fans) {
   return fans ? kDescent_ms + kFanShots_ms : kLongDescent_ms;

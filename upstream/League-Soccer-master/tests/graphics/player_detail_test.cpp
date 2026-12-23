@@ -29,14 +29,18 @@ TEST(PlayerDetail, SlowPhoneGetsLessAtOnceAndNotForMenus) {
   EXPECT_EQ(Frames(g, 60, 33.f), 0);
   EXPECT_EQ(Frames(g, 600, 33.f), 0);
 }
-TEST(PlayerDetail, ReturnsAfterACalmWhileAndWaitsLongerWhenItFails) {
+TEST(PlayerDetail, ReturnsInABreakAfterACalmWhileAndWaitsLongerWhenItFails) {
   ufg::PlayerDetailGovernor g;
   Frames(g, 60, 33.f);
   EXPECT_EQ(Frames(g, 60 * 25, 16.7f), 2);
-  EXPECT_EQ(Frames(g, 60 * 10, 16.7f), 3);
+  EXPECT_EQ(Frames(g, 10, 16.7f, false), 2);  // too early
+  EXPECT_EQ(Frames(g, 60 * 600, 16.7f), 2);   // 2027.62: never while the ball is in play
+  EXPECT_EQ(Frames(g, 10, 16.7f, false), 3);
   EXPECT_EQ(Frames(g, 60, 33.f), 2);          // it did not work: the next try after a minute
   EXPECT_EQ(Frames(g, 60 * 45, 16.7f), 2);
-  EXPECT_EQ(Frames(g, 60 * 25, 16.7f), 3);
+  EXPECT_EQ(Frames(g, 10, 16.7f, false), 2);
+  EXPECT_EQ(Frames(g, 60 * 25, 16.7f), 2);
+  EXPECT_EQ(Frames(g, 10, 16.7f, false), 3);
 }
 TEST(PlayerDetail, SharesAndShadows) {
   EXPECT_FLOAT_EQ(ufg::PlayerSampleShare(3), 1.f);

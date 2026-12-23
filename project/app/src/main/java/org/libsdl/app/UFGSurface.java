@@ -19,7 +19,6 @@ final class UFGSurface extends SDLSurface {
   private double fpsSum;
   private int fpsSamples;
   private long gameplaySince;
-  private boolean autoThirty;
   private View parent;
   private final View.OnLayoutChangeListener parentLayout = (v, l, t, r, b, ol, ot, or, ob) -> {
     int width = r - l, height = b - t;
@@ -34,6 +33,11 @@ final class UFGSurface extends SDLSurface {
     prefs = context.getSharedPreferences("ufg_mobile", 0);
     quality = Math.max(0, Math.min(2, prefs.getInt("quality", 1)));
     fps = prefs.getInt("fps", 60) == 30 ? 30 : 60;
+    // 2027.62: the picture was made smaller by itself while the game was slow (2027.59 - 2027.61).
+    // That was learned with the heavy renderer; this one starts again with the full picture.
+    if (prefs.getInt("render_scale_for", 0) < 62)
+      prefs.edit().remove("render_scale_0").remove("render_scale_1").remove("render_scale_2")
+          .putInt("render_scale_for", 62).apply();
     dynamicScale = savedScale(quality);
     setPivotX(0);
     setPivotY(0);
@@ -118,27 +122,15 @@ final class UFGSurface extends SDLSurface {
     else if (average >= target * .98f && dynamicScale < 1f)
       next = Math.min(1f, dynamicScale + .08f);
     final android.content.SharedPreferences.Editor edit = prefs.edit();
-    // Still far from 60 at the floor: a steady 30 reads smoother than an
-    // uneven 40-50. Done once per install; the player can pick 60 again.
-    if (fps == 60 && average < 52f && next <= .621f && !prefs.getBoolean("auto_fps_checked", false)) {
-      autoThirty = true;
-      fps = 30;
-      next = 1f;
-      edit.putInt("fps", 30).putBoolean("auto_fps_checked", true);
-      UFGActivity.nativeGraphics(30, quality);
-      applyFrameRate();
-    }
     edit.putFloat("render_scale_" + quality, next).apply();
-    Log.i("UFGRenderBudget", "break: avg " + average + " fps -> scale " + next
-        + (autoThirty ? " (auto 30)" : ""));
+    Log.i("UFGRenderBudget", "break: avg " + average + " fps -> scale " + next);
     if (Math.abs(next - dynamicScale) > .005f) {
       dynamicScale = next;
       requestLayout(); // only between play stretches
     }
   }
   String resolutionInfo() {
-    return actualW + "x" + actualH + " (" + Math.round(dynamicScale * 100) + "%"
-        + (autoThirty ? ", auto 30 fps" : "") + ")";
+    return actualW + "x" + actualH + " (" + Math.round(dynamicScale * 100) + "%)";
   }
   void setContentFps(int value) {
     fps = value == 30 ? 30 : 60;

@@ -44,6 +44,26 @@ inline float MobileInterceptRisk(const Vector3& origin, const Vector3& target,
   return std::min(risk, 3.0f);
 }
 
+// 2027.62: who gets to the place where a high ball comes down before our man does: 1 for an opponent
+// who stands there, nothing beyond 7 m; and one right in front of the kicker, who blocks it.
+inline float MobileLandingRisk(const Vector3& origin, const Vector3& target,
+                               const std::vector<Player*>& opponents) {
+  const Vector3 way = (target - origin).Get2D();
+  const Vector3 heading = way.GetNormalized(Vector3(1, 0, 0));
+  float risk = 0;
+  for (Player* opponent : opponents) {
+    const Vector3 at = opponent->GetPosition().Get2D();
+    const float gap = (at + opponent->GetMovement().Get2D() * .5f - target.Get2D()).GetLength();
+    const float near = std::clamp((7.f - gap) / 5.f, 0.f, 1.f);
+    risk += near * near;
+    const Vector3 ahead = at - origin.Get2D();
+    const float along = ahead.GetDotProduct(heading);
+    if (along > .3f && along < 3.f && (ahead - heading * along).GetLength() < .8f)
+      risk += .7f;
+  }
+  return std::min(risk, 2.f);
+}
+
 inline MobilePassRunner MobileRunner(Player* player) {
   return {player->GetPosition().Get2D(), player->GetMovement().Get2D(), player->GetID(),
           player->GetFormationEntry().role == e_PlayerRole_GK, player->GetMaxVelocity()};

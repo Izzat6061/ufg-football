@@ -34,15 +34,19 @@ final class UFGGestureState {
   private static boolean quickPass(int action) {
     return action == PASS || action == THROUGH;
   }
+  /** 2027.62 a swipe: a flick is a high ball of some 27 m, held it goes further, up to 48 m. */
+  static float loftCharge(long held) {
+    return .62f + .38f * Math.max(0, Math.min(1, (held - 200) / 420f));
+  }
   private static float throughCharge(long held, int mode) {
     if (mode == 1 || mode == 2)
-      return .86f;
+      return loftCharge(held);
     return Math.max(
         mode == 3 ? .65f : .15f, .15f + .85f * Math.max(0, Math.min(1, (held - 180) / 470f)));
   }
   private static float passCharge(long held, int mode) {
     if (mode == 1 || mode == 2)
-      return .86f;
+      return loftCharge(held);
     return Math.max(
         mode == 3 ? .65f : .18f, .18f + .82f * Math.max(0, Math.min(1, (held - 180) / 570f)));
   }
@@ -52,11 +56,13 @@ final class UFGGestureState {
   private static float shotCharge(long held) {
     return Math.max(0, Math.min(1, held / SHOT_FULL_MS));
   }
-  // 2027.56 the cannon ("Пушка"): "Удар" pulled left or right (0.42 button radii starts it). The
+  // 2027.56 the cannon ("Пушка"): "Удар" pulled left or right (0.62 button radii starts it; 2027.62: it
+  // was 0.42, no more than a thumb rolls while it presses, and plain shots came out as cannons). The
   // gauge fills by itself in half a second, faster the further the finger is pulled; let go at any
   // moment and he strikes with a full swing. A short flick is a cannon too, a full gauge is his
   // hardest shot and has no "too much". Back on the button it is an ordinary shot again.
-  static final float SHOT_DRAG_START = .42f, SHOT_DRAG_BACK = .22f, SHOT_DRAG_FULL = 2.2f;
+  static final float SHOT_DRAG_START = .62f, SHOT_DRAG_BACK = .30f, SHOT_DRAG_FULL = 2.2f;
+  static final float SHOT_PULL_START = .55f, SHOT_SIDEWAYS = 1.6f;  // up: the chip, down: the curl
   static final float CANNON_START = .35f, CANNON_FULL_MS = 520f;
   static float cannonCharge(float dragX, float radius, long pulled) {
     if (radius <= 0)
@@ -265,8 +271,13 @@ final class UFGGestureState {
       if (f.mode != 0)
         return;
       float dx = px - f.x, dy = py - f.y;
-      if (Math.max(Math.abs(dx), Math.abs(dy)) > radius * (quickPass(f.action) ? .65f : .42f)) {
-        f.mode = Math.abs(dx) > Math.abs(dy) * (f.action == SHOT && dy > 0 ? 1.25f : 1) ? 3 : (dy < 0 ? 1 : 2);
+      boolean sideways = Math.abs(dx) > Math.abs(dy) * (f.action == SHOT ? SHOT_SIDEWAYS : 1);
+      float start = quickPass(f.action) ? .65f
+          : f.action != SHOT            ? .42f
+          : sideways                    ? SHOT_DRAG_START
+                                        : SHOT_PULL_START;
+      if ((sideways || f.action != SHOT ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dy)) > radius * start) {
+        f.mode = sideways ? 3 : (dy < 0 ? 1 : 2);
         f.pulledAt = now;
         if (quickPass(f.action))
           f.loft = f.mode == 1 || f.mode == 2 || f.mode == 3 && dx > 0;

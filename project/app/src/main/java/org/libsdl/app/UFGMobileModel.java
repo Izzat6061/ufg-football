@@ -8,10 +8,10 @@ final class UFGMobileModel {
   String kind = "boot", title = "UFG Football 2027", notice = "", homeName = "UFG", awayName = "CPU";
   String homeTitle = "", awayTitle = "", homeLogo = "", awayLogo = "", playerName = "";
   /** Length of an ordinary presentation (native IntroPlan, mobilematchintro.hpp). */
-  static final int INTRO_MS = 22300;
+  static final int INTRO_MS = 17300;
   int introMs = INTRO_MS, matchImportance, nextImportance;
   /** 2027.56 its parts, ms: match card from / to, banner, stars, home and away line-up, fade. */
-  int[] introPlan = {500, 3300, 8400, 8400, 13400, 17400, 21400};
+  int[] introPlan = {500, 3300, 8400, 8400, 12400, 16400};
   /** Time since the picture began to go to black at its end, -1: not now. */
   int introOut = -1;
   static final int INTRO_FADE = 750, INTRO_BLACK = 450, INTRO_OPEN = 950;
@@ -45,8 +45,6 @@ final class UFGMobileModel {
   int pointsEarned = -1, pointsBonus, pointsTotal;
   // Goals of the running match: side ("0" home, "1" away), minute as text, name, "1" = own goal.
   final List<String[]> goals = new ArrayList<>();
-  // 2027.55 presentation: the player in close-up.
-  int heroId, heroSide, heroMs, heroLength;
   // The player's own record: points, played, w, d, l, gf, ga, trophies, streak.
   int[] manager;
   /** Division actually played this season (second tier after a relegation). */

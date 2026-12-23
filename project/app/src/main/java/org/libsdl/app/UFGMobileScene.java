@@ -2424,7 +2424,7 @@ final class UFGMobileScene {
     // black opens at the start; a slow phone may show the first frames late
     float open = 1 - UFGIntroState.smooth((m.actualMs + since - 150) / 1000f);
     if (m.introOut < 0)
-      return Math.max(open, UFGIntroState.smooth((m.actualMs + since - m.introPlan[6]) / UFGMobileModel.INTRO_FADE));
+      return Math.max(open, UFGIntroState.smooth((m.actualMs + since - m.introPlan[5]) / UFGMobileModel.INTRO_FADE));
     float out = m.introOut + since;
     return Math.min(UFGIntroState.smooth(out / UFGMobileModel.INTRO_FADE),
         1 - UFGIntroState.smooth((out - UFGMobileModel.INTRO_FADE - UFGMobileModel.INTRO_BLACK)
@@ -2435,7 +2435,7 @@ final class UFGMobileScene {
         model.actualMs + (model.snapshotTime == 0 ? 0 : Math.max(0, timeMs - model.snapshotTime)));
     final int[] plan = model.introPlan;
     // 2027.56: the match card is short and lies over the flight above the empty ground; then the
-    // supporters, the banner of an important match, the star of each team, the two line-ups.
+    // supporters, the banner of an important match, the two line-ups.
     float card = UFGIntroState.smooth((ms - plan[0]) / 500f) * UFGIntroState.smooth((plan[1] - ms) / 450f);
     if (card > 0)
       matchCard(card, (1 - card) * w * .22f, h * .27f, ms < (plan[0] + plan[1]) / 2f);
@@ -2444,10 +2444,8 @@ final class UFGMobileScene {
         ? UFGIntroState.smooth((ms - plan[2] - 700) / 900f) * UFGIntroState.smooth((plan[3] - ms) / 700f)
         : 0;
     stageCaption(Math.max(card, banner), banner > 0 ? h - 92 : h * .27f - 62);
-    if (ms >= plan[3] && ms < plan[4] && model.heroLength > 0)
-      heroCaption((ms - plan[3]) % model.heroLength, model.heroLength);
-    int side = ms < plan[5] ? 0 : 1;
-    float start = plan[4 + side], end = plan[5 + side];
+    int side = ms < plan[4] ? 0 : 1;
+    float start = plan[3 + side], end = plan[4 + side];
     float slate = UFGIntroState.smooth((ms - start - 60) / 450f)
         * (side == 1 ? 1 : UFGIntroState.smooth((end - ms) / 350f));
     if (slate > 0)
@@ -2483,31 +2481,6 @@ final class UFGMobileScene {
     kit.lean(x, y - 6, 7, 54, alpha(0xffc642, a));
     kit.lean(x + bw - 7, y - 6, 7, 54, alpha(0xffc642, a));
     s.display(title, x + 38, y + 36, 40, alpha(0xffe2a8, a));
-  }
-  /** Name of the player shown in close-up before the line-ups. */
-  private void heroCaption(float in, float length) {
-    float a = UFGIntroState.smooth((in - 250) / 450f) * UFGIntroState.smooth((length - 80 - in) / 350f);
-    if (a <= 0 || model.heroId == 0)
-      return;
-    boolean home = model.heroSide == 0;
-    UFGMobileModel.PlayerCard hero = null;
-    for (UFGMobileModel.PlayerCard p : home ? model.introHome : model.introAway)
-      if (p.id == model.heroId)
-        hero = p;
-    if (hero == null)
-      return;
-    float width = Math.min(520, w * .5f), hh = 92, x = 40 - (1 - a) * 120, y = h - hh - 44;
-    int colour = (home ? model.homeColor : model.awayColor) | 0xff000000;
-    kit.leanShade(x, y, width, hh, alpha(0x222229, .95f * a), alpha(0x0a0a0d, .95f * a), true);
-    kit.lean(x, y, 9, hh, alpha(colour, a));
-    s.pushLayer(x + width / 2, y + hh / 2, 1, 0, a);
-    crest(matchTeam(home), x + 28, y + 16, 60);
-    s.popLayer();
-    kit.headline(UFGMenuKit.up(hero.name), x + 108, y + 52, 46, alpha(0xffffff, a), width - 200);
-    String role = UFGPositions.shortLabel(hero.slotRole.isEmpty() ? hero.role : hero.slotRole);
-    fit(role + "  ·  " + (home ? model.homeTitle : model.awayTitle), x + 102, y + 76, 16, alpha(0xd6d6de, a), false, width - 200);
-    String rating = marketRating(hero);
-    kit.headlineRight(rating, x + width - 24, y + 62, 48, alpha(0xffc642, a), 76);
   }
   private static float ease(float t) {
     t = Math.max(0, Math.min(1, t));
@@ -3297,7 +3270,7 @@ final class UFGMobileScene {
       return;
     }
     String[][] lines = {{"ДЖОЙСТИК", "Ведение за пальцем. Отпустить — остановка."},
-        {"ПАС / НАВЕС", "Касание — низом. Свайп вверх/вниз — высокий пас."},
+        {"ПАС / НАВЕС", "Держи — дальнему игроку. Свайп вверх/вниз — верхом."},
         {"УДАР", "Держи — сильнее и выше. Вбок — «Пушка», вверх — «Парашют»."},
         {"ЗАКРУТКА", "Удар вниз. Вниз-влево или вниз-вправо — куда закрутить."},
         {"РЫВОК", "Удержание — бег. 3 нажатия — проброс. Свайп — финт."},

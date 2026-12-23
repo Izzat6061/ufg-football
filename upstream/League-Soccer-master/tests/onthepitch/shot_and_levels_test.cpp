@@ -88,6 +88,58 @@ TEST(Shot, GoesWhereTheThumbAimsPlusTheErrorOfThePlayer) {
   EXPECT_LT(StrikeSpread(in), pressed);
 }
 
+// 2027.62 "all shots fly the same, like cannons, in one direction".
+TEST(Shot, NoTwoShotsAreAlike) {
+  CornerInput c;
+  c.keeper = true;
+  int left = 0, right = 0;
+  float low = 9.f, high = 0.f;
+  for (unsigned seed = 1; seed <= 400; ++seed) {
+    c.seed = seed;
+    const float y = AimOnGoalLine(c);
+    (y < 0 ? left : right)++;
+    low = std::min(low, std::fabs(y));
+    high = std::max(high, std::fabs(y));
+    EXPECT_FLOAT_EQ(AimOnGoalLine(c), y);  // one kick, one corner
+    EXPECT_LT(std::fabs(y), c.half);
+  }
+  EXPECT_GT(left, 120);
+  EXPECT_GT(right, 120);
+  EXPECT_GT(high - low, .5f);
+  c.stick = .9f;  // the thumb decides
+  EXPECT_GT(AimOnGoalLine(c), 2.6f);
+  c.stick = -.9f;
+  EXPECT_LT(AimOnGoalLine(c), -2.6f);
+  c.stick = 0.f;
+  c.settled = 1;
+  EXPECT_GT(AimOnGoalLine(c), 0.f);
+  // a keeper who has left one side open is punished more often than not
+  c.settled = 0;
+  c.keeperY = 1.6f;
+  int open = 0;
+  for (unsigned seed = 1; seed <= 400; ++seed) {
+    c.seed = seed;
+    open += AimOnGoalLine(c) < 0;
+  }
+  EXPECT_GT(open, 280);
+}
+
+TEST(Shot, ATapIsPlacedAndAFullGaugeIsDriven) {
+  StrikeInput in;
+  in.distance = 12.f;
+  in.hold = 0.f;
+  const Strike tap = PlanStrike(in);
+  in.hold = 1.f;
+  const Strike full = PlanStrike(in);
+  EXPECT_LT(tap.speed * 3.6f, 80.f);
+  EXPECT_GT(full.speed * 3.6f, 110.f);
+  EXPECT_GT(std::fabs(tap.curl), std::fabs(full.curl));
+  in.pace = 1.f;
+  const float quick = PlanStrike(in).speed;
+  in.pace = -1.f;
+  EXPECT_GT(quick, PlanStrike(in).speed);
+}
+
 TEST(Shot, NeverAimsBelowTheGrass) {
   StrikeInput in;
   in.hold = 0.f;

@@ -41,6 +41,7 @@ struct StrikeInput {
   float curl = .6f;       // 0 .. 1 how much of it he is asked for
   float aimY = 0.f;       // where the direction asked for crosses the goal line
   float errorY = 0.f, errorZ = 0.f;  // about -1 .. 1, bell-shaped
+  float pace = 0.f, swerve = 0.f;    // 2027.62: the same; no two kicks of a man are alike
 };
 struct Strike {
   float speed = 0.f;  // m/s
@@ -60,6 +61,61 @@ inline float HoldFromPower(float desiredPower) {
 constexpr float CannonRange = 48.f;  // m; further out it is a clearance
 inline float CannonPower(float charge) { return .90f + .10f * std::clamp(charge, 0.f, 1.f); }
 inline float ChargeFromCannon(float power) { return std::clamp((power - .90f) / .10f, 0.f, 1.f); }
+// 2027.62 Where on the goal line (y, m) a shot goes. A thumb that points at the goal used to mean the
+// one corner away from the keeper, always at the same height of the same post: every shot went the
+// same way. Now he looks at both: the room beside the keeper as the ball sees it, the far post a
+// little rather than the near one, and the way he is running; sometimes he takes the other one. A
+// thumb to a side decides itself, the further it is pushed the nearer to the post.
+struct CornerInput {
+  float ballY = 0.f, distance = 18.f;  // m, along the pitch to the goal line
+  bool keeper = false;
+  float keeperY = 0.f, keeperOut = 0.f;  // how far he has come off his line
+  float stick = 0.f;  // -1 .. 1, to the right end (+y) positive; 0 straight at the goal
+  float runY = 0.f;   // his run across, m/s
+  float finishing = .7f;
+  float half = 3.66f;
+  unsigned seed = 0;
+  int settled = 0;    // the side he has chosen when he began to swing: he keeps to it
+};
+inline float SeedShare(unsigned seed, unsigned what) {  // 0 .. 1, the same for the same kick
+  unsigned h = seed * 2654435761u + what * 40503u + 0x9e3779b9u;
+  h ^= h >> 15;
+  h *= 2246822519u;
+  h ^= h >> 13;
+  h *= 3266489917u;
+  h ^= h >> 16;
+  return float(h & 0xffffffu) / 16777216.f;
+}
+inline float AimOnGoalLine(const CornerInput& in) {
+  const float shy = .16f * (1.f - std::clamp(in.finishing, 0.f, 1.f));  // he stays off the post
+  const float aside = std::fabs(in.stick);
+  if (aside >= .22f) {
+    const float far = std::clamp((aside - .22f) / .58f, 0.f, 1.f);
+    const float share = .50f + (.40f - shy) * far + .05f * (SeedShare(in.seed, 3) * 2.f - 1.f);
+    return std::copysign(in.half * share, in.stick);
+  }
+  int side = in.settled;
+  if (!side) {
+    // The keeper as the ball sees him, thrown onto the goal line.
+    float shade = 0.f;
+    if (in.keeper) {
+      const float left = std::max(1.f, in.distance - std::clamp(in.keeperOut, 0.f, in.distance - 1.f));
+      shade = in.ballY + (in.keeperY - in.ballY) * in.distance / left;
+    }
+    float room[2];
+    for (int i = 0; i < 2; i++) {
+      const float way = i ? 1.f : -1.f;
+      const float gap = std::max(.25f, in.half - way * std::clamp(shade, -in.half, in.half));
+      const bool farPost = std::fabs(in.ballY) > 2.f && way * in.ballY < 0.f;
+      room[i] = gap * gap * (farPost ? 1.35f : 1.f) * (1.f + .10f * std::clamp(way * in.runY, -4.f, 4.f));
+    }
+    if (aside > .06f)
+      room[in.stick > 0.f] *= 2.2f;
+    side = SeedShare(in.seed, 1) * (room[0] + room[1]) < room[0] ? -1 : 1;
+  }
+  const float share = .64f + (.26f - shy) * SeedShare(in.seed, 2);
+  return float(side) * in.half * share;
+}
 inline float StrikeSpread(const StrikeInput& in) {
   const float skill = std::clamp(in.cannon ? .4f * in.finishing + .6f * in.shotPower : in.finishing, 0.f, 1.f);
   return (.44f + 1.15f * (1.f - skill)) * std::pow(std::max(in.distance, 6.f) / 18.f, .9f) *
@@ -69,10 +125,14 @@ inline float StrikeSpread(const StrikeInput& in) {
 inline Strike PlanStrike(const StrikeInput& in) {
   Strike out;
   const float hold = std::clamp(in.hold, 0.f, 1.f);
-  const float top = 31.f + 5.5f * std::clamp(in.shotPower, 0.f, 1.f);
-  out.speed = (23.5f + (top - 23.5f) * std::pow(hold, .75f)) * (.84f + .16f * in.clean);
-  // From far out even a placed ball needs pace; from close range nobody needs a rocket.
-  out.speed += 2.f * std::clamp((in.distance - 18.f) / 10.f, 0.f, 1.f) * (1.f - hold);
+  // 2027.62 (owner: "all shots fly the same, like cannons"): everything between a tap and the whole
+  // gauge left the foot at 100 to 120 km/h. A tap is now a ball placed with the inside of the foot,
+  // 63 km/h from ten metres and 87 from twenty-six, half the gauge a firm shot of about 100, the
+  // whole gauge the hardest he has.
+  const float top = 30.f + 6.5f * std::clamp(in.shotPower, 0.f, 1.f);
+  const float low = 17.5f + .42f * std::clamp(in.distance - 10.f, 0.f, 16.f);
+  out.speed = (low + (top - low) * std::pow(hold, .9f)) * (.84f + .16f * in.clean) *
+              (1.f + .05f * std::clamp(in.pace, -1.4f, 1.4f));
   if (in.finesse)
     out.speed = std::min(out.speed * .9f, 28.5f);
   if (!in.ownFoot)
@@ -95,11 +155,15 @@ inline Strike PlanStrike(const StrikeInput& in) {
   // A curled ball is played for the inside of the post, further from the keeper than a driven one.
   if (in.finesse && std::fabs(aimY) > 1.2f && std::fabs(aimY) < 3.45f)
     aimY = std::copysign(std::min(3.45f, std::fabs(aimY) + .35f * std::clamp(in.finishing, 0.f, 1.f)), aimY);
-  out.y = aimY + in.errorY * spread * (1.f + .35f * hold * hold);
+  // The softer the kick, the surer the foot; everything he has costs him the corner.
+  out.y = aimY + in.errorY * spread * (.78f + .62f * hold * hold);
   const float height = in.finesse ? .9f + .9f * hold : .32f + 1.78f * std::pow(hold, 1.35f);
   out.z = std::max(.13f, height + in.errorZ * spread * (.30f + .75f * hold * hold));
   out.topspin = -5.f + 27.f * hold * hold;
-  out.curl = (16.f - 9.f * hold) * left;
+  // The inside of the foot turns the ball, the laces do not: a hard ball swerves a little to either
+  // side instead, as it leaves the foot.
+  const float laces = std::clamp((hold - .25f) / .45f, 0.f, 1.f);
+  out.curl = (30.f - 25.f * laces) * left + 13.f * laces * std::clamp(in.swerve, -1.4f, 1.4f);
   if (in.finesse) {
     // Six to ten turns a second: from twenty metres the ball starts a metre or two outside the post.
     const bool outside = OutsideOfTheFoot(in);

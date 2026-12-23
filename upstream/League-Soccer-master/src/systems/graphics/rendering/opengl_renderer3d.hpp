@@ -15,6 +15,8 @@
 #define _HPP_GRAPHICS3D_OPENGL
 
 #include "interface_renderer3d.hpp"
+#include <unordered_map>
+#include <cstdint>
 #include <array>
 
 #ifdef WIN32
@@ -183,14 +185,21 @@ protected:
   int reliefTexture=-1,meshTexture=-1;
   void ConfigurePitchTexture(int textureID);
   int pitchDetailTexture=-1;
+  unsigned int turfMapTexture=0;  // 2027.62: mobile_turf_map.hpp
   float pitchDetailInvMean=0.f;
   std::map<int,bool> pitchTextureSampling;
 #endif
 
-  std::map<std::string, int> uniformCache;
-  std::map<std::string, std::array<float,3>> uniformFloat3Values;
-  std::map<std::string, float> uniformFloatValues;
-  std::map<std::string, int> uniformIntValues;
+  // 2027.62: every uniform of every program under one 64-bit number made of both names. Five thousand
+  // are set for a picture; each used to build a string on the heap and walk two trees with it.
+  struct KnownUniform {
+    int location = -1;
+    bool located = false, sent = false;
+    std::array<float, 3> value{};
+    int number = 0;
+  };
+  std::unordered_map<std::uint64_t, KnownUniform> knownUniforms;
+  KnownUniform& Uniform(const std::string& shaderName, const std::string& varName);
   std::map<int,e_PixelFormat> texturePixelFormats;
 
   std::map<int, int> VBOPingPongMap;

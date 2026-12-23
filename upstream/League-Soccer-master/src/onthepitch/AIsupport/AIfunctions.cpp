@@ -24,6 +24,7 @@
 #include "../team.hpp"
 #include "../mobilepassassist.hpp"
 #include "../mobilepassinput.hpp"
+#include "../strike.hpp"
 #include "mentalimage.hpp"
 
 // todo: do we need "match" stuff into MentalImage? especially GetPlayer, at the moment of writing
@@ -1611,7 +1612,8 @@ void AI_GetPass(Player* player, e_FunctionType passType, const Vector3& inputDir
 }
 
 Vector3 AI_GetShotDirection(Player* player, const Vector3& inputDirection,
-                            float autoDirectionBias) {
+                            float autoDirectionBias, unsigned seed,
+                            const Vector3& committed) {
   const bool touch=AI_IsTouchPlayer(player);
   Vector3 manualDirection = inputDirection;
 
@@ -1627,29 +1629,32 @@ Vector3 AI_GetShotDirection(Player* player, const Vector3& inputDirection,
 
   const float distance=(goalPos-player->GetPosition().Get2D()).GetLength();
   auto* shotMatch=player->GetTeam()->GetMatch();
-  // UFG 2027 placement assist (touch): "through the middle" meant straight at the keeper.
-  // A central aim from beyond 7 m now goes towards the corner the keeper leaves open; a clear
-  // stick deflection to one side is respected as before.
-  if(touch&&distance>4.5f&&std::fabs(sideFactor)<.28f){
-    float keeperY=0.f;bool found=false;
+  // 2027.62 the thumb: a point on the goal line (strike.hpp AimOnGoalLine), in the world's y.
+  float thumbY=0.f;
+  if(touch){
+    ufg::CornerInput corner;
+    const Vector3 at=player->GetPosition().Get2D()+player->GetMovement().Get2D()*.12f;
+    corner.ballY=at.coords[1];corner.distance=std::max(1.f,std::fabs(goalPos.coords[0]-at.coords[0]));
+    corner.half=goalHalfWidth;corner.finishing=clamp(player->GetStat("technical_shot"),0.f,1.f);
+    corner.runY=player->GetMovement().coords[1];corner.seed=seed;
+    corner.stick=sideFactor*player->GetTeam()->GetSide();
     for(const auto& opponent:shotMatch->GetTeam(1-player->GetTeamID())->GetAllPlayers())
-      if(opponent->IsActive()&&opponent->GetFormationEntry().role==e_PlayerRole_GK){keeperY=opponent->GetPosition().coords[1];found=true;}
-    if(found){
-      const float finishing=clamp(player->GetStat("technical_shot"),0.f,1.f);
-      // sideFactor is mirrored by the team side below (goalPos.y = sideFactor * width * side).
-      const float openSide=(keeperY>0.f?-1.f:1.f)*player->GetTeam()->GetSide();
-      const float lean=std::fabs(sideFactor)>.05f?signSide(sideFactor):openSide;
-      // 2027.55: into the corner (2.6 to 2.9 m from the middle), not two metres from the keeper.
-      sideFactor=(std::fabs(keeperY)>.3f?openSide:lean)*(.72f+.16f*finishing);
+      if(opponent->IsActive()&&opponent->GetFormationEntry().role==e_PlayerRole_GK){
+        corner.keeper=true;corner.keeperY=opponent->GetPosition().coords[1];
+        corner.keeperOut=std::fabs(goalPos.coords[0]-opponent->GetPosition().coords[0]);
+      }
+    const Vector3 chosen=committed.Get2D();
+    const float ahead=chosen.coords[0]*(goalPos.coords[0]-at.coords[0]);
+    if(chosen.GetLength()>.5f&&ahead>.01f){
+      const float y=at.coords[1]+chosen.coords[1]*(goalPos.coords[0]-at.coords[0])/chosen.coords[0];
+      if(std::fabs(y)<goalHalfWidth+3.f)corner.settled=y<0.f?-1:1;
     }
+    thumbY=ufg::AimOnGoalLine(corner);
+    sideFactor=thumbY/(goalHalfWidth*.89f)*player->GetTeam()->GetSide();
   }
-  // 2027.55: a stick clearly to one side means that side of the goal, not a ball half a metre
-  // from the keeper: the rest of the way of the stick goes from 2 m to just inside the post.
-  if(touch&&std::fabs(sideFactor)>=.28f)
-    sideFactor=signSide(sideFactor)*(.62f+.38f*NormalizedClamp(std::fabs(sideFactor),.28f,.85f));
   const float longBand=touch&&shotMatch->IsInPlay()&&!shotMatch->IsInSetPiece()&&!shotMatch->GetPause()?
       ufg::LongShotBand(distance):0.f;
-  goalPos.coords[1] = sideFactor * goalHalfWidth * (touch?.89f:.9f) * player->GetTeam()->GetSide();
+  goalPos.coords[1] = touch ? thumbY : sideFactor * goalHalfWidth * .9f * player->GetTeam()->GetSide();
   if(longBand>0.f){
     Vector3 blockers[16];std::size_t count=0;bool keeper=false;float keeperY=0;
     auto* opponents=player->GetTeam()->GetMatch()->GetTeam(1-player->GetTeamID());

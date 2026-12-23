@@ -243,7 +243,9 @@ inline float MobileThroughScore(float angle, float distance, float charge, float
   const float desired = 13.f + 20.f * hold;
   // A tap does not care about the distance up to 22 m, holding the button asks for the far man.
   const float off = std::max(0.f, std::fabs(distance - desired) - 9.f * (1.f - hold));
-  return 1.5f * angle + .035f * off + .50f * std::clamp(planCost, -.3f, 4.f) +
+  // 2027.62: and a man who stands nearer than asked costs more the longer it is held.
+  const float weight = distance < desired ? .035f + .045f * hold : .035f;
+  return 1.5f * angle + weight * off + .50f * std::clamp(planCost, -.3f, 4.f) +
          (offside ? .9f : 0.f);
 }
 inline int SelectMobileThroughReceiver(const Vector3& origin, const Vector3& intent, float stick,

@@ -11,6 +11,14 @@ inline std::atomic<int> playerDetailLevel{kFullPlayerDetail};
 inline float PlayerSampleShare(int level) {
   return level >= 3 ? 1.f : level == 2 ? .5f : 0.f;
 }
+// 2027.62: of a player this many pixels tall. What the extra samples calm down - folds, seams and
+// highlights finer than a pixel - is there while they are small. Close to the camera a pixel is less
+// than a thread of the shirt: there the edges (MSAA) are all that is left to smooth, and a face that
+// fills half of the picture used to be worked out four times.
+inline float PlayerSampleShare(int level, float height) {
+  const float share = PlayerSampleShare(level);
+  return height > 620.f ? 0.f : height > 380.f ? std::min(share, .5f) : share;
+}
 inline bool PlayerSelfShadows(int level, int quality) {
   return level > 0 && quality > 0;
 }
@@ -24,14 +32,19 @@ inline int SelfShadowGrid(int players) {
   return players <= 4 ? 2 : players <= 9 ? 3 : 4;
 }
 // Watches the time between two pictures while a match runs. Too many late ones: one step less work
-// at once, without a hitch (nothing is rebuilt). It is tried again after a calm while, and later and
-// later when that did not work.
+// at once, without a hitch (nothing is rebuilt). 2027.62: more is only tried again in a break (a menu,
+// the end of a half), never while the ball is in play, and later and later when that did not work.
 class PlayerDetailGovernor {
  public:
   // `interval`: milliseconds since the picture before; `wanted`: what it should be (16.7 or 33.3).
   int Frame(float interval, float wanted, bool live) {
     if (!live || interval > 250.f) {  // a menu, a loading pause
       frames_ = late_ = 0;
+      if (!live && calm_ > wait_ && level_ < kFullPlayerDetail) {
+        ++level_;
+        raised_ = true;
+        calm_ = 0.f;
+      }
       return level_;
     }
     ++frames_;
@@ -49,10 +62,6 @@ class PlayerDetailGovernor {
           wait_ = std::min(wait_ * 2.f, 600000.f);
       }
       raised_ = false;
-      calm_ = 0.f;
-    } else if (calm_ > wait_ && level_ < kFullPlayerDetail) {
-      ++level_;
-      raised_ = true;
       calm_ = 0.f;
     }
     return level_;

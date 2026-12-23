@@ -521,10 +521,6 @@ void HumanoidBase::UpdateFullbodyNodes() {
   Vector3 previousFullbodyOffset = fullbodyOffset;
   fullbodyOffset = humanoidNode->GetPosition().Get2D();
   fullbodyNode->SetPosition(fullbodyOffset);
-  if (bodyTurned) {
-    fullbodyNode->SetRotation(Quaternion(QUATERNION_IDENTITY));
-    bodyTurned = false;
-  }
 
   for (unsigned int i = 0; i < joints.size(); i++) {
     joints[i].orientation = joints[i].node->GetDerivedRotation();
@@ -1496,20 +1492,6 @@ void HumanoidBase::ApplyBodyLife() {
     ufg::IdlePose idle =
         ufg::SampleIdle(unsigned(player->GetID()) * 97u + 13u, now_ms * 0.001, tired,
                         beforeKickOff ? 1.f : 0.f);
-#ifdef __ANDROID__
-    // In his close-up the star of the team turns his eyes to the lens.
-    unsigned long heroTime = 0;
-    int heroSide = 0;
-    if (beforeKickOff && match->GetIntroHero(heroTime, heroSide) == player) {
-      const float t = heroTime * .001f;
-      const float w = .92f * ufg::IdleSmooth((t - .55f) / .75f);
-      const float lens = (heroSide == 0 ? 1.f : -1.f) * (.72f - .34f * t / (ufg::kHeroShot_ms * .001f));
-      idle.headYaw += (lens * .88f - idle.headYaw) * w;
-      idle.headPitch += (-.02f + .05f * ufg::IdleSmooth((t - 1.9f) / .35f) *
-                                      ufg::IdleSmooth((2.45f - t) / .4f) - idle.headPitch) * w;
-      idle.headRoll *= 1.f - .8f * w;
-    }
-#endif
     const Vector3 up(0, 0, 1);
     const float k = lifeIdle;
     // Turns a node about an axis of the world.

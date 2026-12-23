@@ -16,15 +16,19 @@ inline float Fall(float peak, float seconds) {
 // Water standing between the blades at (x, y), 0..1: a few shallow places a couple of metres wide,
 // most of all in the worn goal mouths, and only in heavy rain. The turf shader (ufgWater in
 // mobile.frag) and the splashes use the same formula, so the ball slows where the water is seen.
-inline float Water(float x, float y, float rain) {
-  if (rain <= .6f)
-    return 0.f;
+// 2027.62: the hollows never change, so the shader reads their depth from a picture (mobile_turf_map.hpp).
+inline float WaterLevel(float x, float y) {
   const float broad = std::sin(x * .31f + 1.7f * std::sin(y * .23f + .6f)) *
                       std::sin(y * .37f + 1.3f * std::sin(x * .19f + 2.1f));
   const float fine = std::sin(x * .83f + 2.f * std::sin(y * .51f)) *
                      std::sin(y * .71f - 1.2f * std::sin(x * .44f));
   const float gx = (std::fabs(x) - 50.f) * .24f, gy = y * .20f;
-  const float level = broad + .45f * fine + .35f * std::exp(-gx * gx - gy * gy);
+  return broad + .45f * fine + .35f * std::exp(-gx * gx - gy * gy);
+}
+inline float Water(float x, float y, float rain) {
+  if (rain <= .6f)
+    return 0.f;
+  const float level = WaterLevel(x, y);
   const float t = std::clamp((level - (1.82f - rain)) / .35f, 0.f, 1.f);
   return t * t * (3.f - 2.f * t);
 }

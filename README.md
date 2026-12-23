@@ -1,4 +1,4 @@
-# UFG Football 2027 (версия 2027.61)
+# UFG Football 2027 (версия 2027.62)
 
 Футбольная игра для Android на движке GameplayFootball / League Soccer (C++, SDL2, OpenGL ES) с интерфейсом на Java.
 

@@ -87,8 +87,9 @@ void AI_GetPass(Player* player, e_FunctionType passType, const Vector3& inputDir
                 Player* forcedTargetPlayer = 0);
 Vector3 AI_GetShotDirection(
     Player* player, const Vector3& inputDirection,
-    float autoDirectionBias =
-        1.0f);  // this is to get a 'rough' idea of where to shoot, so we can pick the proper
+    float autoDirectionBias = 1.0f,
+    // 2027.62: the kick's own number and, once he swings, the direction he has settled on (strike.hpp)
+    unsigned seed = 0, const Vector3& committed = Vector3(0));  // this is to get a 'rough' idea of where to shoot, so we can pick the proper
                 // animation. exact direction will be tweaked later on.
 
 float AI_GetMindSet(e_PlayerRole role);

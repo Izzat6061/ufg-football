@@ -53,6 +53,7 @@ flat in vec2 frag_crowd_shirt_band;
 flat in vec3 frag_crowd_atlas;
 flat in vec4 frag_crowd_cells;
 flat in vec3 frag_crowd_cloth;
+in vec3 frag_card_light,frag_card_haze,frag_card_air;  // 2027.62: the cards of the supporters (simple.vert)
 in float frag_local_height;
 in vec2 frag_glove;
 in vec4 frag_bind;
@@ -204,23 +205,22 @@ vec3 ufgNightTurf(vec3 c,vec3 p,vec3 toEye,float grass){
   return mix(mix(c,vec3(l),.8)*vec3(.95,1.0,1.06)*(.94+.22*spot),lawn,grass);
 }
 // 2027.60 a wet pitch ------------------------------------------------------------------------------
-// Where water stands on the grass: the formula of onthepitch/wetpitch.hpp (the ball slows there).
-float ufgWater(vec2 p){
-  if(rain<=.6)return 0.0;
-  float broad=sin(p.x*.31+1.7*sin(p.y*.23+.6))*sin(p.y*.37+1.3*sin(p.x*.19+2.1));
-  float fine=sin(p.x*.83+2.0*sin(p.y*.51))*sin(p.y*.71-1.2*sin(p.x*.44));
-  vec2 g=vec2((abs(p.x)-50.0)*.24,p.y*.20);
-  return smoothstep(1.82-rain,2.17-rain,broad+.45*fine+.35*exp(-dot(g,g)));
+// 2027.62: what lies in the lawn for good is read from a picture of the whole ground, 128 x 96 m
+// (mobile_turf_map.hpp): x the patches (-.06..+.06), y the worn places, z how deep the hollows are where
+// water stands (wetpitch.hpp; the ball slows there), w the clumps of the blades.
+uniform sampler2D map_turf;
+vec4 ufgTurfMap(vec2 p){
+  return texture(map_turf,p/vec2(128.0,96.0)+.5)*vec4(.12,1.0,3.4,1.0)-vec4(.06,0.0,1.5,0.0);
 }
 // The finished turf colour c under rain. Wet blades are darker and deeper in colour, they mirror the
 // grey sky at a flat angle and at night the lamps, broken up by the clumps of the grass; where water
 // stands the mirror closes. `grain`: the picture of the blades around 1, `grass`: 0 on the chalk.
-vec3 ufgWetTurf(vec3 c,vec3 p,vec3 toEye,float grain,float grass){
-  float wet=smoothstep(0.0,.55,rain),pool=ufgWater(p.xy);
+vec3 ufgWetTurf(vec3 c,vec3 p,vec3 toEye,float grain,float grass,vec4 ground){
+  float wet=smoothstep(0.0,.55,rain),pool=rain>.6?smoothstep(1.82-rain,2.17-rain,ground.z):0.0;
   float l=dot(c,vec3(.2126,.7152,.0722));
   c=mix(vec3(l),c,1.0+.10*wet*grass)*(1.0-.27*wet*mix(.45,1.0,grass));
   float flatness=1.0-clamp(toEye.z,0.0,1.0),fresnel=.02+.98*flatness*flatness*flatness*flatness*flatness;
-  float clump=.5+.5*turfNoise(p.xy*vec2(1.3,1.7)),blades=clamp(1.0+(grain-1.0)*1.7,.35,1.9);
+  float clump=.5+.5*ground.w,blades=clamp(1.0+(grain-1.0)*1.7,.35,1.9);
   vec3 sky=evening>.5?vec3(.085,.105,.140):vec3(.40,.44,.47);
   // single drops on the blades catch the light, near enough to be seen one by one
   float near=1.0-smoothstep(.010,.034,max(length(dFdx(p.xy)),length(dFdy(p.xy))));
@@ -267,24 +267,46 @@ void main() {
   vec2 sampleUV = frag_texcoord.st;
   vec4 base;
   if (crowdparams.x > 0.5 && crowdparams.x < 1.5) {
-    if(frag_crowd_atlas.z>.5)discard;
     // Cells of 128x256 in 4096x2048. Neighbours must never enter the implicit derivatives or the
     // mip footprint of a cell.
     vec2 q=vec2(frag_crowd_atlas.y>.5?1.0-frag_texcoord.x:frag_texcoord.x,frag_texcoord.y);
     q=clamp(q,vec2(.75/128.0,.75/256.0),vec2(1.0-.75/128.0,1.0-.75/256.0));
-    vec2 dx=dFdx(frag_texcoord.xy)/vec2(32.0,8.0),dy=dFdy(frag_texcoord.xy)/vec2(32.0,8.0);
-    float footprint=max(length(dx*vec2(4096.0,2048.0)),length(dy*vec2(4096.0,2048.0)));
-    float bounded=.8*min(1.0,10.0/max(footprint,.001));
-    base=textureGrad(map_albedo,(frag_crowd_cells.xy+q)/vec2(32.0,8.0),dx*bounded,dy*bounded);
+    vec2 dx=dFdx(frag_texcoord.xy)*vec2(128.0,256.0),dy=dFdy(frag_texcoord.xy)*vec2(128.0,256.0);
+    float footprint=sqrt(max(dot(dx,dx),dot(dy,dy)));
+    float lod=log2(max(.8*min(footprint,10.0),1.0));
+    base=textureLod(map_albedo,(frag_crowd_cells.xy+q)/vec2(32.0,8.0),lod);
     if(footprint<9.0&&frag_crowd_atlas.x>.02)  // far away nobody sees the frame between two frames
-      base=mix(base,textureGrad(map_albedo,(frag_crowd_cells.zw+q)/vec2(32.0,8.0),dx*bounded,dy*bounded),frag_crowd_atlas.x);
+      base=mix(base,textureLod(map_albedo,(frag_crowd_cells.zw+q)/vec2(32.0,8.0),lod),frag_crowd_atlas.x);
+    base.a=smoothstep(.16,.44,base.a);
+    if(base.a<.12)discard;
     if(footprint<9.0){
       float facing=floor(frag_crowd_cells.y*.5);  // 0 front, 1 half turned, 2 from the side, 3 back
       base.rgb=fanDress(base.rgb,vec3((q.x-.5)*1.2-.03*facing,0.0,(1.0-q.y)*2.4-.04),facing<1.5,false);
     }else base.rgb=fanCloth(base.rgb,mix(frag_crowd_cloth,frag_bitangent,(frag_crowd_seed>>5)%5u<2u?.16:.05));
     // the legs stand in the shade of the row in front
     base.rgb*=mix(1.0,.55,smoothstep(.50,.92,frag_texcoord.y));
-    base.a=smoothstep(.16,.44,base.a);
+    // 2027.62: the light, the haze and the lens come from simple.vert (fanCardLight), one value a corner
+    // of the card; what is left is the colour itself, step by step as at the end of this file.
+    float l=dot(base.rgb,vec3(.2126,.7152,.0722));
+    vec3 c=mix(vec3(l),base.rgb,1.02)*.60;
+    c=max(c+(c-l*.60)*.22,0.0)*frag_card_light;
+    c=c*(1.0+.12*c)/(1.0+.24*c)*.92;
+    c=mix(c,vec3(.24,.235,.22),frag_card_air.y);
+    if(evening>.5&&frag_world_position.z<32.0){
+      float nl=dot(c,vec3(.2126,.7152,.0722));
+      c=mix(vec3(nl),c,.95)*vec3(.86,.93,1.16)*(.72+1.5*nl/(nl+.10));
+    }
+    c=mix(c,evening>.5?vec3(0.010,0.018,0.052):vec3(0.50,0.57,0.64),frag_card_air.x)+frag_card_haze;
+    l=dot(c,vec3(.2126,.7152,.0722));
+    c*=mix(vec3(.975,.99,1.035),vec3(1.03,1.0,.965),smoothstep(.04,.45,l));
+    float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+    c=clamp(mix(c,vec3(l),.06*smoothstep(.25,.6,sat))*frag_card_air.z,0.0,1.0);
+#ifdef UFG_LINEAR_OUTPUT
+    vec3 r1=sqrt(c),r2=sqrt(r1),r3=sqrt(r2);
+    c=mix(0.662002687*r1+0.684122060*r2-0.323583601*r3-0.022541147*c,c*12.92,lessThanEqual(c,vec3(0.0031308)));
+#endif
+    stdout=vec4(c,base.a);
+    return;
   }else if(adboard>1.5){
     // 2027.28 LED perimeter screens: all adverts in one atlas (8 pages). Each 16 m section runs
     // its own programme - an advert for 7 s, then a bright scan line rolls down and reveals the
@@ -405,17 +427,14 @@ void main() {
     // 2027.48 lived-in turf (owner: "the pitch is too perfect, like a cartoon"): +-3.5% tone in
     // 8-25 m patches, +-2.5% in 3-6 m clumps and a slightly worn, browner goalmouth and centre
     // circle. Grass pixels only (the chalk lines stay clean); albedo, before the original grade.
+    vec4 ground=ufgTurfMap(frag_world_position.xy);
     {
-      vec2 wp=frag_world_position.xy;
       float grassO=smoothstep(.004,.03,base.g-max(base.r,base.b));
-      float tone=(turfNoise(wp*.07)-.5)*.07+(turfNoise(wp*.23+vec2(17.0,5.0))-.5)*.05;
-      float wear=exp(-sq2((wp-vec2(sign(wp.x)*49.0,0.0))*vec2(.26,.19)))+
-                 .5*exp(-sq2(wp*.17));
-      base.rgb*=mix(vec3(1.0),(1.0+tone)*mix(vec3(1.0),vec3(1.07,.95,.78),clamp(wear,0.0,1.0)*.22),grassO);
+      base.rgb*=mix(vec3(1.0),(1.0+ground.x)*mix(vec3(1.0),vec3(1.07,.95,.78),ground.y*.22),grassO);
     }
     vec3 accum=(base.rgb*lighted+specular)*shaded;
     // -- ambient.frag
-    float tiltO=acos(clamp(dot(normal,vec3(0.0,0.0,1.0)),-1.0,1.0));
+    float tiltO=sqrt(max(2.0-2.0*normal.z,0.0))*(1.0+.0833*(1.0-normal.z));  // acos, right to .001 up to 60 degrees
     float SSAO=1.0-0.85*tiltO/3.14159265;
     float ssaoStrength=1.0;
     SSAO=SSAO*ssaoStrength*1.5-0.5*ssaoStrength;
@@ -456,7 +475,8 @@ void main() {
     vec3 brtColor=fragColor*pBrightness;
     vec3 intensity=vec3(dot(brtColor,vec3(0.2125,0.7154,0.0721)));
     fragColor=mix(intensity,brtColor,saturation);  // ContrastSaturationBrightness, con 1.0
-    fragColor=fragColor*(1.0-contrastBias)+(-cos(clamp(fragColor,0.0,1.0)*3.14159265)*0.5+0.5)*contrastBias;
+    vec3 curve=clamp(fragColor,0.0,1.0);  // (1-cos(pi x))/2 is x*x*(3-2x) to within a hundredth
+    fragColor=fragColor*(1.0-contrastBias)+curve*curve*(3.0-2.0*curve)*contrastBias;
     if(evening>.5)
       fragColor=ufgNightTurf(max(fragColor,0.0),frag_world_position,
         -normalize(frag_position.xyz*mat3(viewMatrix)),smoothstep(.20,.42,1.0-max(base.r,base.b)/max(base.g,.001)));  // chalk is only faintly green
@@ -466,7 +486,7 @@ void main() {
       float grassW=smoothstep(.12,.30,1.0-max(base.r,base.b)/max(base.g,.001));
       if(evening<.5)fragColor*=mix(vec3(1.0),vec3(.80,.86,.90),overcast);  // no warm sun
       float grainW=clamp(dot(base.rgb,vec3(.2126,.7152,.0722))/max(dot(textureLod(map_albedo,frag_texcoord.st,5.0).rgb,vec3(.2126,.7152,.0722)),.01),.3,2.0);
-      fragColor=ufgWetTurf(fragColor,frag_world_position,toEyeW,grainW,grassW);
+      fragColor=ufgWetTurf(fragColor,frag_world_position,toEyeW,grainW,grassW,ground);
       fragColor=mix(fragColor,evening>.5?vec3(.030,.036,.050):vec3(.40,.43,.45),overcast*.10*smoothstep(25.0,120.0,fragDepth));
     }
     vec2 uv=gl_FragCoord.xy/origviewport*2.0-1.0;
@@ -978,7 +998,7 @@ void main() {
       smoothstep(.20,.42,1.0-max(color.r,color.b)/max(color.g,.001)));
   if(rain>0.0&&pitchsurface>.5)
     color=ufgWetTurf(color,frag_world_position,-normalize(frag_position.xyz*mat3(viewMatrix)),detailLight,
-      smoothstep(.12,.30,1.0-max(color.r,color.b)/max(color.g,.001)));
+      smoothstep(.12,.30,1.0-max(color.r,color.b)/max(color.g,.001)),ufgTurfMap(frag_world_position.xy));
   color = clamp(color, 0.0, 1.0);
 #ifdef UFG_LINEAR_OUTPUT
   // Maximum measured error <0.000970 (under one 8-bit output level).

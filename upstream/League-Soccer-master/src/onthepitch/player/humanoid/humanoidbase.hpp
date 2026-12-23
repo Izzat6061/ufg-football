@@ -244,15 +244,6 @@ public:
   // 2027.31: render-only - the drawn body moved out of sight (result screen); the next Put
   // puts it back.
   void HideMobileBody() { fullbodyNode->SetPosition(Vector3(0, 0, -1000)); }
-  // 2027.56: render-only - the drawn body stands at another place and looks along `ahead`.
-  void ShowMobileBodyAt(const Vector3& place, const Vector3& ahead) {
-    const Vector3 from = spatialState.bodyDirectionVec.Get2D().GetNormalized(Vector3(0, -1, 0));
-    Quaternion turn;
-    turn.SetAngleAxis(ahead.GetAngle2D() - from.GetAngle2D(), Vector3(0, 0, 1));
-    fullbodyNode->SetPosition(place);
-    fullbodyNode->SetRotation(turn);
-    bodyTurned = true;
-  }
   bool NeedsModelUpdate();
   void UpdateFullbodyModel(bool updateSrc = false);
   void PrepareMobileSkin(); // UFG_RENDER_SKIN
@@ -401,7 +392,6 @@ protected:
   radian ForceIntoPreferredDirectionAngle(radian angle) const;
 
   boost::intrusive_ptr<Node> fullbodyNode;
-  bool bodyTurned = false;  // ShowMobileBodyAt turned it
   std::vector<FloatArray> uniqueFullbodyMesh;
   std::vector<std::vector<WeightedVertex>> weightedVerticesVec;  // < subgeoms < vertices > >
   unsigned int fullbodySubgeomCount;

@@ -885,7 +885,13 @@ void Humanoid::Process() {
           const Vector3 origin=match->GetBall()->Predict(0);
           const bool driven=(mobileIntent.mobileInputFlags&ufg::MobileDrivenFlag)!=0;
           const bool through=(mobileIntent.mobileInputFlags&ufg::MobileThroughFlag)!=0||currentAnim->functionType==e_FunctionType_LongPass;
-          Vector3 target=targetPlayer->GetPosition()+targetPlayer->GetMovement()*.5f;
+          // 2027.62: a ball of 40 m is two seconds in the air; half a second of his run was not enough.
+          Vector3 target=targetPlayer->GetPosition()+targetPlayer->GetMovement().Get2D()*
+              ufg::MobileLoftLead((targetPlayer->GetPosition()-origin).Get2D().GetLength());
+          if(!mobileIntent.mobileTargetValid){
+            target.coords[0]=clamp(target.coords[0],-pitchHalfW+3.f,pitchHalfW-3.f);
+            target.coords[1]=clamp(target.coords[1],-pitchHalfH+1.5f,pitchHalfH-1.5f);
+          }
           if(mobileIntent.mobileTargetValid)target=mobileIntent.mobileTarget;  // aimed set piece
           else if(through&&!driven){
             // Over the top: it comes down a few metres before the point where he takes it.
@@ -991,7 +997,9 @@ void Humanoid::Process() {
         Vector3 ballDirectionAltered =
             cpuAim ? ballDirection
                    : AI_GetShotDirection(CastPlayer(), inputDirection,
-                                         currentAnim->originatingCommand.touchInfo.autoDirectionBias);
+                                         currentAnim->originatingCommand.touchInfo.autoDirectionBias,
+                                         currentAnim->originatingCommand.touchInfo.mobileKickSeed,
+                                         ballDirection);
 
         // GetShotVector reads the command, so commit the bounded aim correction
         // before calculating trajectory, difficulty and spin.
@@ -1491,7 +1499,9 @@ void Humanoid::ShowCannonAim() const {
   Vector3 stick = CastPlayer()->GetExternalController()->GetDirection();
   if (stick.GetLength() < .3f)
     stick = command.touchInfo.inputDirection;
-  const Vector3 aim = AI_GetShotDirection(CastPlayer(), stick, command.touchInfo.autoDirectionBias);
+  const Vector3 aim = AI_GetShotDirection(CastPlayer(), stick, command.touchInfo.autoDirectionBias,
+                                          command.touchInfo.mobileKickSeed,
+                                          command.touchInfo.desiredDirection);
   const Vector3 ball = match->GetBall()->Predict(0);
   const float goalX = pitchHalfW * -team->GetSide(), forward = aim.coords[0] * -team->GetSide();
   const float along = std::fabs(goalX - ball.coords[0]);
@@ -1563,6 +1573,8 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
                    0.f, 1.f);
   in.errorY = bell() * (computer ? 1.45f : 1.f);
   in.errorZ = bell();
+  in.pace = bell();
+  in.swerve = bell();
   const ufg::Strike strike = ufg::PlanStrike(in);
   const Vector3 spin(aim.coords[1] * strike.topspin, aim.coords[0] * strike.topspin, strike.curl);
 

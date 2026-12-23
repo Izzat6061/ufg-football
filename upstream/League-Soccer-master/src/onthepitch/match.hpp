@@ -250,8 +250,6 @@ public:
   // Time since the picture began to go to black at the end of the presentation, -1: not now.
   long GetIntroOut_ms() const;
   // 2027.55: the player in the close-up of the presentation now (null: none) and since when.
-  Player* GetIntroHero(unsigned long& time_ms, int& side);
-  Player* introHeroes[2] = {nullptr, nullptr};
   void ApplyTrainingFormation(bool spawnProps = false);
   int GetMatchImportance() const { return matchImportance; }
   bool IsMobilePreMatchPresentationActive() const {

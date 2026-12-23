@@ -1421,42 +1421,6 @@ void Match::SetCameraParams(float zoom, float height, float fov, float angleFact
   cameraUserAngleFactor = angleFactor;
 }
 
-Player* Match::GetIntroHero(unsigned long& time_ms, int& side) {
-#ifdef __ANDROID__
-  if (!IsMobilePreMatchPresentationActive() || trailer.active)
-    return nullptr;
-  const int shot = ufg::HeroShotAt(actualTime_ms, ufg::crowdDetailColumns.load() > 0,
-                                   matchImportance > 0, time_ms);
-  if (shot == 0)
-    return nullptr;
-  side = shot - 1;
-  if (introHeroes[side])
-    return introHeroes[side];
-  Player* best = nullptr;
-  float bestValue = -1.f;
-  for (const auto& entry : teams[side]->GetAllPlayers()) {
-    Player* p = entry.get();
-    if (!p->IsActive())
-      continue;
-    const auto role = p->GetFormationEntry().role;
-    const auto* card = ufg::FindDonorCard(p->GetPlayerData()->GetDatabaseID());
-    float value = card ? float(card->rating) : p->GetAverageStat() * 100.f;
-    if (role == e_PlayerRole_GK)
-      value -= 6.f;  // the stars in front of the goal come first
-    else if (role == e_PlayerRole_CF || role == e_PlayerRole_AM || role == e_PlayerRole_LM ||
-             role == e_PlayerRole_RM)
-      value += 1.5f;
-    if (value > bestValue) {
-      bestValue = value;
-      best = p;
-    }
-  }
-  return introHeroes[side] = best;
-#else
-  return nullptr;
-#endif
-}
-
 void Match::SkipMobilePreMatchPresentation() {
 #ifdef __ANDROID__
   if (!IsMobilePreMatchPresentationActive() || matchPhase != e_MatchPhase_PreMatch) return;
@@ -1607,9 +1571,6 @@ void Match::UpdateIngameCamera() {
     const bool introFans=false;
 #endif
     auto intro=ufg::SampleMatchIntro(actualTime_ms,introFans,matchImportance>0);
-    unsigned long heroTime=0;int heroSide=0;
-    if(Player* hero=GetIntroHero(heroTime,heroSide))
-      intro=ufg::SampleHeroShot(ufg::HeroSpot(heroSide+1),Vector3(0,-1,0),heroSide+1,heroTime,hero->GetPlayerData()->GetHeight());
     const Vector3 delta=intro.focus-intro.eye;
     const float horizontal=std::hypot(delta.coords[0],delta.coords[1]);
     cameraOrientation.SetAngleAxis(std::atan2(horizontal,intro.eye.coords[2]-intro.focus.coords[2]),Vector3(1,0,0));
@@ -2912,22 +2873,14 @@ void Match::Put() {
         if (HumanoidBase* body = p->CastHumanoid())
           body->HideMobileBody();
   }
-  // 2027.56: nobody is on the pitch while the match is being presented; only the star in close-up
-  // is drawn, at the touchline in front of his supporters.
+  // 2027.56: nobody is on the pitch while the match is being presented.
   if (IsMobilePreMatchPresentationActive()) {
-    unsigned long heroTime = 0;
-    int heroSide = 0;
-    Player* hero = GetIntroHero(heroTime, heroSide);
     std::vector<Player*> everyone;
     GetActiveTeamPlayers(0, everyone);
     GetActiveTeamPlayers(1, everyone);
     for (auto* p : everyone)
-      if (HumanoidBase* body = p->CastHumanoid()) {
-        if (p == hero)
-          body->ShowMobileBodyAt(ufg::HeroSpot(heroSide + 1), Vector3(0, -1, 0));
-        else
-          body->HideMobileBody();
-      }
+      if (HumanoidBase* body = p->CastHumanoid())
+        body->HideMobileBody();
     std::vector<PlayerBase*> officialPlayers;
     GetOfficialPlayers(officialPlayers);
     for (auto* p : officialPlayers)

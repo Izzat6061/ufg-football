@@ -37,6 +37,7 @@ add_executable(gameplayfootball_math_tests
   onthepitch/pitch_sampling_test.cpp
   onthepitch/foot_ik_test.cpp
   graphics/player_detail_test.cpp
+  graphics/smooth_picture_test.cpp
 )
 
 target_include_directories(gameplayfootball_math_tests PRIVATE

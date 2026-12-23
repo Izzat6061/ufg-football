@@ -9,7 +9,7 @@ public final class UFGV19UiTest {
     out.mkdirs();
     UFGMobileModel m = UFGMobilePreview.model();
     m.kind = "playing";
-    for (int time : new int[] {1500, 2000, 15500, 19500}) {
+    for (int time : new int[] {1500, 2000, 6000, 10500, 14500}) {
       m.actualMs = time;
       UFGMobileScene scene = new UFGMobileScene();
       StringBuilder text = new StringBuilder();
@@ -29,7 +29,10 @@ public final class UFGV19UiTest {
         UFGMobilePreview.check(
             text.toString().contains("VS") && !text.toString().contains("БОЛЕЛЬЩИКИ"),
             "team banner replaces fan sector shots");
-      if (time == 15500)
+      // 2027.62: no close-up of one player with his name between the stands and the line-ups
+      if (time == 6000)
+        UFGMobilePreview.check(!text.toString().contains("Стартовый состав"), "only the stands");
+      if (time > 10000)
         UFGMobilePreview.check(
             text.toString().contains("Стартовый состав"), "starting XI slate over corner camera");
       UFGMobilePreview.check(
@@ -45,7 +48,7 @@ public final class UFGV19UiTest {
     float before = 0;
     for (int past = 0; past <= UFGMobileModel.INTRO_FADE + UFGMobileModel.INTRO_BLACK; past += 50) {
       m.introOut = past;
-      m.actualMs = Math.min(m.introMs, m.introPlan[6] + past);
+      m.actualMs = Math.min(m.introMs, m.introPlan[5] + past);
       float black = fade.introBlack(m);
       UFGMobilePreview.check(black >= before, "goes to black without a jump back");
       before = black;
@@ -72,8 +75,9 @@ public final class UFGV19UiTest {
           state.up(2, 1000 + hold);
           UFGMobilePreview.check(
               (state.mask() & (8 | UFGGestureState.LOFT_FLAG)) == (8 | UFGGestureState.LOFT_FLAG)
-                  && state.actionCharge == .86f,
-              "up/down fixed loft intent independent of hold duration");
+                  && state.actionCharge == UFGGestureState.loftCharge(hold) && state.actionCharge >= .62f
+                  && state.actionCharge <= 1f,
+              "up/down is always a high ball; held it goes further (2027.62)");
           UFGMobilePreview.check(
               state.stickActive() && state.x > .99f, "swiping never steals joystick");
         }

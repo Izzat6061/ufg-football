@@ -190,6 +190,89 @@ void fanBone(ivec2 one,ivec2 two,float way,int bone,float w,vec3 p,vec3 n,inout 
   outP+=w*(p+2.0*cross(q.xyz,cross(q.xyz,p)+q.w*p)+t);
   outN+=w*(n+2.0*cross(q.xyz,cross(q.xyz,n)+q.w*n));
 }
+// 2027.62 the cards: most of a cell of the picture is empty, and a phone shades the empty part like the
+// rest (the rows of a stand lie five deep over each other). A card is cut to the person on it: one box a
+// cell, 8 bits a side, x0 x1 y0 y1 (tools/crowd/card_boxes.py).
+const uvec4 fanBoxes[64]=uvec4[64](
+    uvec4(0xff33d621u,0xff33d621u,0xff33d621u,0xff33d621u),uvec4(0xff33d621u,0xff33d623u,0xff32d621u,0xff32d621u),
+    uvec4(0xff08f603u,0xff00f60du,0xff07e600u,0xff11e200u),uvec4(0xff0df601u,0xff09ff1fu,0xff0bff1fu,0xff02ff21u),
+    uvec4(0xff2ecc3du,0xff2fca39u,0xff2fc82fu,0xff2fc61du),uvec4(0xff2fc213u,0xff30c223u,0xff2fc62du,0xff2fc835u),
+    uvec4(0xff03ee09u,0xff01ea07u,0xff00e807u,0xff05ec03u),uvec4(0xff08f205u,0xff03f20du,0xff02f40du,0xff02f009u),
+    uvec4(0xff1ff40fu,0xff1dfa00u,0xff1cfa00u,0xff1dfa00u),uvec4(0xff1afa0du,0xff1aff0du,0xff1dff09u,0xff21ff01u),
+    uvec4(0xff06d425u,0xff11dc1bu,0xff09e619u,0xff00ea27u),uvec4(0xff0bee35u,0xff29f02du,0xff22f02bu,0xff08d421u),
+    uvec4(0xff32ce33u,0xff32ce33u,0xff31d233u,0xff31d833u),uvec4(0xff31ce33u,0xff31d033u,0x0u,0x0u),
+    uvec4(0xff3cc831u,0xff3cc831u,0xff3cc831u,0xff3cc62fu),uvec4(0xff3cc631u,0xff3cc831u,0xff3cc831u,0xff3cc831u),
+    uvec4(0xff33e41du,0xff33e41du,0xff33e41fu,0xff33e621u),uvec4(0xff33e825u,0xff33ec23u,0xff32e81fu,0xff32e41du),
+    uvec4(0xff08ff1fu,0xff00ff23u,0xff07e803u,0xff11fa00u),uvec4(0xff0df400u,0xff09f025u,0xff0be623u,0xff02ee2fu),
+    uvec4(0xff2ede4bu,0xff2fe04bu,0xff2fe43du,0xff2fe435u),uvec4(0xff2fe633u,0xff30ea37u,0xff2fe63bu,0xff2ede45u),
+    uvec4(0xff03e81bu,0xff01e61bu,0xff00f41du,0xff06ff19u),uvec4(0xff09ff19u,0xff03ff19u,0xff02fa19u,0xff02f61bu),
+    uvec4(0xff1ff019u,0xff1dea19u,0xff1cec19u,0xff1df01bu),uvec4(0xff1af41bu,0xff1afa1bu,0xff1df81bu,0xff21f61bu),
+    uvec4(0xff06e623u,0xff11dc1du,0xff09de23u,0xff00e23du),uvec4(0xff0be847u,0xff29ec41u,0xff21f633u,0xff07f425u),
+    uvec4(0xff32ce37u,0xff32c835u,0xff31dc37u,0xff31d637u),uvec4(0xff31d239u,0xff31cc39u,0x0u,0x0u),
+    uvec4(0xff2dcc31u,0xff34c83du,0xff2fce25u,0xff39d023u),uvec4(0xff31d02bu,0xff37e02fu,0xff35de2du,0xff30de31u),
+    uvec4(0xff33f437u,0xff33f637u,0xff33f837u,0xff33fc39u),uvec4(0xff33ff3bu,0xff33ff39u,0xff32f839u,0xff32f437u),
+    uvec4(0xff08ff51u,0xff00fc4fu,0xff07e831u,0xff11f429u),uvec4(0xff0dec2bu,0xff09e437u,0xff0bd835u,0xff02e845u),
+    uvec4(0xff2eff45u,0xff2fff45u,0xff2fff45u,0xff2fff45u),uvec4(0xff2fff45u,0xff30ff45u,0xff2fff45u,0xff2eff45u),
+    uvec4(0xff03e041u,0xff01d83fu,0xff00ec41u,0xff05fe3fu),uvec4(0xff08ff3fu,0xff03fa3du,0xff02ec3bu,0xff02ea3fu),
+    uvec4(0xff1fce1du,0xff1dca1du,0xff1cca1du,0xff1dca1fu),uvec4(0xff1ad01fu,0xff1ad023u,0xff1dce21u,0xff21cc1fu),
+    uvec4(0xff06dc43u,0xff11da3fu,0xff09dc4bu,0xff00e051u),uvec4(0xff0bf44fu,0xff29fa51u,0xff21f04fu,0xff08fc45u),
+    uvec4(0xff32cc41u,0xff32e841u,0xff31d443u,0xff31ee43u),uvec4(0xff31cc43u,0xff31e843u,0x0u,0x0u),
+    uvec4(0xff3cc631u,0xff3cc631u,0xff3cc631u,0xff3cc631u),uvec4(0xff3cc631u,0xff3cc631u,0xff3cc631u,0xff3cc631u),
+    uvec4(0xff33d837u,0xff33de39u,0xff33e239u,0xff33d837u),uvec4(0xff33d837u,0xff33d837u,0xff32da35u,0xff32d835u),
+    uvec4(0xff08fe15u,0xff00ec1bu,0xff07f22bu,0xff11ff27u),uvec4(0xff0df213u,0xff09ec00u,0xff0bec05u,0xff02f209u),
+    uvec4(0xff2eca3bu,0xff2fd03bu,0xff2fec3bu,0xff2fff3bu),uvec4(0xff2fff3du,0xff30ff3du,0xff2ff63bu,0xff2fdc3bu),
+    uvec4(0xff03ec1du,0xff01ec21u,0xff00ee21u,0xff05f21du),uvec4(0xff08ee17u,0xff03e417u,0xff02e617u,0xff02ec19u),
+    uvec4(0xff1fff1fu,0xff1dff13u,0xff1cff13u,0xff1dff17u),uvec4(0xff1aff19u,0xff1aff09u,0xff1dfe05u,0xff21ff0fu),
+    uvec4(0xff06d82fu,0xff12da2fu,0xff09e027u,0xff00da21u),uvec4(0xff0bce1du,0xff29d019u,0xff21d021u,0xff08de2du),
+    uvec4(0xff32d631u,0xff32cc31u,0xff31ce31u,0xff31ca2fu),uvec4(0xff31d231u,0xff31ca31u,0x0u,0x0u),
+    uvec4(0xff2ecc2fu,0xff37c83bu,0xff2eca25u,0xff33d41fu),uvec4(0xff2bd229u,0xff36e429u,0xff36e02fu,0xff32e035u));
+vec4 fanBox(vec2 cell){
+  int i=int(cell.y+.5)*32+int(cell.x+.5);
+  uint b=fanBoxes[i>>2][i&3];
+  return vec4(b&255u,(b>>8)&255u,(b>>16)&255u,b>>24)/255.0;
+}
+// The light of a card is the same all over it: worked out here, once a corner, and not in every pixel
+// (the same formulas as for everything else in mobile.frag).
+uniform float evening,rain;
+uniform vec3 materialparams;
+out vec3 frag_card_light,frag_card_haze;
+out vec3 frag_card_air;  // fog, the warm depth of the rows, the lens
+float fanRackScatter(vec3 e,vec3 d,float len,vec3 p){
+  vec3 w=p-e;float tc=dot(w,d);float h2=max(dot(w,w)-tc*tc,.35);float h=sqrt(h2);
+  return atan(len*h,h2-(len-tc)*tc)/h;
+}
+void fanCardLight(vec3 n,vec3 at,vec3 eyeSpace){
+  float light=.78+.27*max(dot(n,vec3(-.5505,.4004,.7307)),0.0);
+  bool side=abs(at.y)*1.35>abs(at.x);
+  float deep=side?abs(at.y):abs(at.x);
+  light*=(1.0-.24*smoothstep(side?47.0:62.0,side?64.0:80.0,deep))*(1.0-.14*(side?step(0.0,at.y):step(at.x,0.0)));
+  if(evening>.5){
+    light*=.33;
+    float dq=side?abs(at.y)-58.8:abs(at.x)-78.8,dl=side?abs(at.y)-40.0:abs(at.x)-59.0;
+    light*=1.0+1.6*(1.0-smoothstep(0.0,8.0,dq))*smoothstep(9.8,10.2,at.z)*(1.0-smoothstep(12.0,15.5,at.z))
+              +1.5*(1.0-smoothstep(0.0,13.0,dl))*(1.0-smoothstep(1.5,6.0,at.z));
+  }
+  float overcast=smoothstep(0.0,.55,rain),top=max(n.z,0.0)*.045,len=length(eyeSpace);
+  vec3 tint=evening>.5?vec3(1.0-.08*overcast)*vec3(1.04,1.0,.92):mix(vec3(1.0),vec3(.84,.88,.92),overcast);
+  frag_card_light=(light+materialparams.z)*tint*vec3(1.0+top,1.0+top*.63,1.0+top*.23);
+  frag_card_air=vec3(clamp(len*.0004,0.0,.06),smoothstep(45.0,76.0,abs(at.y))*.035,
+                     mix(.93,1.0,smoothstep(.80,.97,-eyeSpace.z/max(len,.001))));
+  frag_card_haze=vec3(0.0);
+  if(evening>.5){
+    vec3 rel=eyeSpace*mat3(viewMatrix);
+    float a=.45+.35*smoothstep(20.0,140.0,len);
+    if(at.z>18.0){
+      a=0.0;
+      for(int i=0;i<8;i++){
+        float x=(i&3)==0?-45.0:((i&3)==1?-22.0:((i&3)==2?22.0:45.0)),y=i<4?50.0:-50.0;
+        a+=fanRackScatter(at-rel,rel/max(len,.001),len,vec3(x-3.0,y-.4,38.3))+fanRackScatter(at-rel,rel/max(len,.001),len,vec3(x+3.0,y-.4,38.3));
+      }
+      a*=.8932;  // dot(vec3(.80,.88,1.0),vec3(.333))
+    }
+    float halo=max(a-.9,0.0);
+    frag_card_haze=vec3(.80,.88,1.0)*.10*halo*halo+vec3(.05,.11,.30)*.016*a;
+  }
+}
 void main(void) {
   mat4 worldMatrix=modelMatrix;
   if(crowdparams.x>1.5&&crowdinstancecount>0){
@@ -202,6 +285,8 @@ void main(void) {
   frag_crowd_cells=vec4(0.0);frag_crowd_cloth=vec3(0.0);
   vec3 animatedNormal = normal;
   frag_glove=vec2(0.0);
+  frag_card_light=frag_card_haze=frag_card_air=vec3(0.0);
+  vec2 card=texcoord.xy;
   frag_bind=vec4(position.x,normal.y,position.z,position.y);
   vec3 skinX=vec3(1.0,0.0,0.0),skinZ=vec3(0.0,0.0,1.0);
   if(playerskin > 0.5){
@@ -327,11 +412,15 @@ void main(void) {
     float seats=mod(crowddetailcolumns,100.0),deep=2.0+floor(crowddetailcolumns/100.0);
     float replaced=seats>.5&&seat.y>44.0&&seat.y<44.4+deep*.8&&abs(abs(seat.x)-14.0)<seats*.3334?1.0:0.0;
     frag_crowd_atlas=vec3(blend,mirrored,replaced);
+    vec4 box=fanBox(cells.xy);
+    if(blend>.02){vec4 other=fanBox(cells.zw);box=vec4(min(box.x,other.x),max(box.y,other.y),min(box.z,other.z),max(box.w,other.w));}
+    if(mirrored>.5)box.xy=1.0-box.yx;
+    card=replaced>.5?vec2(.5):mix(box.xz,box.yw,texcoord.xy);  // a real person stands there: nothing to draw
     float tall=.93+.12*r1,bob=.006*sin(crowdparams.y*1.3+r2*40.0);
     if(act.x>1.5)bob+=abs(sin(beat*3.14159265))*(mood>.001?.15:(sector!=0?.05:.02))*act.z;
-    float sway=.018*sin(crowdparams.y*(.7+.3*r1)+r2*40.0)*(1.0-texcoord.y);
-    worldPosition.xy=center.xy+right*((texcoord.x-.5)*1.2*tall+sway);
-    worldPosition.z=center.z-.04+bob+(1.0-texcoord.y)*2.4*tall;
+    float sway=.018*sin(crowdparams.y*(.7+.3*r1)+r2*40.0)*(1.0-card.y);
+    worldPosition.xy=center.xy+right*((card.x-.5)*1.2*tall+sway);
+    worldPosition.z=center.z-.04+bob+(1.0-card.y)*2.4*tall;
   }
   if(goalnet>.5){
     // 2027.56: the goal line is at 55 m (it said 52.5, the whole net moved off its posts).
@@ -397,7 +486,7 @@ void main(void) {
   if(playerskin>.5){  // across and up the clothes, as they hang now
     frag_tangent=normalMatrix*skinX;frag_bitangent=normalMatrix*skinZ;
   }
-  frag_texcoord = texcoord;
+  frag_texcoord = vec3(card,texcoord.z);
   if(crowdparams.x>.5){
     // no normal map on people: these two carry the place on the body (standing) and the accent
     vec3 at=worldMatrix[3].xyz;
@@ -407,6 +496,7 @@ void main(void) {
                        :fanAccent(frag_crowd_seed,fanSector(vec3(frag_crowd_shirt_band,worldPosition.z)),frag_crowd_shirt_band.x);
   }
   frag_world_position = worldPosition.xyz;
+  if(crowdparams.x>.5&&crowdparams.x<1.5)fanCardLight(normalize(frag_normal),worldPosition.xyz,frag_position.xyz);
   frag_local_height=animatedPosition.z;
 
   gl_Position = projectionMatrix * frag_position;

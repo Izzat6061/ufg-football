@@ -24,6 +24,23 @@ int main() {
         "do not snap backwards against intent");
   check(ufg::MobilePassScore(1.f, 30, 1.f, false) < ufg::MobilePassScore(1.f, 9, 1.f, false),
         "held pass selects farther teammate");
+  // 2027.62 "I give a long pass to the far one, why does it go to the one next to him?": with the
+  // button held, or a high ball, the near mate loses even when he stands nearer to the thumb.
+  for (float far : {28.f, 34.f, 42.f}) {
+    check(ufg::MobilePassScore(std::cos(.10f), far, 1.f, false) < ufg::MobilePassScore(1.f, 10, 1.f, false),
+          "held: the far man, six degrees further from the thumb");
+    for (float charge : {.62f, .8f, 1.f})
+      check(ufg::MobilePassScore(std::cos(.10f), far, charge, false, true) < ufg::MobilePassScore(1.f, 10, charge, false, true),
+            "a high ball goes over the near man");
+  }
+  check(ufg::MobilePassScore(1.f, 30, .8f, false, true) < ufg::MobilePassScore(1.f, 60, .8f, false, true),
+        "and not to the other side of the ground");
+  check(ufg::MobilePassRange(1.f, false, false) > 40.f && ufg::MobilePassRange(.15f, false, false) < 12.f &&
+            ufg::MobilePassRange(.62f, false, true) < ufg::MobilePassRange(1.f, false, true),
+        "the longer the hold, the further");
+  check(ufg::MobileLiftsLongPass(32, 1.f, 1.f, .2f) && !ufg::MobileLiftsLongPass(32, 1.f, .05f, .2f) &&
+            !ufg::MobileLiftsLongPass(12, 1.f, 1.f, 0.f) && !ufg::MobileLiftsLongPass(32, .18f, 1.f, 0.f),
+        "a long pass is lifted over men in the way; a short one, a tap and a free lane are not");
   // 2027.45 press: no sprint/walk cliff; near a carrier jogging at 5 m/s the presser keeps up.
   check(ufg::MobilePressSpeed(8, 5, 1.5f, 8.3f) == 8.3f, "press sprints from afar");
   check(ufg::MobilePressSpeed(2, 5, 1.5f, 8.3f) > 5.f, "press keeps up with a jogging carrier at 2 m");

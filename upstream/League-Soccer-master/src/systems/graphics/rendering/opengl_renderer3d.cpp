@@ -34,6 +34,7 @@
 #ifdef __ANDROID__
 #include "mobile_runtime.hpp"
 #include "mobile_canvas.hpp"
+#include "../mobile_turf_map.hpp"
 #include "onthepitch/mobilecrowd.hpp"
 #include "onthepitch/mobiletraining.hpp"
 #endif
@@ -130,6 +131,8 @@ struct MobileSkinSource {std::vector<float> vertices;std::vector<unsigned> indic
 struct MobileSkinLodBuffer {GLuint buffer=0;int count=0;float error=0;};
 std::map<int,MobileSkinSource> mobileSkinSources;
 std::map<std::tuple<int,int,int>,MobileSkinLodBuffer> mobileSkinLods;
+// 2027.62: the 3D supporters, from the whole mesh to the one for the far side of the ground.
+std::map<int,std::array<MobileSkinLodBuffer,ufg::kFanLods>> mobileFanLods;
 // 2027.34 planar sun shadows: the skinned chunks drawn by the last full colour pass (the queue
 // entries stay alive until the frame's overlays are drawn), replayed flattened onto the turf.
 struct MobileShadowChunk {const VertexBufferQueueEntry* entry;VertexBuffer* buffer;int boundVao,start,count;};
@@ -147,13 +150,18 @@ constexpr GLenum kSampleShading=0x8C36;
 using MinSampleShading=void(*)(GLfloat);
 MinSampleShading minSampleShading=nullptr;
 bool sampleShadingOn=false;
-void SampleShading(bool on){
-  const float share=minSampleShading?ufg::PlayerSampleShare(ufg::playerDetailLevel.load()):0.f;
-  on=on&&share>0.f;
-  if(on)minSampleShading(share);
+float sampleShadingShare=0.f;
+// `height`: of the player on the picture, pixels; 0 for everything that is not a player.
+void SampleShading(float height){
+  const float share=minSampleShading&&height>0.f?ufg::PlayerSampleShare(ufg::playerDetailLevel.load(),height):0.f;
+  const bool on=share>0.f;
+  if(on&&share!=sampleShadingShare){sampleShadingShare=share;minSampleShading(share);}
   if(on!=sampleShadingOn){sampleShadingOn=on;if(on)glEnable(kSampleShading);else glDisable(kSampleShading);}
 }
 void ClearMobileSkinLod(int vao){
+  for(auto i=mobileFanLods.begin();i!=mobileFanLods.end();){
+    if(vao<0||i->first==vao){for(auto& lod:i->second)if(lod.buffer)glDeleteBuffers(1,&lod.buffer);i=mobileFanLods.erase(i);}else ++i;
+  }
   for(auto i=mobileSkinLods.begin();i!=mobileSkinLods.end();){
     if(vao<0||std::get<0>(i->first)==vao){if(i->second.buffer)glDeleteBuffers(1,&i->second.buffer);i=mobileSkinLods.erase(i);}else ++i;
   }
@@ -721,12 +729,16 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
           (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));};
 #ifdef __ANDROID__
   window=nullptr;context=nullptr;
+  bool fourSamples=true;
   ufg::CreateMobileContext(ufg::graphicsQuality.load(),[&](int samples,bool srgb){
+    if(samples==4&&!fourSamples)return false;
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS,samples?1:0);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES,samples);
     SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE,srgb?1:0);
     window=createWindow();if(window)context=SDL_GL_CreateContext(window);
-    if(window&&context)return true;
+    if(window&&context&&samples==4)
+      fourSamples=ufg::CanTakeFourSamples(reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    if(window&&context&&(samples!=4||fourSamples))return true;
     if(context){SDL_GL_DeleteContext(context);context=nullptr;}
     if(window){SDL_DestroyWindow(window);window=nullptr;}
     return false;
@@ -980,6 +992,7 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
 void OpenGLRenderer3D::Exit() {
 #ifdef __ANDROID__
   if(pitchDetailTexture>=0){DeleteTexture(pitchDetailTexture);pitchDetailTexture=-1;}
+  if(turfMapTexture){glDeleteTextures(1,&turfMapTexture);turfMapTexture=0;}
   if(reliefTexture>=0){DeleteTexture(reliefTexture);reliefTexture=-1;}
   if(meshTexture>=0){DeleteTexture(meshTexture);meshTexture=-1;}
   if(selfShadowBuffer)glDeleteFramebuffers(1,&selfShadowBuffer);
@@ -1008,7 +1021,7 @@ void OpenGLRenderer3D::Exit() {
 #ifdef __ANDROID__
   ClearMobileSkinLod(-1);
 #endif
-  uniformCache.clear();uniformFloat3Values.clear();uniformFloatValues.clear();uniformIntValues.clear();texturePixelFormats.clear();
+  knownUniforms.clear();texturePixelFormats.clear();
   DeleteSimpleVertexBuffer(overlayBuffer);
   DeleteSimpleVertexBuffer(quadBuffer);
 
@@ -1515,6 +1528,26 @@ VertexBufferID OpenGLRenderer3D::CreateVertexBuffer(float* vertices, unsigned in
         effectiveIndices.push_back(i);
       }
     }
+#ifdef __ANDROID__
+    // 2027.62: a supporter is drawn with shared vertices, and with fewer of them from afar.
+    if(ufg::IsFanStream(vertices,verticesDataSize)){
+      const int all=int(effectiveIndices.size());
+      auto shared=ufg::BuildFanLod(vertices,verticesDataSize,effectiveIndices,0,all,0);
+      if(int(shared.indices.size())==all){
+        auto& lods=mobileFanLods[vertexArrayID];
+        for(int level=1;level<ufg::kFanLods;level++){
+          const auto lod=ufg::BuildFanLod(vertices,verticesDataSize,effectiveIndices,0,all,level);
+          if(lod.indices.empty())continue;
+          glGenBuffers(1,&lods[level].buffer);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,lods[level].buffer);
+          glBufferData(GL_ELEMENT_ARRAY_BUFFER,lod.indices.size()*sizeof(unsigned),lod.indices.data(),GL_STATIC_DRAW);
+          lods[level].count=int(lod.indices.size());lods[level].error=lod.error;
+        }
+        lods[0].count=all;
+        SDL_Log("UFG supporter: %d triangles, from afar %d, %d, %d",all/3,lods[1].count/3,lods[2].count/3,lods[3].count/3);
+        effectiveIndices.swap(shared.indices);
+      }
+    }
+#endif
     mapping.glGenBuffers(1, &iid);
     mapping.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, iid);
     mapping.glBufferData(GL_ELEMENT_ARRAY_BUFFER, effectiveIndices.size() * sizeof(unsigned int),
@@ -1739,17 +1772,19 @@ void OpenGLRenderer3D::RenderMobilePlanarShadows() {
   // With a close camera (near plane 0.3 m) 1.6 cm above the turf is below depth precision at
   // 30 m: pull the plane towards the camera in depth only.
   glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-1.f,-6.f);
-  const VertexBufferQueueEntry* lastEntry=nullptr;int boundVao=-1;
+  const VertexBufferQueueEntry* lastEntry=nullptr;int boundVao=-1,shadowLod=2;
   Matrix4 transform;
   for(const auto& chunk:mobileShadowChunks){
     if(chunk.boundVao!=boundVao){boundVao=chunk.boundVao;mapping.glBindVertexArray(boundVao);}
     if(chunk.entry!=lastEntry){
       lastEntry=chunk.entry;
+      float x=0,y=0,z=0,w=0;mobileMaterialView.MultiplyVec4(chunk.entry->position.coords[0],chunk.entry->position.coords[1],chunk.entry->position.coords[2],1,x,y,z,w);
+      shadowLod=z<-.3f&&1.85f*mobileMaterialProjection.elements[5]*.5f*context_height/-z<200.f?2:1;  // 2027.62
       transform.Construct(chunk.entry->position,ufg::MobilePlayerVisualScale(true),chunk.entry->rotation);
       SetMatrix("modelMatrix",transform);
       auto columns=chunk.entry->mobileSkinColumns;SetUniformFloat3Array(name,"skinColumns[0]",52,columns.data());
     }
-    const auto lod=mobileSkinLods.find(std::make_tuple(chunk.buffer->GetVaoID(),chunk.start*4+2,chunk.count));
+    const auto lod=mobileSkinLods.find(std::make_tuple(chunk.buffer->GetVaoID(),chunk.start*4+shadowLod,chunk.count));
     if(lod!=mobileSkinLods.end()&&lod->second.buffer){
       glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,lod->second.buffer);
       glDrawElements(GL_TRIANGLES,lod->second.count,GL_UNSIGNED_INT,nullptr);
@@ -1907,12 +1942,13 @@ void OpenGLRenderer3D::RenderVertexBuffer(
       const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,material.pitchSurface,material.crowdAtlas,material.crowdVAT,material.cutout||material.goalNet));
       if(currentShader->first==desired)return false;
       UseShader(desired);
-      SampleShading(queueEntry->mobileSkinned);
+      if(!queueEntry->mobileSkinned)SampleShading(0.f);
       if(queueEntry->mobileSkinned)BindPlayerDetail(desired);
       SetMatrix("projectionMatrix",mobileMaterialProjection);SetMatrix("viewMatrix",mobileMaterialView);
       SetUniformFloat2(desired,"pitchdetailparams",pitchDetailInvMean,80.f);
       SetUniformFloat(desired,"pitchdetailanisotropy",std::max(1.f,std::min(16.f,largest_supported_anisotropy)));
       if(material.pitchSurface){  // 2027.37 original League Soccer turf inputs
+        glActiveTexture(GL_TEXTURE0+8);glBindTexture(GL_TEXTURE_2D,turfMapTexture);glActiveTexture(GL_TEXTURE0);_cache_activeTextureUnit=0;
         SetUniformFloat3(desired,"origsunpos",ufg::origSunX.load(),ufg::origSunY.load(),ufg::origSunZ.load());
         SetUniformFloat3(desired,"origsuncolor",ufg::origSunR.load(),ufg::origSunG.load(),ufg::origSunB.load());
         SetUniformFloat(desired,"origsunradius",ufg::origSunRadius.load());
@@ -1952,6 +1988,8 @@ void OpenGLRenderer3D::RenderVertexBuffer(
 #ifdef __ANDROID__
     float eyeX=0,eyeY=0,eyeZ=0,eyeW=0;
     if(splitMobileMaterials&&queueEntry->mobileSkinned)mobileMaterialView.MultiplyVec4(queueEntry->position.coords[0],queueEntry->position.coords[1],queueEntry->position.coords[2],1,eyeX,eyeY,eyeZ,eyeW);
+    if(splitMobileMaterials&&queueEntry->mobileSkinned)
+      SampleShading(eyeZ<-.3f?1.85f*mobileMaterialProjection.elements[5]*.5f*context_height/-eyeZ:1e6f);
     // 2027: no LOD during close-ups (the intro camera flew into the line-ups and all 22
     // players popped between levels at once - a visible blink), and hysteresis per mesh so a
     // player on a threshold does not flip every frame.
@@ -2018,6 +2056,26 @@ void OpenGLRenderer3D::RenderVertexBuffer(
           if(found->second.buffer){
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,found->second.buffer);glDrawElements(GL_TRIANGLES,found->second.count,GL_UNSIGNED_INT,nullptr);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,vertexBuffer->GetElementID());recordMaterial();return;
+          }
+        }
+      }
+      if(instanceCrowd){
+        const auto fan=mobileFanLods.find(vertexBuffer->GetVaoID());
+        if(fan!=mobileFanLods.end()&&fan->second[0].count==count){
+          float nearest=1e9f;  // the nearest of them decides for all
+          for(auto i=vertexBufferQueueIter;i!=nextEntry;++i){
+            float x=0,y=0,z=0,w=0;mobileMaterialView.MultiplyVec4(i->position.coords[0],i->position.coords[1],i->position.coords[2]+1.f,1,x,y,z,w);
+            if(-z>-2.f)nearest=std::min(nearest,std::max(1.f,std::sqrt(x*x+y*y+z*z)));
+          }
+          const auto& lod=fan->second[ufg::FanLodLevel(nearest,mobileMaterialProjection.elements[5],context_height)];
+          if(lod.buffer){
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,lod.buffer);
+            if(crowdInstances>1)glDrawElementsInstanced(GL_TRIANGLES,lod.count,GL_UNSIGNED_INT,nullptr,crowdInstances);
+            else glDrawElements(GL_TRIANGLES,lod.count,GL_UNSIGNED_INT,nullptr);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,vertexBuffer->GetElementID());
+            recordMaterial();
+            if(ufg::metrics::Enabled()){ufg::metrics::Add(ufg::metrics::CrowdDraw,0);for(int i=0;i<crowdInstances;i++)ufg::metrics::Add(ufg::metrics::CrowdInstance,0);}
+            return;
           }
         }
       }
@@ -2309,6 +2367,7 @@ void OpenGLRenderer3D::RenderVertexBuffer(
   }
 #ifdef __ANDROID__
   if(splitMobileMaterials)UseShader(originalMaterialShader);
+  SampleShading(0.f);  // 2027.62: it used to stay on for the seats, the sky, the shadows and the rain
   if(materialProfile){materialProfileDone=true;for(const auto& entry:materialTimes)SDL_Log("UFG material probe %s draws=%u forcedFinishMs=%.3f",entry.first.c_str(),entry.second.second,entry.second.first/1e6);}
 #endif
 #ifdef __ANDROID__
@@ -2857,6 +2916,20 @@ void OpenGLRenderer3D::ConfigurePitchTexture(int textureID){
     mapping.glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_ANISOTROPY_EXT,std::min(16.f,largest_supported_anisotropy));
 }
 void OpenGLRenderer3D::InitializePitchDetail(){
+  {
+    const auto began=SDL_GetPerformanceCounter();
+    const auto map=ufg::turf::BuildMap();
+    glGenTextures(1,&turfMapTexture);glActiveTexture(GL_TEXTURE0+8);glBindTexture(GL_TEXTURE_2D,turfMapTexture);
+    glTexStorage2D(GL_TEXTURE_2D,8,GL_RGBA8,ufg::turf::kMapSize,ufg::turf::kMapSize);
+    glTexSubImage2D(GL_TEXTURE_2D,0,0,0,ufg::turf::kMapSize,ufg::turf::kMapSize,GL_RGBA,GL_UNSIGNED_BYTE,map.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glActiveTexture(GL_TEXTURE0);_cache_activeTextureUnit=0;
+    SDL_Log("UFG turf map: %.0f ms",1000.*double(SDL_GetPerformanceCounter()-began)/double(SDL_GetPerformanceFrequency()));
+  }
   SDL_Surface* raw=IMG_Load("media/textures/pitch/seamlessgrass08.png");
   if(!raw){SDL_LogWarn(SDL_LOG_CATEGORY_RENDER,"Pitch detail unavailable; retaining base turf");return;}
   SDL_Surface* photo=SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0);SDL_FreeSurface(raw);
@@ -2880,7 +2953,7 @@ void OpenGLRenderer3D::InitializePitchDetail(){
   }
 }
 void OpenGLRenderer3D::InitializePlayerDetail(){
-  minSampleShading=nullptr;sampleShadingOn=false;selfShadowReady=false;
+  minSampleShading=nullptr;sampleShadingOn=false;sampleShadingShare=0.f;selfShadowReady=false;
   GLint samples=0,major=0,minor=0;
   glGetIntegerv(GL_SAMPLES,&samples);glGetIntegerv(GL_MAJOR_VERSION,&major);glGetIntegerv(GL_MINOR_VERSION,&minor);
   if(samples>1&&(major*10+minor>=32||SDL_GL_ExtensionSupported("GL_OES_sample_shading"))){
@@ -3349,6 +3422,7 @@ void OpenGLRenderer3D::LoadShader(const std::string& name, const std::string& fi
     SetUniformInt(name, "map_relief", 5);
     SetUniformInt(name, "map_selfshadow", 6);
     SetUniformInt(name, "map_mesh", 7);
+    SetUniformInt(name, "map_turf", 8);
   }
   if (name == "ambient") {
     SetUniformInt("ambient", "map_albedo", 0);
@@ -3425,33 +3499,43 @@ void OpenGLRenderer3D::UseShader(const std::string& name) {
 // 2027.53: one lookup for all SetUniform*. A uniform that is absent is normal here - the specialised
 // material programs (mobile_material_shader.hpp) turn many of them into constants - so it is
 // remembered as -1 and skipped; it was reported as an error for every program at every start.
+OpenGLRenderer3D::KnownUniform& OpenGLRenderer3D::Uniform(const std::string& shaderName,
+                                                          const std::string& varName) {
+  std::uint64_t key = 1469598103934665603ull;
+  for (const char c : shaderName)
+    key = (key ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+  key = (key ^ 256u) * 1099511628211ull;
+  for (const char c : varName)
+    key = (key ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+  auto& known = knownUniforms[key];
+  if (!known.located) {
+    known.located = true;
+    const auto shader = shaders.find(shaderName);
+    assert(shader != shaders.end());
+    known.location = mapping.glGetUniformLocation(shader->second.programID, varName.c_str());
+    if (known.location == -1 && std::getenv("UFG_GL_VERBOSE"))
+      Log(e_Notice, "OpenGLRenderer3D", "Uniform",
+          "Program '" + shaderName + "' has no uniform " + varName);
+  }
+  return known;
+}
+
 GLint OpenGLRenderer3D::UniformLocation(const std::string& shaderName, const std::string& varName) {
-  const std::string key = shaderName + "_var_" + varName;
-  const auto known = uniformCache.find(key);
-  if (known != uniformCache.end())
-    return known->second;
-  const auto shader = shaders.find(shaderName);
-  assert(shader != shaders.end());
-  const GLint location = mapping.glGetUniformLocation(shader->second.programID, varName.c_str());
-  if (location == -1 && std::getenv("UFG_GL_VERBOSE"))
-    Log(e_Notice, "OpenGLRenderer3D", "UniformLocation",
-        "Program '" + shaderName + "' has no uniform " + varName);
-  uniformCache.emplace(key, location);
-  return location;
+  return Uniform(shaderName, varName).location;
 }
 
 void OpenGLRenderer3D::SetUniformInt(const std::string& shaderName, const std::string& varName,
                                      int value) {
-#ifdef __ANDROID__
-  const std::string key=shaderName+"_var_"+varName;
-  const auto previous=uniformIntValues.find(key);
-  if(previous!=uniformIntValues.end()&&previous->second==value)return;
-  uniformIntValues[key]=value;
-#endif
-  const GLint location = UniformLocation(shaderName, varName);
-  if (location == -1)
+  auto& known = Uniform(shaderName, varName);
+  if (known.location == -1)
     return;
-  mapping.glUniform1i(location, value);
+#ifdef __ANDROID__
+  if (known.sent && known.number == value)
+    return;
+  known.sent = true;
+  known.number = value;
+#endif
+  mapping.glUniform1i(known.location, value);
 }
 
 void OpenGLRenderer3D::SetUniformInt3(const std::string& shaderName, const std::string& varName,
@@ -3464,46 +3548,46 @@ void OpenGLRenderer3D::SetUniformInt3(const std::string& shaderName, const std::
 
 void OpenGLRenderer3D::SetUniformFloat(const std::string& shaderName, const std::string& varName,
                                        float value) {
-#ifdef __ANDROID__
-  const std::string key=shaderName+"_var_"+varName;
-  const auto previous=uniformFloatValues.find(key);
-  if(previous!=uniformFloatValues.end()&&previous->second==value)return;
-  uniformFloatValues[key]=value;
-#endif
-  const GLint location = UniformLocation(shaderName, varName);
-  if (location == -1)
+  auto& known = Uniform(shaderName, varName);
+  if (known.location == -1)
     return;
-  mapping.glUniform1f(location, value);
+#ifdef __ANDROID__
+  if (known.sent && known.value[0] == value)
+    return;
+  known.sent = true;
+  known.value[0] = value;
+#endif
+  mapping.glUniform1f(known.location, value);
 }
 
 void OpenGLRenderer3D::SetUniformFloat2(const std::string& shaderName, const std::string& varName,
                                         float value1, float value2) {
-#ifdef __ANDROID__
-  const std::string key=shaderName+"_var_"+varName;
-  const std::array<float,3> value={value1,value2,0.f};
-  const auto previous=uniformFloat3Values.find(key);
-  if(previous!=uniformFloat3Values.end()&&previous->second==value)return;
-  uniformFloat3Values[key]=value;
-#endif
-  const GLint location = UniformLocation(shaderName, varName);
-  if (location == -1)
+  auto& known = Uniform(shaderName, varName);
+  if (known.location == -1)
     return;
-  mapping.glUniform2f(location, value1, value2);
+#ifdef __ANDROID__
+  const std::array<float, 3> value = {value1, value2, 0.f};
+  if (known.sent && known.value == value)
+    return;
+  known.sent = true;
+  known.value = value;
+#endif
+  mapping.glUniform2f(known.location, value1, value2);
 }
 
 void OpenGLRenderer3D::SetUniformFloat3(const std::string& shaderName, const std::string& varName,
                                         float value1, float value2, float value3) {
-#ifdef __ANDROID__
-  const std::string key=shaderName+"_var_"+varName;
-  const std::array<float,3> value={value1,value2,value3};
-  const auto previous=uniformFloat3Values.find(key);
-  if(previous!=uniformFloat3Values.end() && previous->second==value)return;
-  uniformFloat3Values[key]=value;
-#endif
-  const GLint location = UniformLocation(shaderName, varName);
-  if (location == -1)
+  auto& known = Uniform(shaderName, varName);
+  if (known.location == -1)
     return;
-  mapping.glUniform3f(location, value1, value2, value3);
+#ifdef __ANDROID__
+  const std::array<float, 3> value = {value1, value2, value3};
+  if (known.sent && known.value == value)
+    return;
+  known.sent = true;
+  known.value = value;
+#endif
+  mapping.glUniform3f(known.location, value1, value2, value3);
 }
 
 void OpenGLRenderer3D::SetUniformFloat3Array(const std::string& shaderName,

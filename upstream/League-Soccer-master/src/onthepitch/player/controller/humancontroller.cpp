@@ -316,7 +316,8 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
           command.touchInfo.autoDirectionBias = 1.f;
         }
         command.touchInfo.desiredDirection = AI_GetShotDirection(
-            CastPlayer(), command.touchInfo.inputDirection, command.touchInfo.autoDirectionBias);
+            CastPlayer(), command.touchInfo.inputDirection, command.touchInfo.autoDirectionBias,
+            mobileActionSeed);
         command.touchInfo.desiredPower = clamp(pow(gaugeFactor, 0.6f), 0.01f, 1.0f);
         if (mobileAction) command.touchInfo.desiredPower = ufg::MobileShotPower(gaugeFactor);
         // 2027.56 the shot button pulled left or right: a cannon.
@@ -1357,6 +1358,10 @@ void HumanController::_AssistMobileLoft(PlayerCommand& command){
 }
 
 bool HumanController::_AssistMobilePass(PlayerCommand& command) {
+  const bool openPlay = match->IsInPlay() && !match->IsInSetPiece() && match->GetBallRetainer() != player;
+  // The long pass was lifted over the men in the way (below): it stays a high one until it is kicked.
+  if (openPlay && command.desiredFunctionType == e_FunctionType_ShortPass && (mobileActionFlags & ufg::MobileLoftFlag))
+    command.desiredFunctionType = e_FunctionType_HighPass;
   if (!mobilePassTarget || !mobilePassTarget->IsActive() || mobilePassTarget == CastPlayer() ||
       mobilePassTarget->GetTeamID() != team->GetID()) {
     mobilePassTarget = nullptr;
@@ -1390,6 +1395,8 @@ bool HumanController::_AssistMobilePass(PlayerCommand& command) {
     }
     if(!mobilePassTarget){
     float bestScore = 10000.0f;
+    const bool lofted = command.desiredFunctionType == e_FunctionType_HighPass;
+    bool lift = false;
     for (Player* candidate : teammates) {
       if (candidate == CastPlayer() || !candidate->IsActive()) continue;
       const Vector3 offset = (candidate->GetPosition() - player->GetPosition()).Get2D();
@@ -1402,10 +1409,18 @@ bool HumanController::_AssistMobilePass(PlayerCommand& command) {
       // pass was weighed at only 0.6 for a fully blocked corridor, so the ball in the stick's
       // direction went straight to the man in between); a blocked lane now costs about as much
       // as turning the pass 50 degrees away from the stick.
-      const float score = ufg::MobilePassScore(alignment, distance, mobileActionCharge, through) +
-          (through ? ufg::MobileLaneRisk(player->GetPosition(), target, opponents) * 2.3f
-                   : ufg::MobileInterceptRisk(player->GetPosition(), target, opponents) * 2.4f);  // 2027.45: x1.7 -> x2.4 with the steeper angle cost
-      if (score < bestScore) { bestScore = score; mobilePassTarget = candidate; }
+      // 2027.62: a high ball flies over the men in between; only the place where it comes down counts.
+      const float ground = lofted ? 0.f : ufg::MobileInterceptRisk(player->GetPosition(), target, opponents);
+      const float landing = lofted || (openPlay && ufg::MobileLongWish(mobileActionCharge, false) > .5f)
+                                ? ufg::MobileLandingRisk(player->GetPosition(), target, opponents) : 0.f;
+      const bool lifted = !lofted && openPlay && ufg::MobileLiftsLongPass(distance, mobileActionCharge, ground, landing);
+      const float score = ufg::MobilePassScore(alignment, distance, mobileActionCharge, false, lofted) +
+          (lofted || lifted ? ufg::MobileAirRiskCost(landing) : ufg::MobileGroundRiskCost(ground));
+      if (score < bestScore) { bestScore = score; mobilePassTarget = candidate; lift = lifted; }
+    }
+    if (lift && command.desiredFunctionType == e_FunctionType_ShortPass) {
+      mobileActionFlags |= ufg::MobileLoftFlag;
+      command.desiredFunctionType = e_FunctionType_HighPass;
     }
     }
   }

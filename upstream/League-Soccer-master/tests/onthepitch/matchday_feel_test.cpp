@@ -157,21 +157,15 @@ TEST(PresentationTest, ThePlanIsShortAndEndsBehindBlack) {
       EXPECT_LE(p.cardEnd - p.cardStart, 3000ul);
       EXPECT_LE(p.cardEnd, p.fans);
       EXPECT_LE(p.fans, p.tifo);
-      EXPECT_LE(p.tifo, p.heroes);
-      EXPECT_LT(p.heroes, p.homeLineUp);
+      EXPECT_LE(p.tifo, p.homeLineUp);
       EXPECT_LT(p.homeLineUp, p.awayLineUp);
       EXPECT_LT(p.awayLineUp, p.fade);
-      EXPECT_LT(p.end, tifo ? 33000ul : 23500ul);
+      EXPECT_LT(p.end, tifo ? 28000ul : 18500ul);
       // places taken, camera changed: both inside the black; the whistle after it has opened
       EXPECT_GE(kIntroPlaces_ms, kIntroFade_ms);
       EXPECT_LT(kIntroPlaces_ms, kIntroEnd_ms);
       EXPECT_LT(kIntroEnd_ms, kIntroFade_ms + kIntroBlack_ms);
       EXPECT_GT(kIntroWhistle_ms, kIntroOut_ms + 500);
-      unsigned long since = 0;
-      EXPECT_EQ(HeroShotAt(p.heroes - 10, fans, tifo, since), 0);
-      EXPECT_EQ(HeroShotAt(p.heroes, fans, tifo, since), 1);
-      EXPECT_EQ(HeroShotAt(p.homeLineUp - 10, fans, tifo, since), 2);
-      EXPECT_EQ(HeroShotAt(p.homeLineUp, fans, tifo, since), 0);
       // inside each shot the camera never jumps
       MatchIntroFrame last = SampleMatchIntro(p.homeLineUp, fans, tifo);
       for (unsigned long ms = p.homeLineUp + 10; ms < p.end; ms += 10) {
@@ -180,7 +174,4 @@ TEST(PresentationTest, ThePlanIsShortAndEndsBehindBlack) {
         last = f;
       }
     }
-  // the star stands outside the pitch (its half width is 36 m)
-  EXPECT_GT(HeroSpot(1).coords[1], 37.f);
-  EXPECT_GT(HeroSpot(2).coords[1], 37.f);
 }

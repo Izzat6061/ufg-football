@@ -22,7 +22,7 @@ inline blunted::Vector3 IntroOrbit(float angle, float radius, float height) {
 // picture goes to black, the teams take their places for the kick-off, and it opens again.
 struct IntroPlan {
   unsigned long cardStart, cardEnd;  // "HOME VS AWAY", over the flight
-  unsigned long fans, tifo, heroes;  // starts; an absent part has no length
+  unsigned long fans, tifo;          // starts; an absent part has no length
   unsigned long homeLineUp, awayLineUp;
   unsigned long fade, end;  // the picture starts to go / the presentation is over (black)
 };
@@ -37,8 +37,7 @@ inline IntroPlan PlanIntro(bool fans, bool tifo) {
   p.cardEnd = 3300;
   p.fans = fans ? kDescent_ms : kLongDescent_ms;
   p.tifo = TifoShotStart_ms(fans);
-  p.heroes = p.tifo + (tifo ? kTifoShotLength_ms : 0ul);
-  p.homeLineUp = p.heroes + kHeroShots_ms;
+  p.homeLineUp = p.tifo + (tifo ? kTifoShotLength_ms : 0ul);
   p.awayLineUp = p.homeLineUp + kLineUp_ms;
   p.fade = p.awayLineUp + kLineUp_ms;
   p.end = p.fade + kIntroEnd_ms;
@@ -81,37 +80,6 @@ inline MatchIntroFrame SampleTifoShot(float seconds) {
   f.fov = 52.f - 6.f * tilt - 6.5f * close;
   return f;
 }
-// 2027.55 0: no close-up now, 1 / 2: of the home / the away player. `time_ms`: since its start.
-inline int HeroShotAt(unsigned long ms, bool fans, bool tifo, unsigned long& time_ms) {
-  const unsigned long start = PlanIntro(fans, tifo).heroes;
-  if (ms < start || ms >= start + kHeroShots_ms)
-    return 0;
-  time_ms = (ms - start) % kHeroShot_ms;
-  return ms - start < kHeroShot_ms ? 1 : 2;
-}
-// 2027.56 where he stands: outside the pitch, at the touchline in front of his own supporters.
-inline blunted::Vector3 HeroSpot(int side) {
-  return blunted::Vector3(side == 1 ? -13.f : 13.f, 38.4f, 0);
-}
-// He stands at `at` and looks along `ahead`. A slow quarter-front arc at the height of his eyes,
-// from the waist to the head, closing in a little.
-inline MatchIntroFrame SampleHeroShot(const blunted::Vector3& at, const blunted::Vector3& ahead,
-                                      int side, unsigned long time_ms, float height) {
-  using blunted::Vector3;
-  MatchIntroFrame f;
-  const float t = time_ms * .001f, k = t / (kHeroShot_ms * .001f);
-  const float turn = side == 1 ? 1.f : -1.f;
-  const Vector3 look = ahead.Get2D().GetNormalized(Vector3(1, 0, 0));
-  const Vector3 from = look.GetRotated2D(turn * (.72f - .34f * k));
-  const float head = height * .93f;
-  f.eye = at.Get2D() + from * (2.55f - .35f * k) +
-          Vector3(std::sin(t * 1.0f) * .010f, 0, head - .22f + .05f * k + std::sin(t * 1.4f) * .007f);
-  // he stands off the middle of the picture, his name on the other side
-  const Vector3 across(-from.coords[1], from.coords[0], 0);
-  f.focus = at.Get2D() + across * (turn * .30f) + Vector3(0, 0, head - .20f + .03f * k);
-  f.fov = 34;
-  return f;
-}
 inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, bool tifo = false) {
   using blunted::Vector3;
   MatchIntroFrame f;
@@ -132,9 +100,9 @@ inline MatchIntroFrame SampleMatchIntro(unsigned long ms, bool fans = false, boo
   }
   if (ms < plan.tifo)
     return SampleFanShot(ms);
-  if (tifo && ms < plan.heroes)
+  if (tifo && ms < plan.homeLineUp)
     return SampleTifoShot((ms - plan.tifo) * .001f);
-  // Under the line-ups (and, without players, under their close-ups): a slow flight along the
+  // Under the line-ups: a slow flight along the
   // empty pitch towards the opposite stand, coming down from the roof.
   const float length = float(plan.end - plan.homeLineUp);
   const float k = ms > plan.homeLineUp ? std::min(1.f, float(ms - plan.homeLineUp) / length) : 0.f;

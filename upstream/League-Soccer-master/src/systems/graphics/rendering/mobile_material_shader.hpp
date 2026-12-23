@@ -73,6 +73,9 @@ inline std::string SpecializeMobileMaterial(std::string source, MaterialShader k
   replace("crowdparams.x", kind == MaterialShader::Vat     ? "2.0"
                            : kind == MaterialShader::Atlas ? "1.0"
                                                            : "0.0");
+  // 2027.62: said outright; not every compiler finds out that the lawn's branch is dead elsewhere.
+  if (kind != MaterialShader::Pitch)
+    replace("uniform float turforiginal;", "const float turforiginal=0.0;");
   if (kind != MaterialShader::Cutout)
     replace("uniform float goalnet;", "const float goalnet=0.0;");
   if (kind == MaterialShader::Static || kind == MaterialShader::Pitch || shadow || depth)

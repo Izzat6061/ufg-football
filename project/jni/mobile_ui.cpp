@@ -3201,16 +3201,8 @@ void Publish(Gui2WindowManager* manager) {
     if (match->IsMobilePreMatchPresentationActive()) {
       const IntroPlan plan = match->GetIntroPlan();
       out << ",\"introPlan\":[" << plan.cardStart << ',' << plan.cardEnd << ',' << plan.tifo << ','
-          << plan.heroes << ',' << plan.homeLineUp << ',' << plan.awayLineUp << ',' << plan.fade
+          << plan.homeLineUp << ',' << plan.awayLineUp << ',' << plan.fade
           << ']';
-    }
-    {
-      unsigned long heroTime = 0;
-      int heroSide = 0;
-      if (Player* hero = match->GetIntroHero(heroTime, heroSide))
-        out << ",\"heroId\":" << hero->GetPlayerData()->GetDatabaseID()
-            << ",\"heroSide\":" << heroSide << ",\"heroMs\":" << heroTime
-            << ",\"heroLength\":" << kHeroShot_ms;
     }
     if (match->IsTrailer() || trailerRun) {
       // The UI draws the title, the names and the emblem itself, from the time of the film.

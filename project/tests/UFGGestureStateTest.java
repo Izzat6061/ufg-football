@@ -116,11 +116,20 @@ public final class UFGGestureStateTest {
             expected |= UFGGestureState.THROUGH_FLAG;
           check(s.mask() == expected,
               "V19 both vertical directions request loft; neither is clearance");
-          check(s.actionCharge == .86f && s.actionCharge == gauge,
-              "50-120ms vertical flick power independent of hold matches visible gauge");
+          check(s.actionCharge == .62f && s.actionCharge == gauge,
+              "a 50-120ms vertical flick is the nearest high ball and matches the visible gauge");
           s.advance(1000 + ms + 49);
           check(s.mask() == 0, "gesture and all routing flags expire together");
         }
+    // 2027.62 held, the high ball goes further.
+    float nearer = 0;
+    for (int ms : new int[] {200, 300, 450, 620}) {
+      s = swipe(UFGGestureState.PASS, 0, -80);
+      s.up(1, 1000 + ms);
+      check(s.actionCharge > nearer && (s.mask() & UFGGestureState.LOFT_FLAG) != 0, "held longer, further");
+      nearer = s.actionCharge;
+    }
+    check(nearer == 1, "the furthest high ball");
     s = new UFGGestureState();
     s.down(1, UFGGestureState.CLEAR, 0, 0, 1000);
     s.up(1, 1300);
@@ -146,6 +155,12 @@ public final class UFGGestureStateTest {
     check(s.mask() == 2 && Math.abs(s.actionCharge - 120f / UFGGestureState.SHOT_FULL_MS) < .001f, "shot charge sent once");
     s.advance(1169);
     check(s.mask() == 0, "shot pulse ends");
+    // 2027.62: a thumb that rolls while it presses is no gesture: the shot stays an ordinary one.
+    for (int[] roll : new int[][] {{55, 0}, {-55, 10}, {30, -50}, {-40, 45}, {60, 50}}) {
+      s = swipe(UFGGestureState.SHOT, roll[0], roll[1]);
+      s.up(1, 1300);
+      check(s.mask() == 2, "a rolling thumb does not make a cannon, a chip or a curl");
+    }
     for (int dx : new int[] {-80, 80}) {
       s = swipe(UFGGestureState.SHOT, dx, 0);
       check(s.mode(1) == 3 && s.mask() == 0, "charged shot buffered");

@@ -154,7 +154,26 @@ public:
       player->GetTeam()->GetActivePlayers(mates);
       match->GetTeam(1 - player->GetTeamID())->GetActivePlayers(theirs);
       std::vector<Player*> open;
-      for (Player* p : mates) {
+      // 2027.62 "far": the man he means stands 24 to 50 m away and a nearer mate stands in about the
+      // same direction. The long pass (held button) and the high one (flick up) by turns.
+      static const bool far = on[0] == 'f';
+      if (far) {
+        const Vector3 me = player->GetPosition();
+        for (Player* p : mates) {
+          const Vector3 to = (p->GetPosition() - me).Get2D();
+          if (p == player || p->GetFormationEntry().role == e_PlayerRole_GK || to.GetLength() < 24.f || to.GetLength() > 50.f)
+            continue;
+          bool nearer = false;
+          for (Player* q : mates) {
+            const Vector3 at = (q->GetPosition() - me).Get2D();
+            nearer |= q != p && q != player && at.GetLength() > 5.f && at.GetLength() < 20.f &&
+                      std::fabs(at.GetAngle2D(to)) < .40f;
+          }
+          if (nearer)
+            open.push_back(p);
+        }
+        high = !high;
+      } else for (Player* p : mates) {
         const float d = (p->GetPosition() - player->GetPosition()).Get2D().GetLength();
         if (p != player && p->GetFormationEntry().role != e_PlayerRole_GK && d > 5.f && d < 32.f &&
             MobileInterceptRisk(player->GetPosition(), p->GetPosition() + p->GetMovement() * .35f, theirs) < .45f)
@@ -163,7 +182,8 @@ public:
       if (!open.empty()) {
         meant = open[std::min(size_t(u(0.f, float(open.size()))), open.size() - 1)];
         stick = (meant->GetPosition() - player->GetPosition()).Get2D().GetNormalized(stick)
-                    .GetRotated2D(u(-.21f, .21f));
+                    .GetRotated2D(far ? u(-.14f, .14f) : u(-.21f, .21f));
+        charge = !far ? .25f : high ? u(.62f, 1.f) : u(.85f, 1.f);
         pressAt = now + (early && !mine ? 0 : 110);
         if (early && !mine) {
           asked = player;
@@ -178,11 +198,14 @@ public:
       pressAt = 0;
       decide = now + 300;
     }
-    touch->SubmitSnapshot(stick.coords[0], -stick.coords[1], press ? 1u : 0u, true, .25f);
+    static const bool longer = on[0] == 'f';
+    touch->SubmitSnapshot(stick.coords[0], -stick.coords[1], !press ? 0u : longer && high ? 8u | 16384u : 1u, true, charge);
   }
+  bool high = false;
 
 private:
-  std::mt19937 rng{11};
+  std::mt19937 rng{std::getenv("UFG_SEED") ? unsigned(std::atoi(std::getenv("UFG_SEED"))) : 11u};
+  float charge = .25f;
   Player* who = nullptr;
   Vector3 stick = Vector3(1, 0, 0);
   unsigned long last = 0, decide = 0, pressAt = 0;
@@ -655,6 +678,16 @@ public:
                                        passTo->GetPosition() + passTo->GetMovement() * .35f, theirs);
         if (passDrill.meant)
           ends[passTo == passDrill.meant ? "went to the man he pointed at" : "went to another man"]++;
+        if (std::getenv("UFG_PASS_LOG") && passDrill.meant && passTo != passDrill.meant) {
+          const Vector3 to = (passDrill.meant->GetPosition() - passFrom->GetPosition()).Get2D(),
+                        lead = to + passDrill.meant->GetMovement() * .35f;
+          SDL_Log("[other] %s: meant %.1f m off %.0f deg lane %.2f landing %.2f, given %.1f m off %.0f deg lane %.2f landing %.2f",
+                  passDrill.high ? "high" : "low", to.GetLength(), std::fabs(stick.GetAngle2D(to)) * 57.3f,
+                  MobileInterceptRisk(passFrom->GetPosition(), passFrom->GetPosition() + lead, theirs),
+                  MobileLandingRisk(passFrom->GetPosition(), passFrom->GetPosition() + lead, theirs), passLength,
+                  std::fabs(stick.GetAngle2D((passTo->GetPosition() - passFrom->GetPosition()).Get2D())) * 57.3f, passRisk,
+                  MobileLandingRisk(passFrom->GetPosition(), passTo->GetPosition() + passTo->GetMovement() * .35f, theirs));
+        }
         passStick = std::fabs(stick.GetAngle2D((passTo->GetPosition() - passFrom->GetPosition()).Get2D())) * 57.3f;
       }
     } else if (passAt) {
@@ -692,7 +725,8 @@ public:
         if (std::getenv("UFG_PASS_LOG"))
           SDL_Log("[passlog] %.1f m, %.1f m/s, arrives with %.1f after %lu ms, risk %.2f, stick off %.0f, aim off %.0f%s: %s",
                   passLength, passSpeed, passLast, now - passAt, passRisk, passStick, passBent,
-                  passDrill.meant && passTo != passDrill.meant ? ", not him" : "", end);
+                  !passDrill.meant ? "" : passTo != passDrill.meant ? passDrill.high ? ", high, not him" : ", not him"
+                  : passDrill.high ? ", high" : "", end);
         ends[std::string(passLength < 15.f ? "short" : passLength < 28.f ? "middle" : "long") + " " + end]++;
         passAt = 0;
       }
