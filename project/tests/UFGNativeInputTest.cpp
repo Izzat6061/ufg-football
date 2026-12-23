@@ -42,9 +42,16 @@ int main() {
     check(!pad.GetButton(commands[i]), "release reaches the engine");
   }
   pad.Reset();
+  // 2027.60: the slide has its own bit; a shot never starts one, a slide never shoots.
+  pad.SubmitSnapshot(0, 0, 32768, true);
+  pad.Process();
+  check(pad.GetButton(e_ButtonFunction_Sliding) && !pad.GetButton(e_ButtonFunction_Shot),
+        "slide button reaches podkat command and is no shot");
+  pad.Reset();
   pad.SubmitSnapshot(0, 0, 2, true);
   pad.Process();
-  check(pad.GetButton(e_ButtonFunction_Sliding), "defensive shot slot reaches podkat command");
+  check(pad.GetButton(e_ButtonFunction_Shot) && !pad.GetButton(e_ButtonFunction_Sliding),
+        "shot button is no podkat");
   pad.Reset();
   pad.SubmitSnapshot(.8f, -.6f, 18, true);
   pad.Process();

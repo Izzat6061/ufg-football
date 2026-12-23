@@ -31,6 +31,7 @@ add_executable(gameplayfootball_math_tests
   onthepitch/laws_test.cpp
   onthepitch/wetpitch_test.cpp
   onthepitch/slidetackle_test.cpp
+  onthepitch/dribbletouch_test.cpp
   onthepitch/trailer_test.cpp
   onthepitch/sent_off_test.cpp
   onthepitch/pitch_sampling_test.cpp

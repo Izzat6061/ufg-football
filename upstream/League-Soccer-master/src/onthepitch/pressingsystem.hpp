@@ -28,6 +28,8 @@ struct PressingConfig {
   float atFeet = .95f;            // m: a ball nearer than this to the carrier is at his feet
   float atFeetHeight = .5f;       // m
   int hisBall_ms = 700;           // so long after his last touch it is still his ball
+  float ownDribble = 1.6f;        // m, and ms: a ball our own man dribbles is not at a rival's feet
+  int ownDribble_ms = 1500;
   float containDistance = 1.75f;  // m: how close the first man stands off the carrier ...
   float containSprint = 1.0f;     // m more against a man at full speed
   float laneShade = .32f;         // 0 straight between him and the goal .. 1 on the dangerous line

@@ -1097,6 +1097,15 @@ Player* AI_BallAtOpponentsFeet(Match* match, int teamID) {
   const ufg::PressingConfig& c = ufg::Pressing;
   const Vector3 ball = match->GetBall()->Predict(0);
   const unsigned long now = match->GetActualTime_ms(), touched = carrier->GetLastTouchTime_ms();
+  // HasPossession only says that he is within a metre of the ball. While our own man is dribbling
+  // it, a rival at his side does not own it (he was not even let to touch his own ball then).
+  // A ball that only bounced off him, just after the rival played it, is still the rival's.
+  Player* last = match->GetLastTouchPlayer();
+  if (last && last->GetTeamID() == teamID && last->IsActive() &&
+      (last->GetLastTouchType() != e_TouchType_Accidental || now - touched > (unsigned long)c.ownDribble_ms) &&
+      now - last->GetLastTouchTime_ms() < (unsigned long)c.ownDribble_ms &&
+      (ball.Get2D() - last->GetPosition().Get2D()).GetLength() <= c.ownDribble)
+    return nullptr;
   const bool his = carrier->HasPossession() ||
                    (match->GetLastTouchPlayer() == carrier && now - touched < (unsigned long)c.hisBall_ms);
   return his && ball.coords[2] <= c.atFeetHeight &&

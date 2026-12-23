@@ -23,6 +23,7 @@
 #include "../../AIsupport/mentalimage.hpp"
 #include "../../humanspeed.hpp"
 #include "../../match.hpp"
+#include "../../mobiledribble.hpp"
 #include "../../team.hpp"
 #include "../humanoid/humanoid_utils.hpp"
 #include "../player.hpp"
@@ -773,6 +774,22 @@ void PlayerController::_MovementCommand(PlayerCommandQueue& commandQueue, bool f
       autoVelocityFloat = through.velocity;
       autoLookDirection = (_mentalImage->GetBallPrediction(120).Get2D() - player->GetPosition())
                               .GetNormalized(through.direction);
+      autoBias = 1.0f;
+    }
+  }
+  // 2027.60: his own ball first (mobiledribble.hpp).
+  if (AI_IsTouchPlayer(CastPlayer()) && match->IsInPlay() && !match->IsInSetPiece() && !match->GetBallRetainer() &&
+      match->GetLastTouchTeamID() == team->GetID() && !CastPlayer()->TouchPending() &&
+      ((match->GetLastTouchPlayer() == player && match->GetActualTime_ms() - CastPlayer()->GetLastTouchTime_ms() < 3500) ||
+       (hasPossession && match->GetDesignatedPossessionPlayer() == player)) &&
+      match->GetBall()->Predict(0).coords[2] < .6f) {
+    const ufg::DribbleRun own = ufg::RunToOwnBall(
+        player->GetPosition(), player->GetMovement(), match->GetBall()->Predict(0), match->GetBall()->GetMovement(),
+        static_cast<HumanController*>(CastPlayer()->GetExternalController())->GetHIDevice()->GetDirection(),
+        inputVelocityFloat, CastPlayer()->GetMaxVelocity());
+    if (own.active) {
+      autoDirection = own.direction;
+      autoVelocityFloat = own.velocity;
       autoBias = 1.0f;
     }
   }

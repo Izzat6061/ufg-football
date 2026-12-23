@@ -1,6 +1,7 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "motionstats.hpp"
 #include "match.hpp"
+#include "bodycontact.hpp"
 #include "mobilecameraimpact.hpp"
 #include "mobiletraining.hpp"
 #include "mobileoffside.hpp"
@@ -3612,6 +3613,9 @@ void Match::CheckHumanoidCollision(Player* p1, Player* p2, std::vector<PlayerBou
       // divided by elements active
       p1sensitivity /= 5.0f + balanceWeight + penetrationWeight;
       p2sensitivity /= 5.0f + balanceWeight + penetrationWeight;
+      const float bump = ufg::BumpShare(p1->GetMovement(), p2->GetMovement());  // bodycontact.hpp
+      p1sensitivity *= bump;
+      p2sensitivity *= bump;
 
       float trip0threshold = 0.38f;
       float trip1threshold = 0.48f;

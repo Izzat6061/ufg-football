@@ -22,6 +22,7 @@
 #include "../../AIsupport/AIfunctions.hpp"
 #include "../../gameplaytuning.hpp"
 #include "../../match.hpp"
+#include "../../mobiledribble.hpp"
 #include "../../shotaim.hpp"
 #include "../playerbase.hpp"
 #include "animcollection.hpp"
@@ -414,6 +415,18 @@ Vector3 GetBallControlVector(Ball* ball, Player* player, const Vector3& nextStar
   if (ball->Predict(0).coords[2] < .25f)
     power *= .95f;
   Vector3 direction = toPlannedBall.GetNormalized(Vector3(0, -1, 0).GetRotated2D(nextBodyAngle));
+  float push = 0.0f;
+  if (closeTouch && ball->Predict(0).coords[2] < .25f) {  // 2027.60 (mobiledribble.hpp)
+    ufg::DribbleTouch touch;
+    touch.pace = std::min(outgoingMovement.GetLength(), spatialState.movement.GetLength() + 1.2f);
+    touch.wants = std::min(player->GetController()->GetFloatVelocity(), player->GetMaxVelocity());
+    touch.ahead = (ball->Predict(0).Get2D() - player->GetPosition()).GetDotProduct(direction);
+    touch.opponent = player->GetClosestOpponentDistance();
+    touch.skill = player->GetStat("technical_dribble") * .5f + player->GetStat("technical_ballcontrol") * .5f;
+    touch.wetness = ball->GetWeatherWetness();
+    push = ufg::DribblePush(touch);
+    power = clamp(power, push * .92f, push);
+  }
 
   // SetYellowDebugPilon(nextStartPos);
   // SetGreenDebugPilon(nextStartPos + FFO);
@@ -439,6 +452,8 @@ Vector3 GetBallControlVector(Ball* ball, Player* player, const Vector3& nextStar
       NormalizedClamp(velocity, walkVelocity,
                       sprintVelocity - 0.8f);  // this multiplier only applies to high velocities
   powerMultiplier = 1.0f * (1.0f - veloBias) + powerMultiplier * veloBias;
+  if (push > 0.0f)
+    powerMultiplier = 1.0f;  // the push is the speed the ball gets
 
   Vector3 touchVec = direction * power * powerMultiplier + Vector3(0, 0, height);
   /*

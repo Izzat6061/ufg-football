@@ -451,19 +451,37 @@ public:
       const Vector3 ball = (match->GetBall()->Predict(0) - player->GetPosition()).Get2D();
       const Vector3 rolls = match->GetBall()->GetMovement().Get2D(), run = player->GetMovement().Get2D();
       char line[160];
-      std::snprintf(line, sizeof line, "fn%2d f%2d/%2d v %.1f run/stick %+.1f ball %.2f ball/stick %+.1f rolls %.1f way %+.1f riv %.1f %c%c%c%c",
+      std::snprintf(line, sizeof line, "fn%2d f%2d/%2d v %.1f run/stick %+.1f ball %.2f ball/stick %+.1f rolls %.1f way %+.1f riv %.1f %c%c%c%c want %.1f %+.1f",
                     int(player->GetCurrentFunctionType()), player->GetFrameNum(), player->GetTouchFrame(),
                     run.GetLength(), run.GetAngle2D(stick), ball.GetLength(), ball.GetAngle2D(stick), rolls.GetLength(),
                     rolls.GetAngle2D(stick), player->GetClosestOpponentDistance(), player->HasPossession() ? 'P' : '-',
                     match->GetDesignatedPossessionPlayer() == player ? 'D' : '-', AI_UseCloseTouchControl(player) ? 'C' : '-',
-                    match->GetBestPossessionTeamID() == player->GetTeamID() ? 'T' : '-');
+                    match->GetBestPossessionTeamID() == player->GetTeamID() ? 'T' : '-',
+                    player->GetController()->GetFloatVelocity(), player->GetController()->GetDirection().GetAngle2D(stick));
+      const bool idle = start && !lost && ball.GetLength() < 1.2f && now - player->GetLastTouchTime_ms() > 700 &&
+                        player->GetCurrentFunctionType() != e_FunctionType_Trip;
+      if (idle && !idled && std::getenv("UFG_CARRY_TRAIL")) {
+        std::printf("[carryidle] %.2f m\n", ball.GetLength());
+        for (int i = 12; i < 26; i++)
+          std::printf("   %s\n", trail[(trailAt + i) % 26].c_str());
+      }
+      idled = idle;
       trail[(trailAt++) % 26] = line;
+    }
+    // How long until the ball rolls where the thumb points now.
+    if (start && !lost && turning) {
+      const Vector3 rolls = match->GetBall()->GetMovement().Get2D();
+      if (rolls.GetLength() > 1.f && std::fabs(rolls.GetAngle2D(stick)) < .3f) {
+        std::printf("[carryturn] %lu ms angle %.2f gap %.2f fast %d\n", now - turnedAt, turning, turnGap, int(fast));
+        turning = 0.f;
+      }
     }
     if (start && !lost) {
       const float v = player->GetMovement().GetLength();
       Player* rival = AI_GetClosestPlayer(match->GetTeam(1 - player->GetTeamID()), player->GetPosition(), false);
       const int c = (v < 3.8f ? 0 : v < 5.8f ? 1 : 2) * 2 + (rival && (rival->GetPosition() - player->GetPosition()).GetLength() < 3.f);
-      gapSum[c] += gapBefore, gapCount[c]++, gapFar[c] += gapBefore > 1.2f;
+      if (player->GetCurrentFunctionType() != e_FunctionType_Trip)
+        gapSum[c] += gapBefore, gapCount[c]++, gapFar[c] += gapBefore > 1.2f;
       if (player->GetLastTouchTime_ms() != touchBefore) {
         if (touchBefore)
           touches[c]++;
@@ -495,6 +513,11 @@ public:
       turnedAt = now;
       stick = Vector3(side, -.02f * player->GetPosition().coords[1], 0).GetNormalized(Vector3(side, 0, 0)).GetRotated2D(u(-.9f, .9f));
       fast = u(0.f, 1.f) < .5f;
+      if (turning)
+        std::printf("[carryturn] never angle %.2f gap %.2f fast %d\n", turning, turnGap, int(fast));
+      turning = std::fabs(match->GetBall()->GetMovement().Get2D().GetAngle2D(stick)), turnGap = gapBefore;
+      if (turning < .5f || lost)
+        turning = 0.f;
     }
     touch->SubmitSnapshot(stick.coords[0], -stick.coords[1], fast ? 16u : 0u, true, .25f);
   }
@@ -508,7 +531,8 @@ private:
   std::mt19937 rng{47};
   unsigned long start = 0, theirs = 0, turnAt = 0;
   bool fast = false;
-  float gapBefore = 0.f, wayBefore = 0.f;
+  float gapBefore = 0.f, wayBefore = 0.f, turning = 0.f, turnGap = 0.f;
+  bool idled = false;
   unsigned long turnedAt = 0, touchBefore = 0;
   double gapSum[6] = {};
   std::array<std::string, 26> trail;
