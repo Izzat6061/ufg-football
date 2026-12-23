@@ -3879,15 +3879,74 @@ final class UFGMobileScene {
     return new UFGMobileModel.Team(0, side ? model.homeTitle : model.awayTitle,
         side ? model.homeName : model.awayName, side ? model.homeLogo : model.awayLogo, "");
   }
+  int helpTab;
+  /** 2027.60: the controls as the player likes them, with a small picture of the screen. */
+  private void controlStyle() {
+    float left = w * .55f - 28, top = 170, bottom = h - 24, rowH = Math.min(70, (bottom - top - 52) / UFGControlStyle.ROWS);
+    for (int i = 0; i < UFGControlStyle.ROWS; i++) {
+      float y = top + i * rowH, rh = rowH - 8;
+      int v = UFGControlStyle.get(i), n = UFGControlStyle.NAMES[i].length;
+      line(28, y, left, rh, false, false);
+      s.rect(28, y, 5, rh, 0, UFGMenuKit.RED);
+      kit.headline(UFGControlStyle.TITLES[i], 50, y + rh / 2 + 9, 25, WHITE, left * .44f - 24);
+      float bw = 54, bx = 28 + left * .44f, vw = left - left * .44f - 2 * bw - 6;
+      for (int side = 0; side < 2; side++) {
+        float x = side == 0 ? bx : bx + bw + vw;
+        boolean can = side == 0 ? v > 0 : v < n - 1;
+        String to = i + " " + (v + (side == 0 ? -1 : 1));
+        boolean down = "local.pad".equals(pressedId) && to.equals(pressedValue);
+        kit.lean(x + 6, y + 5, bw - 12, rh - 10, !can ? 0x30ffffff : down ? 0xffff4257 : UFGMenuKit.RED);
+        kit.chevron(x + bw / 2, y + rh / 2, 9, can ? WHITE : 0x50ffffff, side == 0);
+        if (can)
+          hit("local.pad", to, x, y, bw, rh);
+      }
+      kit.headlineCenter(UFGControlStyle.NAMES[i][v], bx + bw + vw / 2, y + rh / 2 + 9, 25, MINT, vw - 10);
+    }
+    if (!UFGControlStyle.isUsual())
+      navButton("local.padUsual", "Вернуть как было", 28, bottom - 44, Math.min(330, left), 44, false);
+    // The picture: a phone screen with the stick and the buttons where they will be.
+    float px = w * .55f + 18, pw = w - px - 28, ph = Math.min(pw * .5f, bottom - top - 40), py = top + 34;
+    pw = Math.min(pw, ph * 2.1f);
+    kit.headline("ТАК БУДЕТ В МАТЧЕ", px, top + 20, 22, MINT, pw);
+    s.gradient(px, py, pw, ph, 0, 0xff2f7a3a, 0xff1f5a2b, true);
+    for (int i = 0; i < 4; i++)
+      s.rect(px + pw * i / 4, py, pw / 8, ph, 0, 0x12ffffff);
+    s.line(px + pw / 2, py, px + pw / 2, py + ph, 0x50ffffff, 1.5f);
+    s.arcFrom(px + pw / 2, py + ph / 2, ph * .2f, 0, 360, 0x50ffffff, 1.5f);
+    UFGControlLayout l = new UFGControlLayout();
+    l.size(pw, ph);
+    float k = UFGControlStyle.solid();
+    int glass = (int) (0xd0 * k) << 24, ring = (int) (0xc0 * k) << 24;
+    s.circle(px + l.stickX, py + l.stickY, l.stickRadius, (int) (0x70 * k) << 24);
+    s.circle(px + l.stickX, py + l.stickY, l.stickRadius * .58f, (int) (0xff * k) << 24 | 0xf4f6f8);
+    if (!UFGControlStyle.fixedStick())  // it comes to the thumb, anywhere on this half
+      s.stroke(px + 5, py + ph * .2f, pw * .46f, ph * .8f - 5, 8, 0x60ffffff, 1.5f);
+    String[] names = {"ПАС", "УДАР", "РАЗРЕЗ", "РЫВОК"};
+    for (int i = 0; i < 4; i++) {
+      s.circle(px + l.x[i], py + l.y[i], l.radius[i], ring | 0x285e32);
+      s.circle(px + l.x[i], py + l.y[i], l.radius[i] * .9f, glass | 0x4f9c5b);
+      kit.headlineCenter(names[i], px + l.x[i], py + l.y[i] + l.radius[i] * .16f, l.radius[i] * .5f, WHITE, l.radius[i] * 1.6f);
+    }
+    s.stroke(px, py, pw, ph, 0, 0x90ffffff, 2);
+    String note = UFGControlStyle.fixedStick() ? "Джойстик всегда на одном месте." : "Джойстик появляется под пальцем.";
+    fit(note, px, py + ph + 24, 15, 0xffc9c9d1, false, pw);
+    fit("Короткий ход — полный бег раньше, длинный — точнее шаг.", px, py + ph + 46, 15, MUTED, false, pw);
+  }
   private void help() {
+    tabs("local.helpTab", new String[] {"ЖЕСТЫ", "МОИ КНОПКИ"}, helpTab, w - 28 - Math.min(440, w * .44f), 98, Math.min(440, w * .44f), 46);
+    if (helpTab == 1) {
+      controlStyle();
+      return;
+    }
     String[][] lines = {{"ДЖОЙСТИК", "Ведение за пальцем. Отпустить — остановка."},
         {"ПАС / НАВЕС", "Касание — низом. Свайп вверх/вниз — высокий пас."},
-        {"СИЛА", "Удержание в сторону — заряд. Отпустить — удар/пас."},
-        {"УДАР", "Свайп вверх — подсечка. Вниз — кручёный удар."},
+        {"УДАР", "Держи — сильнее и выше. Вбок — «Пушка», вверх — «Парашют»."},
+        {"ЗАКРУТКА", "Удар вниз. Вниз-влево или вниз-вправо — куда закрутить."},
         {"РЫВОК", "Удержание — бег. 3 нажатия — проброс. Свайп — финт."},
-        {"ПРЕССИНГ", "Удержание — активный отбор. Свайп вбок — опека."},
-        {"ПОДКАТ", "Касание — подкат за мячом."},
-        {"СМЕНА ИГРОКА", "Касание — переключение на ближайшего игрока."},
+        {"РАЗРЕЗ", "Пас на ход: мяч летит в зону перед бегущим."},
+        {"ПРЕССИНГ", "Держи — давление, вверх — вдвоём. Вбок — опека."},
+        {"ОТБОР", "Кнопка стала оранжевой — коснись «Прессинг»."},
+        {"ПОДКАТ / СМЕНА", "Касание — подкат. «Смена» — на игрока с пунктиром."},
         {"СТАНДАРТЫ", "Пенальти/штрафной: рисуй дугу пальцем по экрану."}};
     float cw = (w - 76) / 2;
     for (int i = 0; i < lines.length; i++) {

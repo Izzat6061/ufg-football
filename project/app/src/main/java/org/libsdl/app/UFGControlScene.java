@@ -276,6 +276,9 @@ final class UFGControlScene {
           pauseHeld ? 0xffffffff : 0xff3a4250);
       return;
     }
+    UFGGameCanvas glass = s instanceof UFGGameCanvas ? (UFGGameCanvas) s : null;
+    if (glass != null)
+      glass.solid = UFGControlStyle.solid();
     float ox = state.stickActive() ? state.originX : l.stickX,
           oy = state.stickActive() ? state.originY : l.stickY;
     // 2026.21.8 joystick (eFootball idiom): dark translucent pad, large glossy white knob.
@@ -385,6 +388,8 @@ final class UFGControlScene {
           bend(s, x, y - r0 * 1.32f, r0, curl, weight);
       }
     }
+    if (glass != null)
+      glass.solid = 1;
     // 2027.11 eFootball-style top-right buttons: light, translucent rounded tiles.
     float r = l.pauseRadius;
     tile(s, l.pauseX, l.pauseY, r, pauseHeld);

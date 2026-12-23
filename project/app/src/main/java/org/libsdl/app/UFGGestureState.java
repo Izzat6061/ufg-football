@@ -223,7 +223,7 @@ final class UFGGestureState {
       return;
     if (f.action == STICK && id == stick) {
       float rawX = px - f.x, rawY = py - f.y, length = (float) Math.hypot(rawX, rawY);
-      if (length > radius * 1.10f) {
+      if (length > radius * 1.10f && !UFGControlStyle.fixedStick()) {
         float follow = (length - radius * 1.10f) / length;
         originX = f.x += rawX * follow;
         originY = f.y += rawY * follow;
@@ -235,7 +235,7 @@ final class UFGGestureState {
       }
       // A short analog range and a nearby floating base keep turns responsive.
       // Native and Canvas share the same five percent dead zone.
-      float amount = .051f + Math.min(1, (len - .05f) / .35f) * .949f;
+      float amount = .051f + Math.min(1, (len - .05f) / UFGControlStyle.travel()) * .949f;
       x = dx / len * amount;
       y = dy / len * amount;
     } else {

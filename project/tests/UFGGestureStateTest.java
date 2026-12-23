@@ -11,8 +11,54 @@ public final class UFGGestureStateTest {
     s.move(1, 500 + dx, 500 + dy, 100);
     return s;
   }
+  /** 2027.60: whatever the player chooses, every button is on the screen, apart from the others and
+   *  from the stick, and the usual choice is the layout of before. */
+  static void style() {
+    float[][] screens = {{2400, 1080}, {1280, 720}, {1600, 1200}};
+    for (float[] z : screens)
+      for (int size = 0; size < 6; size++)
+        for (int place = 0; place < 4; place++) {
+          UFGControlStyle.set(UFGControlStyle.SIZE, size);
+          UFGControlStyle.set(UFGControlStyle.PLACE, place);
+          UFGControlLayout l = new UFGControlLayout();
+          l.size(z[0], z[1]);
+          for (int i = 0; i < 4; i++) {
+            check(l.x[i] + l.radius[i] < z[0] && l.y[i] + l.radius[i] < z[1] && l.y[i] - l.radius[i] > z[1] * .1f,
+                "button on the screen");
+            check(l.x[i] - l.radius[i] * 1.32f > l.stickX + l.stickRadius, "button clear of the stick");
+            check(l.hit(l.x[i], l.y[i]) == i, "button under its own centre");
+            for (int j = 0; j < i; j++)
+              check(Math.hypot(l.x[i] - l.x[j], l.y[i] - l.y[j]) > l.radius[i] + l.radius[j], "buttons apart");
+          }
+          check(l.stickX - l.stickRadius > 0 && l.stickY + l.stickRadius < z[1], "stick on the screen");
+        }
+    UFGControlLayout l = new UFGControlLayout();
+    l.size(1280, 720);
+    float big = l.radius[1];
+    UFGControlStyle.set(UFGControlStyle.SIZE, 2);
+    UFGControlStyle.set(UFGControlStyle.PLACE, 1);
+    check(UFGControlStyle.isUsual(), "the usual controls");
+    l.size(1280, 720);
+    check(l.radius[1] < big && Math.abs(l.radius[1] - .098f * 1280 / 1.78f) < .01f, "a new setting is measured at once");
+    check(Math.abs(l.x[1] - (1280 - .19f * 1280 / 1.78f)) < .01f, "the usual place is that of before");
+    UFGControlStyle.set(UFGControlStyle.STICK, 1);
+    UFGGestureState s = new UFGGestureState();
+    s.down(1, UFGGestureState.STICK, 200, 500);
+    s.move(1, 400, 500, 100);
+    check(s.originX == 200 && s.x > .99f, "a stick in its place does not follow the thumb");
+    UFGControlStyle.set(UFGControlStyle.STICK, 0);
+    UFGControlStyle.set(UFGControlStyle.FEEL, 0);
+    s.move(1, 200 + 35, 500, 100);
+    float far = s.x;
+    UFGControlStyle.set(UFGControlStyle.FEEL, 2);
+    s.move(1, 200 + 35, 500, 100);
+    check(far < .65f && s.x > .99f, "long and short travel of the stick");
+    UFGControlStyle.set(UFGControlStyle.FEEL, 1);
+    check(UFGControlStyle.isUsual(), "as before");
+  }
   public static void main(String[] args) {
     UFGGestureState s;
+    style();
     for (int action : new int[] {UFGGestureState.PASS, UFGGestureState.THROUGH}) {
       s = new UFGGestureState();
       s.down(1, UFGGestureState.STICK, 100, 100, 900);

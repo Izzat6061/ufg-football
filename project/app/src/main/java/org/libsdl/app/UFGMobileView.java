@@ -109,6 +109,8 @@ final class UFGMobileView extends View {
       prefs.edit().putInt("fps", 60).putInt("smoothnessVersion", 30).apply();
     scene.fps = prefs.getInt("fps", 60) == 30 ? 30 : 60;
     scene.quality = Math.max(0, Math.min(2, prefs.getInt("quality", 1)));
+    for (int i = 0; i < UFGControlStyle.ROWS; i++)
+      UFGControlStyle.set(i, prefs.getInt(UFGControlStyle.KEYS[i], UFGControlStyle.usual(i)));
     scene.turf = prefs.getInt("turf", 0) == 1 ? 1 : 0;  // 2027.37
     float savedDifficulty = prefs.getFloat("difficulty", 0.25f);
     scene.difficulty = Float.isNaN(savedDifficulty) || Float.isInfinite(savedDifficulty)
@@ -405,6 +407,12 @@ final class UFGMobileView extends View {
   private void applyGraphics() {
     UFGActivity.nativeGraphics(film.fps(scene.fps), scene.quality);
     activity.updateSurfaceQuality(scene.quality, film.fps(scene.fps));
+  }
+  private void saveControls() {
+    android.content.SharedPreferences.Editor edit = activity.getSharedPreferences("ufg_mobile", 0).edit();
+    for (int i = 0; i < UFGControlStyle.ROWS; i++) edit.putInt(UFGControlStyle.KEYS[i], UFGControlStyle.get(i));
+    edit.apply();
+    controls.redrawCanvas();
   }
   private void saveGraphics() {
     activity.getSharedPreferences("ufg_mobile", 0)
@@ -928,6 +936,20 @@ final class UFGMobileView extends View {
         return;
       case "local.help":
         scene.help = true;
+        scene.helpTab = 0;
+        break;
+      case "local.helpTab":
+        scene.helpTab = "1".equals(hit.value) ? 1 : 0;
+        break;
+      case "local.pad": {  // 2027.60: one step of one setting of the controls
+        int at = hit.value.indexOf(' '), row = Integer.parseInt(hit.value.substring(0, at));
+        UFGControlStyle.set(row, Integer.parseInt(hit.value.substring(at + 1)));
+        saveControls();
+        break;
+      }
+      case "local.padUsual":
+        for (int i = 0; i < UFGControlStyle.ROWS; i++) UFGControlStyle.set(i, UFGControlStyle.usual(i));
+        saveControls();
         break;
       case "trailer":  // watch it or have it in the gallery
         scene.trailerAsk = true;

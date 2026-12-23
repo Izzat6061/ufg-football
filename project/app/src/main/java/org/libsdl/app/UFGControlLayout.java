@@ -14,22 +14,27 @@ final class UFGControlLayout {
   private static final float[] PY = {.180f, .480f, .400f, .195f};
   private static final float[] PR = {.097f, .098f, .094f, .112f};
   private float lastWidth = -1, lastHeight = -1;
+  private int style = -1;
   void size(float w, float h) {
-    if (w == lastWidth && h == lastHeight)
+    if (w == lastWidth && h == lastHeight && style == UFGControlStyle.version)
       return;
+    style = UFGControlStyle.version;
     lastWidth = w;
     lastHeight = h;
     unit = Math.max(1, Math.min(h, w / 1.78f));
-    stickRadius = .125f * unit;
-    stickX = .31f * unit;   // 2027.11: in from the edge, where the thumb rests (eFootball)
+    // 2027.60: the player's own size and place (UFGControlStyle). The cluster grows from its corner,
+    // so the buttons keep their distances and never leave the screen.
+    float k = UFGControlStyle.size(), in = UFGControlStyle.inset();
+    stickRadius = .125f * unit * (.5f + .5f * k);
+    stickX = (.31f + in) * unit;   // 2027.11: in from the edge, where the thumb rests (eFootball)
     stickY = h - .235f * unit;
     pauseRadius = .056f * unit;
     pauseX = w - .083f * unit;
     pauseY = .083f * unit;
     for (int i = 0; i < x.length; i++) {
-      x[i] = w - PX[i] * unit;
-      y[i] = h - PY[i] * unit;
-      radius[i] = PR[i] * unit;
+      x[i] = w - (PX[i] * k + in) * unit;
+      y[i] = h - (PY[i] * k + Math.max(0, in) * .5f) * unit;
+      radius[i] = PR[i] * k * unit;
     }
   }
   int hit(float px, float py) {
@@ -102,6 +107,10 @@ final class UFGControlLayout {
   boolean stickHit(float px, float py, float w, float h) {
     // 2027.19: the whole left half below the top bar (was the lower 70 % of the left 48 %).
     return px >= 0 && px < w * .50f && py > h * .18f && py <= h;
+  }
+  /** A stick that stays in its place is taken by a thumb that comes down near it. */
+  boolean fixedStickHit(float px, float py) {
+    return Math.hypot(px - stickX, py - stickY) < stickRadius * 2.1f;
   }
   float stickOriginX(float px, float w) {
     return clamp(px, stickRadius * 1.08f, w * .48f - stickRadius);

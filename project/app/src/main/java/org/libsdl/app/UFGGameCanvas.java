@@ -27,12 +27,14 @@ final class UFGGameCanvas implements UFGMobileScene.Surface {
   }
   int count, textCount;
   float dx, dy;
+  float solid = 1;  // 2027.60: how solid the buttons are (UFGControlStyle)
   void begin(float x, float y) {
     count = textCount = overflow = 0;
     full = false;
     labels.clear();
     dx = x;
     dy = y;
+    solid = 1;
   }
   private void vertex(float x, float y, int c) {
     // Whole triangles only: once a triangle no longer fits, the rest of the frame is dropped.
@@ -46,7 +48,7 @@ final class UFGGameCanvas implements UFGMobileScene.Surface {
     vertices[count++] = ((c >> 16) & 255) / 255f;
     vertices[count++] = ((c >> 8) & 255) / 255f;
     vertices[count++] = (c & 255) / 255f;
-    vertices[count++] = (c >>> 24) / 255f;
+    vertices[count++] = (c >>> 24) / 255f * solid;
   }
   private void tri(float x, float y, float xx, float yy, float xxx, float yyy, int c) {
     vertex(x, y, c);
@@ -123,7 +125,7 @@ final class UFGGameCanvas implements UFGMobileScene.Surface {
     texts[textCount++] = ((c >> 16) & 255) / 255f;
     texts[textCount++] = ((c >> 8) & 255) / 255f;
     texts[textCount++] = (c & 255) / 255f;
-    texts[textCount++] = (c >>> 24) / 255f;
+    texts[textCount++] = (c >>> 24) / 255f * (.35f + .65f * solid);
   }
   public float measure(String label, float size, boolean bold) {
     if (hostMetrics != null)

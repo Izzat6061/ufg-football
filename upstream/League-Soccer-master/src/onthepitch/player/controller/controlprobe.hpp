@@ -123,7 +123,33 @@ public:
       stick = Vector3(side, u(-.7f, .7f), 0).GetNormalized(Vector3(side, 0, 0));
     }
     last = now;
-    if (mine && !pressAt && now > decide) {
+    // 2027.60 "early": the pass to come is asked for .15 to 1.1 s before the ball is his.
+    static const bool early = on[0] == 'e';
+    bool ask = mine && now > decide;
+    if (early) {
+      const Vector3 ball = match->GetBall()->Predict(0);
+      const float away = (ball - player->GetPosition()).Get2D().GetLength(),
+                  pace = match->GetBall()->GetMovement().Get2D().GetLength();
+      const bool his = player->GetTeam()->GetMobileIncomingPlayer() == player &&
+                       match->GetLastTouchPlayer() != player && pace > 4.f;
+      const unsigned long stamp = player->GetTeam()->GetMobilePassStamp();
+      if (asked && !touched && match->GetLastTouchPlayer() == asked)
+        touched = now;
+      if (asked && (stamp != askStamp || now - askedAt > 2600 || match->GetLastTouchTeamID() != asked->GetTeamID())) {
+        const bool played = stamp != askStamp;
+        std::printf("[early] lead %.0f ms, %.1f m -> %s, %ld ms after the button, %ld ms after his first touch\n", lead, from,
+                    played ? "played" : now - askedAt > 2600 ? "LOST" : "intercepted", long(now - askedAt), touched ? long(now - touched) : -1);
+        asked = nullptr;
+      }
+      if (his && !lead0) lead0 = u(150.f, 1100.f);
+      if (!his) lead0 = 0;
+      if (his && !asked && !pressAt && away / pace * 1000.f < lead0) {
+        ask = true;
+        lead = away / pace * 1000.f;
+        from = away;
+      }
+    }
+    if (ask && !pressAt) {
       std::vector<Player*> mates, theirs;
       player->GetTeam()->GetActivePlayers(mates);
       match->GetTeam(1 - player->GetTeamID())->GetActivePlayers(theirs);
@@ -138,7 +164,13 @@ public:
         meant = open[std::min(size_t(u(0.f, float(open.size()))), open.size() - 1)];
         stick = (meant->GetPosition() - player->GetPosition()).Get2D().GetNormalized(stick)
                     .GetRotated2D(u(-.21f, .21f));
-        pressAt = now + 110;
+        pressAt = now + (early && !mine ? 0 : 110);
+        if (early && !mine) {
+          asked = player;
+          askedAt = now;
+          askStamp = player->GetTeam()->GetMobilePassStamp();
+          touched = 0;
+        }
       }
     }
     const bool press = pressAt && now >= pressAt && now < pressAt + 90;
@@ -154,6 +186,9 @@ private:
   Player* who = nullptr;
   Vector3 stick = Vector3(1, 0, 0);
   unsigned long last = 0, decide = 0, pressAt = 0;
+  Player* asked = nullptr;
+  unsigned long askedAt = 0, askStamp = 0, touched = 0;
+  float lead0 = 0, lead = 0, from = 0;
 };
 // 2027.60 UFG_THROUGH_DRILL=1: the same for the through ball: he runs at the goal, sees a mate who
 // is level with him or further up, points at him or into the space in front of him and presses

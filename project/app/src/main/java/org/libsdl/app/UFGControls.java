@@ -454,6 +454,10 @@ final class UFGControls extends View {
         int control = UFGControlLayout.action(layout.hit(x, y), defending, clearance);
         if (control >= 0) {
           state.down(id, control, x, y, now);  // 2027.16: no vibration on buttons
+        } else if (UFGControlStyle.fixedStick()) {
+          if (layout.fixedStickHit(x, y)
+              && state.down(id, UFGGestureState.STICK, layout.stickX, layout.stickY))
+            state.move(id, x, y, layout.stickRadius, now);
         } else if (layout.stickHit(x, y, width, height)
             && state.down(id, UFGGestureState.STICK, x, y)) {
           state.placeStick(x, y);
