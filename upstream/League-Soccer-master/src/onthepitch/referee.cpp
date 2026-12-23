@@ -1,5 +1,6 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "referee.hpp"
+#include "player/humanoid/humanoid_utils.hpp"
 
 #include "../main.hpp"
 #include "AIsupport/AIfunctions.hpp"
@@ -146,8 +147,14 @@ void Referee::Process() {
       for (Player* p : opponents) {
         const float d = (p->GetPosition() - victim->GetPosition()).GetLength();
         // An advantage is only given outside the box.
-        const bool usable = std::string(cardTest) != "advantage" ||
-                            std::fabs(victim->GetPosition().coords[0]) < pitchHalfW - 20.f;
+        bool usable = std::string(cardTest) != "advantage" ||
+                      std::fabs(victim->GetPosition().coords[0]) < pitchHalfW - 20.f;
+        // 2027.60: wall | indirect | penalty - as soon as he is where such a kick is given.
+        const float goalOff = (Vector3(-victim->GetTeam()->GetSide() * pitchHalfW, 0, 0) - victim->GetPosition()).GetLength();
+        if (std::string(cardTest) == "wall" || std::string(cardTest) == "indirect")
+          usable = goalOff > 19.f && goalOff < 30.f;
+        if (std::string(cardTest) == "penalty")
+          usable = goalOff < 14.f;
         if (usable && d < nearest && p->GetFormationEntry().role != e_PlayerRole_GK) {
           nearest = d;
           offender = p;
@@ -158,13 +165,19 @@ void Referee::Process() {
         const std::string kind = cardTest;
         if (kind == "second")
           offender->GiveYellowCard(match->GetActualTime_ms());
-        foul.foulType = kind == "red" ? 3 : 2;
+        foul.foulType = kind == "red" ? 3 : kind == "wall" || kind == "penalty" ? 1 : 2;
         foul.advantage = kind == "advantage";
         foul.foulPlayer = offender;
         foul.foulVictim = victim;
         foul.foulTime = match->GetActualTime_ms();
         foul.foulPosition = victim->GetPosition();
         foul.hasBeenProcessed = false;
+        if (kind == "indirect") {
+          foul.hasBeenProcessed = true;
+          foul.foulType = 0;
+          Stop(e_SetPiece_FreeKick, victim->GetTeamID(), foul.foulPosition);
+          buffer.indirect = true;
+        }
         std::printf("[card] test foul: %s\n", cardTest);
         std::fflush(stdout);
       }
@@ -326,6 +339,7 @@ void Referee::Process() {
     }
 
     CheckFoul();
+    WatchKeeper();
 
   } else {  // not in play, maybe something needs to happen?
 
@@ -335,7 +349,7 @@ void Referee::Process() {
       // 2027.52: the stop whistle is for fouls and offside (free kick / penalty) only - a ball
       // that simply went out for a throw-in, corner or goal kick is not whistled.
       if (buffer.stopTime + 300 == match->GetActualTime_ms() && buffer.endPhase == false &&
-          (buffer.desiredSetPiece == e_SetPiece_FreeKick ||
+          (buffer.desiredSetPiece == e_SetPiece_FreeKick || buffer.whistled ||
            buffer.desiredSetPiece == e_SetPiece_Penalty)) {
         Vector3 refPos(0, 0, 1.7f);
         if (match->GetOfficials() && match->GetOfficials()->GetReferee()) {
@@ -444,6 +458,8 @@ void Referee::Process() {
     // check if set piece has been taken
     if (buffer.taker->TouchAnim() && !buffer.taker->TouchPending()) {
       buffer.active = false;
+      restart.Take(buffer.desiredSetPiece, buffer.indirect, buffer.taker->GetID(), match->GetActualTime_ms());
+      buffer.indirect = buffer.whistled = false;
       match->StopSetPiece();
       match->GetTeam(0)->GetController()->PrepareSetPiece(e_SetPiece_None);
       match->GetTeam(1)->GetController()->PrepareSetPiece(e_SetPiece_None);
@@ -464,7 +480,9 @@ void Referee::Process() {
 void Referee::PrepareSetPiece(e_SetPiece setPiece) {
   // position players for set piece situation
 
-  offsidePlayers.clear();
+  for (auto& watch : offside)
+    watch.players.clear();
+  restart = {};
   match->ResetSituation(buffer.restartPos);
 
   match->GetTeam(0)->GetController()->PrepareSetPiece(setPiece, buffer.teamID);
@@ -488,16 +506,34 @@ static bool relaxTestActive() { return std::getenv("UFG_OFFSIDE_RELAX") != nullp
 void Referee::BallTouched() {
   // check for offside player receiving the ball
   if (ufg::training::IsDrill()) {  // 2027.47: no offside in training drills
-    offsidePlayers.clear();
+    for (auto& watch : offside)
+      watch.players.clear();
     return;
   }
 
   int lastTouchTeamID = match->GetLastTouchTeamID();
   if (lastTouchTeamID == -1)
     return;  // shouldn't happen really ;)
+  Player* toucher = match->GetTeam(lastTouchTeamID)->GetLastTouchPlayer();
+  const bool accidental = match->GetTeam(lastTouchTeamID)->GetLastTouchType() == e_TouchType_Accidental;
+  // 2027.60: the taker of a restart must not play the ball again before anybody else.
+  if (match->IsInPlay() && !match->IsInSetPiece() && !buffer.active && toucher &&
+      restart.Touch(toucher->GetID(), !accidental, match->GetActualTime_ms())) {
+    foul.advantage = false;
+    if (!CheckFoul()) {
+      Stop(e_SetPiece_FreeKick, 1 - lastTouchTeamID, match->GetBall()->Predict(0).Get2D());
+      buffer.indirect = true;
+      match->SpamMessage(Localization::GetInstance().Translate("ingame_double_touch"));
+    }
+    return;
+  }
+
   if (match->IsInPlay() && !match->IsInSetPiece() && buffer.active == false &&
       match->GetTeam(abs(lastTouchTeamID - 1))->GetActivePlayerCount() >
           1) {  // disable if only 1 player: that's debug mode with only keeper
+    const float offsidePassLineX = offside[lastTouchTeamID].lineX;
+    const unsigned long offsidePassTime_ms = offside[lastTouchTeamID].pass_ms;
+    auto& offsidePlayers = offside[lastTouchTeamID].players;
     std::map<Player*, Vector3>::iterator playerIter = offsidePlayers.begin();
     while (playerIter != offsidePlayers.end()) {
       if (match->GetTeam(lastTouchTeamID)->GetLastTouchPlayer() == playerIter->first) {
@@ -509,7 +545,12 @@ void Referee::BallTouched() {
           buffer.stopTime = match->GetActualTime_ms();
           buffer.prepareTime = match->GetActualTime_ms() + ufg::offside::kRestart_ms;
           buffer.startTime = buffer.prepareTime + 2000;
-          buffer.restartPos = playerIter->second;
+          // 2027.60: where he plays the ball, not where he stood when it was passed; and it is an
+          // indirect free kick.
+          buffer.restartPos = playerIter->first->GetPosition().Get2D();
+          buffer.restartPos.coords[0] = clamp(buffer.restartPos.coords[0], -pitchHalfW + .3f, pitchHalfW - .3f);
+          buffer.restartPos.coords[1] = clamp(buffer.restartPos.coords[1], -pitchHalfH + .3f, pitchHalfH - .3f);
+          buffer.indirect = true;
           buffer.teamID = abs(lastTouchTeamID - 1);
           buffer.active = true;
           match->GetMatchData()->RecordOffside(lastTouchTeamID);  // 2027.33
@@ -553,15 +594,18 @@ void Referee::BallTouched() {
     }
   }
 
-  offsidePlayers.clear();
+  offside[lastTouchTeamID].players.clear();
+  if (ufg::laws::PlayEndsOffside(accidental))
+    offside[1 - lastTouchTeamID].players.clear();
 
   if (match->IsInPlay() &&
       (buffer.active == false ||
        !IsOffsideExemptRestart(buffer.desiredSetPiece))) {
     // check for offside players at moment of touch
-    float offside = AI_GetOffsideLine(match, match->GetMentalImage(0), abs(lastTouchTeamID - 1));
-    offsidePassLineX = offside;  // 2027.52: for the call and its replay
-    offsidePassTime_ms = match->GetActualTime_ms();
+    const float line = AI_GetOffsideLine(match, match->GetMentalImage(0), abs(lastTouchTeamID - 1));
+    auto& offsidePlayers = offside[lastTouchTeamID].players;
+    offside[lastTouchTeamID].lineX = line;  // 2027.52: for the call and its replay
+    offside[lastTouchTeamID].pass_ms = match->GetActualTime_ms();
     std::vector<Player*> players;
     Team* team = match->GetTeam(lastTouchTeamID);
     match->GetTeam(lastTouchTeamID)->GetActivePlayers(players);
@@ -572,7 +616,7 @@ void Referee::BallTouched() {
         static const float relaxTest =
             std::getenv("UFG_OFFSIDE_RELAX") ? float(std::atof(std::getenv("UFG_OFFSIDE_RELAX"))) : 0.f;
         if (players.at(i)->GetPosition().coords[0] * team->GetSide() <
-            offside * team->GetSide() - 0.20 /*relax*/ + relaxTest) {
+            line * team->GetSide() - 0.20 /*relax*/ + relaxTest) {
           offsidePlayers.insert(
               std::pair<Player*, Vector3>(players.at(i), players.at(i)->GetPosition()));
         }
@@ -646,6 +690,7 @@ void Referee::TripNotice(Player* tripee, Player* tripper, int tackleType) {
     foul.foulTime = match->GetActualTime_ms();
     foul.foulPosition = tripee->GetPosition();
     foul.hasBeenProcessed = false;
+    foul.promising = IsPromisingAttack(tripee, tripper);
     // The player sees why play goes on (as broadcast football games do since FIFA 21).
     if (foul.advantage)
       match->SpamMessage(Localization::GetInstance().Translate("ingame_advantage"), 2000);
@@ -691,6 +736,7 @@ void Referee::TripNotice(Player* tripee, Player* tripper, int tackleType) {
         foul.foulTime = match->GetActualTime_ms();
         foul.foulPosition = tripee->GetPosition();
         foul.hasBeenProcessed = false;
+        foul.promising = IsPromisingAttack(tripee, tripper);
         if (severity > 1.75) {
           foul.foulType = 2;
           // Avoid letting a player awaiting a second caution keep participating.
@@ -737,6 +783,7 @@ bool Referee::CheckFoul() {
           match->GetActualTime_ms(), foul.foulTime, possessionLost);
       if (decision == GameplayTuning::AdvantageDecision::PlayedOut) {
         if(foul.foulPlayer)match->GetMatchData()->RecordRefereeFoul(foul.foulPlayer->GetTeamID(),foul.foulPlayer->GetID(),foul.foulTime);
+        CountFoul();
         PreservePendingCaution();
         foul.foulPlayer = nullptr;
         foul.foulVictim = nullptr;
@@ -773,6 +820,20 @@ bool Referee::CheckFoul() {
     }
   }
   if (foul.foulType != 0 && foul.advantage == false && !foul.hasBeenProcessed) {
+    // 2027.60: a caution also for stopping a promising attack (in the box the penalty is enough)
+    // and for the third foul of the same man.
+    CountFoul();
+    const char* reason = nullptr;
+    if (foul.foulType == 1 && foul.foulPlayer) {
+      if (foul.promising && !penalty)
+        reason = "ingame_foul_tactical";
+      else if (foulCount[foul.foulPlayer] >= ufg::laws::kPersistentFouls)
+        reason = "ingame_foul_persistent";
+      if (reason) {
+        foul.foulType = 2;
+        foulCount[foul.foulPlayer] = 0;
+      }
+    }
     if(foul.foulPlayer)match->GetMatchData()->RecordRefereeFoul(foul.foulPlayer->GetTeamID(),foul.foulPlayer->GetID(),foul.foulTime);
     match->StopPlay();
     if (!penalty) {
@@ -799,11 +860,16 @@ bool Referee::CheckFoul() {
         !foul.foulPlayer->GetPlayerData()->GetLastName().empty())
       spamMessage += " - " + foul.foulPlayer->GetPlayerData()->GetLastName();
     spamMessage += "!";
+    if (reason)
+      spamMessage += " " + Localization::GetInstance().Translate(reason);
     // 2027.53: the banner here is the foul only. The card is booked and announced when the referee
     // holds it up (ProcessCards), not seconds before he gets there.
     if (foul.foulType >= 2)
       QueueCard(foul.foulPlayer, foul.foulType == 3);
     match->SpamMessage(spamMessage);
+    if (ufg::shotstats::Enabled())
+      std::printf("[law] t=%lu foul type %d %s%s\n", match->GetActualTime_ms(), foul.foulType, reason ? reason : "",
+                  penalty ? " PENALTY" : "");
 
     foul.hasBeenProcessed = true;
 
@@ -811,6 +877,84 @@ bool Referee::CheckFoul() {
   }
 
   return false;
+}
+
+void Referee::Stop(e_SetPiece restart, int teamID, const Vector3& at, unsigned long prepare_ms) {
+  match->StopPlay();
+  buffer.desiredSetPiece = restart;
+  buffer.stopTime = match->GetActualTime_ms();
+  buffer.prepareTime = buffer.stopTime + prepare_ms;
+  buffer.startTime = buffer.prepareTime + 2000;
+  buffer.teamID = teamID;
+  buffer.restartPos = Vector3(clamp(at.coords[0], -pitchHalfW, pitchHalfW), clamp(at.coords[1], -pitchHalfH, pitchHalfH), 0);
+  buffer.indirect = buffer.whistled = false;
+  if (restart == e_SetPiece_FreeKick) {
+    // In the goal area of the others he goes back to its line.
+    const bool attacking = buffer.restartPos.coords[0] * match->GetTeam(1 - teamID)->GetSide() > 0;
+    buffer.restartPos.coords[0] = ufg::laws::FreeKickX(buffer.restartPos.coords[0],
+                                                       buffer.restartPos.coords[1], pitchHalfW, attacking);
+  }
+  buffer.active = true;
+  if (ufg::shotstats::Enabled())
+    std::printf("[law] t=%lu restart %d for team %d at %.1f %.1f\n", match->GetActualTime_ms(), int(restart), teamID,
+                buffer.restartPos.coords[0], buffer.restartPos.coords[1]);
+}
+
+ufg::laws::GoalCall Referee::JudgeGoal(int conceding) const {
+  const bool own = restart.straight && match->GetPlayer(restart.taker)->GetTeamID() == conceding;
+  return ufg::laws::JudgeGoal(restart.straight, restart.kind, restart.indirect, own);
+}
+
+void Referee::WatchKeeper() {
+  Player* holder = match->IsInPlay() && !match->IsInSetPiece() ? match->GetBallRetainer() : nullptr;
+  if (!holder || holder->GetFormationEntry().role != e_PlayerRole_GK) {
+    keeperHolding = nullptr;
+    return;
+  }
+  const unsigned long now = match->GetActualTime_ms();
+  if (holder != keeperHolding) {
+    keeperHolding = holder;
+    keeperSince_ms = now;
+    keeperCount = 0;
+  }
+  const unsigned long held = now - keeperSince_ms;
+  const int count = ufg::laws::KeeperCount(held);
+  if (count && count != keeperCount && holder->GetTeam()->IsHumanControlled(holder->GetID()))
+    match->SpamMessage(Localization::GetInstance().Translate("ingame_keeper_count") + " " +
+                           std::to_string(count), 1100);
+  keeperCount = count;
+  if (held < ufg::laws::kKeeperHold_ms || (holder->TouchAnim() && holder->TouchPending()))
+    return;  // (his throw is on its way)
+  keeperHolding = nullptr;
+  const int team = holder->GetTeamID();
+  const float y = holder->GetPosition().coords[1] < 0 ? -pitchHalfH : pitchHalfH;
+  Stop(e_SetPiece_Corner, 1 - team, Vector3(pitchHalfW * holder->GetTeam()->GetSide(), y, 0));
+  buffer.whistled = true;
+  match->GetMatchData()->RecordCorner(1 - team);
+  match->SpamMessage(Localization::GetInstance().Translate("ingame_keeper_time"), 3000);
+}
+
+bool Referee::IsPromisingAttack(Player* victim, Player* tripper) const {
+  const float toward = -victim->GetTeam()->GetSide();
+  const Vector3 at = victim->GetPosition();
+  ufg::laws::AttackFacts facts;
+  facts.towardGoal_mps = victim->GetMovement().coords[0] * toward;
+  facts.beyondHalfway_m = at.coords[0] * toward;
+  facts.ball_m = (match->GetBall()->Predict(0) - at).Get2D().GetLength();
+  facts.covering = 0;
+  for (const auto& d : tripper->GetTeam()->GetAllPlayers()) {
+    if (!d->IsActive() || d.get() == tripper || d->GetFormationEntry().role == e_PlayerRole_GK)
+      continue;
+    const Vector3 p = d->GetPosition();
+    if ((p.coords[0] - at.coords[0]) * toward > 0.f && std::fabs(p.coords[1] - at.coords[1]) < 18.f)
+      facts.covering++;
+  }
+  return ufg::laws::StopsPromisingAttack(facts);
+}
+
+void Referee::CountFoul() {
+  if (foul.foulPlayer)
+    foulCount[foul.foulPlayer]++;
 }
 
 void Referee::PreservePendingCaution() {
@@ -1084,7 +1228,9 @@ bool Referee::ProcessTrainingDrill() {
   // Free kick / penalty (swipe) and corners (match controls) run the set-piece loop.
   const bool swipe = tr::IsSetPieceLoop();
   const float toward = TrainingToward(match), goalX = pitchHalfW * toward;
-  offsidePlayers.clear();
+  for (auto& watch : offside)
+    watch.players.clear();
+  restart = {};
   foul.foulPlayer = nullptr;
   foul.foulType = 0;
   foul.advantage = false;

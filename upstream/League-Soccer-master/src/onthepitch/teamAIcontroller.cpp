@@ -900,7 +900,10 @@ void TeamAIController::PrepareSetPiece(e_SetPiece setPiece, int takerTeamID) {
   auto iter = players.begin();
   while (iter != players.end()) {
     if ((*iter)->GetFormationEntry().role == e_PlayerRole_GK) {
-      (*iter)->ResetPosition(Vector3(pitchHalfW * team->GetSide() * 0.98, 0, 0),
+      // 2027.60: at a penalty he stands on his line until it is taken.
+      const bool onLine = setPiece == e_SetPiece_Penalty && takerTeamID != team->GetID();
+      (*iter)->ResetPosition(Vector3(onLine ? (pitchHalfW - .15f) * team->GetSide()
+                                            : pitchHalfW * team->GetSide() * 0.98f, 0, 0),
                              match->GetBall()->Predict(0).Get2D());
       iter = players.erase(iter);
     } else {
@@ -1135,7 +1138,22 @@ void TeamAIController::PrepareSetPiece(e_SetPiece setPiece, int takerTeamID) {
           (match->GetBall()->Predict(0).Get2D() - Vector3(team->GetSide() * pitchHalfW, 0, 0))
                   .GetLength() < 40.0) {
         std::vector<Player*> result;
+#ifdef __ANDROID__
+        // 2027.60: the wall of the training ground in the match as well: two to five men by distance
+        // and angle, shoulder to shoulder, before the near post.
+        const Vector3 ball2 = match->GetBall()->Predict(0).Get2D();
+        const float ownGoalX = team->GetSide() * pitchHalfW;
+        AI_GetClosestPlayers(team, ball2, false, result,
+                             ufg::training::WallSize(ball2.coords[0], ball2.coords[1], ownGoalX));
+        std::array<float, 10> wall{};
+        const int n = ufg::training::WallPositions(ball2.coords[0], ball2.coords[1], ownGoalX,
+                                                   goalHalfWidth, int(result.size()), wall);
+        for (int i = 0; i < n && i < int(result.size()); i++)
+          result.at(i)->ResetPosition(Vector3(wall[i * 2], wall[i * 2 + 1], 0), ball2);
+        result.clear();
+#else
         AI_GetClosestPlayers(team, match->GetBall()->Predict(0).Get2D(), false, result, 3);
+#endif
         for (unsigned int i = 0; i < result.size(); i++) {
           Vector3 toGoal =
               (Vector3(team->GetSide() * pitchHalfW, 0, 0) - match->GetBall()->Predict(0).Get2D())
@@ -1278,7 +1296,7 @@ void TeamAIController::PrepareSetPiece(e_SetPiece setPiece, int takerTeamID) {
   // keep distance from ball
   float minDistance = 2.0;
   if (!isTakerTeam)
-    minDistance = 5.0;
+    minDistance = setPiece == e_SetPiece_Corner ? 9.15f : 5.0f;  // 2027.60: 9.15 m from a corner too
 #ifdef __ANDROID__
   // 2027.47 training: nobody but the taker near the ball, so the touch player always has the
   // taker and the run-up is free.

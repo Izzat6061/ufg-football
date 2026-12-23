@@ -15,7 +15,8 @@ namespace ufg {
 // From this distance a keeper throws one-handed (about the edge of the box and beyond).
 inline constexpr float kKeeperOneHandThrowDistance = 18.0f;
 // The human may hold the ball this long; then the CPU distributes it (no time-wasting stall).
-inline constexpr unsigned long kKeeperHumanHold_ms = 8000;
+// 2027.60: he may do so until the referee has counted his eight seconds (laws.hpp).
+inline constexpr unsigned long kKeeperHumanHold_ms = 12000;
 
 // Value of the clip variable specialvar1 the throw is selected by: 0 = two-handed (engine
 // clips, no specialvar1), 1 = one-handed overarm (ufg_cmu_gk_throw_*.anim).

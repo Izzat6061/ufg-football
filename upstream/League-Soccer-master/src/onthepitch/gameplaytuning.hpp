@@ -56,9 +56,16 @@ inline ContactCall JudgeContact(const ContactFacts& c) {
   // Who initiated: brushing an opponent while dribbling or jostling is normal football.
   // Require a clear reckless approach and speed advantage before whistling a foul.
   const float initiative = c.tripperApproach - std::max(0.0f, c.victimApproach);
+  const bool behind = c.fromBehind > .48f;
+  // 2027.60: a tackle, or a run into a man's back, needs less to be one.
+  const bool missedBall = !c.tripperPlayedBall && c.victimBallDistance < 1.2f;
+  const bool lateTackle = c.tackling && missedBall && c.tripperApproach > 2.8f && initiative > 2.2f;
+  const bool inTheBack = behind && missedBall && c.tripperApproach > 3.3f && initiative > 3.f;
+  if (lateTackle || inTheBack)
+    return behind && c.tripperApproach > 6.2f && c.fromBehind > .65f ? ContactCall::Caution
+                                                                     : ContactCall::Foul;
   if (c.tripperApproach < 3.8f || initiative < 2.2f)
     return ContactCall::PlayOn;
-  const bool behind = c.fromBehind > .48f;
   const bool sideOn = c.fromBehind > -.30f;
   // Ball played cleanly: always fair unless an extreme lunge straight through the back at sprint pace.
   if (c.tripperPlayedBall && !(behind && c.fromBehind > .72f && c.tripperApproach > 6.5f))
@@ -68,6 +75,10 @@ inline ContactCall JudgeContact(const ContactFacts& c) {
     return c.tripperApproach > 6.2f && c.fromBehind > .65f && !c.tripperPlayedBall ? ContactCall::Caution
                                                                                    : ContactCall::Foul;
   }
+  // 2027.60: so is a run into his side at full speed (he does not come to meet it), also when he
+  // only stumbles. In twelve minutes of play there had been no foul at all.
+  if (sideOn && c.tripperApproach > 4.9f && initiative > 4.f)
+    return ContactCall::Foul;
   // Shoulder-to-shoulder and side-on standing tackles are allowed unless it is a clear hard knockdown.
   if (sideOn && c.hardKnock && c.tripperApproach > 4.6f && initiative > 2.8f)
     return ContactCall::Foul;

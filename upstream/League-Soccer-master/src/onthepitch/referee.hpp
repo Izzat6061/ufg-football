@@ -10,6 +10,7 @@
 #include "pendingcautions.hpp"
 #include "scene/objects/sound.hpp"
 #include "scene/scene3d/scene3d.hpp"
+#include "laws.hpp"
 
 using namespace blunted;
 
@@ -25,6 +26,8 @@ struct RefereeBuffer {
   Vector3 restartPos;
   Player* taker;
   bool endPhase;
+  bool indirect = false;   // 2027.60: a free kick nobody may score from straight
+  bool whistled = false;   // a restart that is whistled for although it is no free kick
 };
 
 struct Foul {
@@ -35,6 +38,7 @@ struct Foul {
   unsigned long foulTime;
   Vector3 foulPosition;
   bool hasBeenProcessed;
+  bool promising = false;  // 2027.60: it stopped a promising attack
 };
 
 class Referee {
@@ -65,6 +69,8 @@ public:
   Player* GetCardOffender() { return cards.Active() ? cardOffender : nullptr; }
   bool CardShowPending() const { return cards.Active() || !cardJobs.empty(); }
   int GetCardInHand() const { return cardInHand.load(); }
+  // 2027.60: may the ball that has just gone into the goal of team `conceding` count (laws.hpp)?
+  ufg::laws::GoalCall JudgeGoal(int conceding) const;
   // The final whistle has gone and the score stands, although the result page is not up yet.
   bool IsResultFinal() const;
   // 2027.44: the assistant on this touchline (sign of his y) has his flag up for an offside.
@@ -80,15 +86,29 @@ protected:
   int afterSetPieceRelaxTime_ms;  // throw-ins cause immediate new throw-ins, because ball is still
                                   // outside the lines at the moment of throwing ;)
 
-  std::map<Player*, Vector3> offsidePlayers;  // player, position at time of touch
+  // 2027.60: one for each team; a ball that bounces off a defender leaves the attackers' alone.
+  struct OffsideWatch {
+    std::map<Player*, Vector3> players;  // player, position at time of touch
+    float lineX = 0.f;                   // 2027.52: defenders' line at the last pass
+    unsigned long pass_ms = 0;
+  };
+  OffsideWatch offside[2];
+  ufg::laws::LiveRestart restart;
+  std::map<Player*, int> foulCount;  // for repeated fouls
+  Player* keeperHolding = nullptr;
+  unsigned long keeperSince_ms = 0;
+  int keeperCount = 0;
+  void WatchKeeper();
+  // Stops the play for a restart of `teamID` at `at`.
+  void Stop(e_SetPiece restart, int teamID, const Vector3& at, unsigned long prepare_ms = 2000);
+  bool IsPromisingAttack(Player* victim, Player* tripper) const;
+  void CountFoul();
 
   Foul foul;
   PendingCautions<Player> pendingCautions;
   bool periodWhistle = false;  // 2027.31: the current stoppage is a half/full-time whistle
   int offsideFlagSide = 0;              // 2027.44: -1 / +1 touchline of the assistant flagging
   unsigned long offsideFlagUntil_ms = 0;
-  float offsidePassLineX = 0.f;           // 2027.52: defenders' line at the last pass
-  unsigned long offsidePassTime_ms = 0;
 
   static constexpr unsigned long kNever = ~0UL;
   unsigned long preparedStop_ms = kNever;  // stopTime of the stoppage already prepared / started

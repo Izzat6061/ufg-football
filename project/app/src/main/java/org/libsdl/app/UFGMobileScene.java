@@ -3836,9 +3836,11 @@ final class UFGMobileScene {
         kit.headline("ОФСАЙД", x + 66, top + 27, 25, WHITE, 160);
         txt("Положение вне игры", x + 64, top + 44, 13, MUTED, false);
       } else {
-        kit.leanShade(x + 5, top, 348, 44, 0xf0222229, 0xf00c0c10, true);
+        // 2027.60: as wide as the referee's words need (they give the reason of a call too).
+        float room = Math.min(w * .5f, Math.max(308, s.measure(model.matchMessage, 18, true) + 4));
+        kit.leanShade(x + 5, top, room + 40, 44, 0xf0222229, 0xf00c0c10, true);
         kit.lean(x + 5, top, 6, 44, UFGMenuKit.RED);
-        fit(model.matchMessage, x + 26, top + 28, 18, WHITE, true, 308);
+        fit(model.matchMessage, x + 26, top + 28, 18, WHITE, true, room);
       }
     }
   }

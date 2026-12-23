@@ -1997,6 +1997,13 @@ void Match::Process() {
       ballIsInGoal = true;
     if (t2goal)
       ballIsInGoal = true;
+    // 2027.60: straight from a throw-in or an indirect free kick, or from a restart into the own
+    // goal, it does not count: the ball has gone out over the goal line (Referee::Process).
+    if ((t1goal || t2goal) && IsInPlay() && !ufg::training::IsDrill() &&
+        referee->JudgeGoal(t1goal ? 0 : 1) != ufg::laws::GoalCall::Goal) {
+      t1goal = t2goal = false;
+      SpamMessage(Localization::GetInstance().Translate("ingame_no_goal"), 3000);
+    }
     // 2027.47: a goal in a training drill is counted by the drill director (referee.cpp) - no
     // score, celebration, replay or kick-off.
     if (IsInPlay() && !ufg::training::IsDrill()) {
