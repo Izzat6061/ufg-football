@@ -11,6 +11,7 @@ constexpr unsigned MobileBendLeftFlag = MobileThroughFlag, MobileBendRightFlag =
 constexpr unsigned MobileFullCurlFlag = MobileLoftFlag;
 // 2027.47: a penalty / free kick drawn with the swipe; the kick's touch frame applies its flight.
 constexpr unsigned MobileSwipeShotFlag = 1u << 24;
+constexpr unsigned MobileSlideFlag = 32768;  // 2027.60: a tap of the sliding tackle
 constexpr unsigned MobilePassFlags =
     MobileThroughFlag | MobileClearFlag | MobileDrivenFlag | MobileLoftFlag | MobilePowerShotFlag;
 }

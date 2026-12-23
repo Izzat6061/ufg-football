@@ -4,12 +4,12 @@ package org.libsdl.app;
 /** Bounded pointer ownership and directional gestures; gameplay remains native. */
 final class UFGGestureState {
   static final int PASS = 0, SHOT = 1, THROUGH = 2, SPRINT = 3, PRESS = 4, STICK = 5, SWITCH = 6,
-                   DASH_PRESS = 7, MATCHUP = 8, CLEAR = 9;
+                   DASH_PRESS = 7, MATCHUP = 8, CLEAR = 9, SLIDE = 10;
   static final long PULSE_MS = 48;
   static final int THROUGH_FLAG = 1024, CLEAR_FLAG = 2048, DRIVEN_FLAG = 4096, LOFT_FLAG = 16384,
-                   CANNON_FLAG = 8192;
+                   CANNON_FLAG = 8192, SLIDE_FLAG = 32768;
   private static final int PASS_FLAGS = THROUGH_FLAG | CLEAR_FLAG | DRIVEN_FLAG | LOFT_FLAG | CANNON_FLAG;
-  private static final int[] MASK = {1, 2, 4, 16, 512, 0, 32, 528, 128, 8};
+  private static final int[] MASK = {1, 2, 4, 16, 512, 0, 32, 528, 128, 8, 0};
   private static final class Finger {
     int id = -1, action, mask, mode;
     float x, y;
@@ -148,7 +148,7 @@ final class UFGGestureState {
     return down(id, action, px, py, 0);
   }
   boolean down(int id, int action, float px, float py, long now) {
-    if (id < 0 || action < 0 || action > CLEAR || find(id) != null || !finite(px) || !finite(py)
+    if (id < 0 || action < 0 || action > SLIDE || find(id) != null || !finite(px) || !finite(py)
         || (action == STICK && stick != -1))
       return false;
     for (Finger f : fingers)
@@ -170,6 +170,10 @@ final class UFGGestureState {
         }
         if (attack(action))
           pulse &= ~(15 | 32 | 128 | PASS_FLAGS);
+        // 2027.60: the sliding tackle goes off as the thumb comes down (it waited for the thumb to
+        // leave the button), with a bit of its own: never a shot when the ball has just been won.
+        if (action == SLIDE)
+          addPulse(SLIDE_FLAG, now, PULSE_MS);
         // Classic tap/flick: resolve once on lift, without a charge delay.
         // This prevents a ground pass firing before a loft gesture exists.
         return true;

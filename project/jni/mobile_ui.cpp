@@ -2815,7 +2815,7 @@ void Publish(Gui2WindowManager* manager) {
   pressureHelper = -1;
   pressureMode = 0;
   nextDefender = -1;
-  tackleReady = false;
+  tackleReady = slideReady = false;
   markerBreath = 1.f;
   if (interactive) {
     const int possession = match->GetBestPossessionTeamID();
@@ -2839,6 +2839,7 @@ void Publish(Gui2WindowManager* manager) {
       if (mobileDefending.load() && match->IsInPlay() && !match->IsInSetPiece()) {
         nextDefender = controller->GetPressPicture().next;
         tackleReady = touchGamer->GetHumanController()->TackleInReach();
+        slideReady = !tackleReady && touchGamer->GetHumanController()->SlideInReach();
       }
       markerBreath = selected->GetBreath();
     }

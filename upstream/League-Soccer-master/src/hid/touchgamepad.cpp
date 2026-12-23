@@ -43,7 +43,7 @@ void TouchGamepad::SubmitSnapshot(float x, float y, unsigned int buttons, bool g
     next[e_ButtonFunction_ShortPass] = buttons & 1;
     next[e_ButtonFunction_Pressure] = (buttons & 1) || (buttons & 512);
     next[e_ButtonFunction_Shot] = buttons & 2;
-    next[e_ButtonFunction_Sliding] = buttons & 2;
+    next[e_ButtonFunction_Sliding] = buttons & ufg::MobileSlideFlag;  // 2027.60: its own, never a shot
     next[e_ButtonFunction_LongPass] = buttons & 4;
     next[e_ButtonFunction_KeeperRush] = buttons & 4;
     next[e_ButtonFunction_HighPass] = buttons & 8;

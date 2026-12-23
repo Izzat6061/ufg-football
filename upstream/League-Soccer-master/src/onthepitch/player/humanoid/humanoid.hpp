@@ -23,6 +23,7 @@ public:
 
   virtual void Process();
   void SlipOnWetGrass();
+  void PlaySlideContact();
 
   virtual void CalculateGeomOffsets();
 
@@ -37,6 +38,10 @@ public:
   virtual void ResetSituation(const Vector3& focusPos);
 
 protected:
+  bool SlideMayStart() const;
+  bool slidePlayed = false;  // 2027.60: the leg of this slide has met the ball
+  float slideSteer = 0.f;    // m he may still move over to meet it
+  void SteerSlide(std::vector<Vector3>& path, const Vector3& from, const Vector3& way, int frame);
   bool MobileMovementRetarget() const; // UFG_MOBILE_RETARGET_DECL
   bool MobileRecoveryKickReady() const;
   bool MobileTouchRetarget() const;

@@ -298,7 +298,7 @@ public:
       ours = now;
     if (!lost)
       ours = 0;
-    if (start && ours && now - ours > 700)
+    if (start && ours && now - ours > (mode[0] == 'w' || mode[0] == 'l' ? 3000u : 700u))
       End("won", now);
     else if (start && now - start > 15000)
       End("time", now);
@@ -322,6 +322,8 @@ public:
     }
     unsigned mask = 0;
     Vector3 stick(0);
+    if (mode[0] == 'w' || mode[0] == 'l')
+      WatchSlide(match, player, now);
     if (theirs) {
       const Vector3 to = (carrier->GetPosition() + carrier->GetMovement() * .25f - player->GetPosition()).Get2D();
       if (now > errorAt) {
@@ -347,6 +349,18 @@ public:
         if (now >= tapAt && now < tapAt + 60)
           mask &= ~512u;
       }
+      // 2027.60 "wild": slides at any ball within three metres; "light": when the button lights up.
+      if (mode[0] == 'w' || mode[0] == 'l') {
+        auto* thumb = dynamic_cast<HumanController*>(player->GetExternalController());
+        const bool go = mode[0] == 'w' ? gap < 3.f && gap > 1.f : thumb && thumb->SlideInReach();
+        if (go && !slider && now > slideAt + 2200)
+          slideAt = now + 200;
+        if (now >= slideAt && now < slideAt + 50) {
+          mask = 32768;
+          if (!slider)
+            slider = player, slideVictim = carrier, slideTap = now, slideBegan = slideBall = 0;
+        }
+      }
       // Too far away for a while: the Switch button.
       if (to.GetLength() < 9.f)
         far = 0;
@@ -359,6 +373,37 @@ public:
   }
 
 private:
+  // From the tap to the slide, to the ball, and until he is on his feet and runs again.
+  void WatchSlide(Match* match, Player* player, unsigned long now) {
+    if (!slider)
+      return;
+    const auto doing = slider->GetCurrentFunctionType();
+    if (!slideBegan && doing == e_FunctionType_Sliding)
+      slideBegan = now;
+    if (slideBegan && !slideBall && match->GetLastTouchPlayer() == slider &&
+        slider->GetLastTouchTime_ms() >= slideBegan)
+      slideBall = now, slideNext = 0;
+    Player* by = match->GetLastTouchPlayer();
+    if (slideBall && !slideNext && by && by != slider) {
+      slideNext = now;
+      ((by->GetTeamID() == slider->GetTeamID()) ? nextOurs : nextTheirs)++;
+      std::printf("[slnext] %s %lu ms %s ball %.1f m off, fn %d\n", by->GetTeamID() == slider->GetTeamID() ? "ours" : "theirs",
+                  now - slideBall, by == slideVictim ? "same" : "other",
+                  (match->GetBall()->Predict(0) - slider->GetPosition()).Get2D().GetLength(), int(by->GetCurrentFunctionType()));
+    }
+    const bool up = slideBegan && doing == e_FunctionType_Movement && now - slideBegan > 650 &&
+                    slider->GetMovement().GetLength() > 1.5f;
+    if (up || (!slideBegan && now - slideTap > 700)) {
+      std::printf("[slide] began %ld ball %ld up %ld mine %d\n", slideBegan ? long(slideBegan - slideTap) : -1L,
+                  slideBall ? long(slideBall - slideBegan) : -1L, slideBegan ? long(now - slideBegan) : -1L,
+                  match->GetLastTouchTeamID() == slider->GetTeamID());
+      slider = nullptr;
+    }
+  }
+  Player *slider = nullptr, *slideVictim = nullptr;
+  unsigned long slideNext = 0;
+  int nextOurs = 0, nextTheirs = 0;
+  unsigned long slideAt = 0, slideTap = 0, slideBegan = 0, slideBall = 0;
   void End(const char* how, unsigned long now) {
     std::printf("[def] %s %lu ms, near %d goalside %d\n", how, now - start, near, goalSide);
     start = 0;
@@ -393,9 +438,43 @@ public:
       theirs = now;
       Player* by = match->GetLastTouchPlayer();
       if (by && by->GetTeamID() != player->GetTeamID())
-        std::printf("[carryloss] fn %d, ball %.2f m from the dribbler before, type %d\n", int(by->GetCurrentFunctionType()), gapBefore, int(by->GetLastTouchType()));
+        std::printf("[carryloss] fn %d ball %.2f since %ld speed %.1f fast %d turned %.2f after %ld slow %d\n",
+                    int(by->GetCurrentFunctionType()), gapBefore, long(now - player->GetLastTouchTime_ms()),
+                    player->GetMovement().GetLength(), int(fast), wayBefore, long(now - turnedAt), 0);
+        if (std::getenv("UFG_CARRY_TRAIL"))
+          for (int i = 0; i < 26; i++)
+            std::printf("   %s\n", trail[(trailAt + i) % 26].c_str());
     }
     gapBefore = (match->GetBall()->Predict(0) - player->GetPosition()).Get2D().GetLength();
+    wayBefore = std::fabs((match->GetBall()->Predict(0) - player->GetPosition()).Get2D().GetAngle2D(stick));
+    if (now % 80 == 0) {
+      const Vector3 ball = (match->GetBall()->Predict(0) - player->GetPosition()).Get2D();
+      const Vector3 rolls = match->GetBall()->GetMovement().Get2D(), run = player->GetMovement().Get2D();
+      char line[160];
+      std::snprintf(line, sizeof line, "fn%2d f%2d/%2d v %.1f run/stick %+.1f ball %.2f ball/stick %+.1f rolls %.1f way %+.1f riv %.1f %c%c%c%c",
+                    int(player->GetCurrentFunctionType()), player->GetFrameNum(), player->GetTouchFrame(),
+                    run.GetLength(), run.GetAngle2D(stick), ball.GetLength(), ball.GetAngle2D(stick), rolls.GetLength(),
+                    rolls.GetAngle2D(stick), player->GetClosestOpponentDistance(), player->HasPossession() ? 'P' : '-',
+                    match->GetDesignatedPossessionPlayer() == player ? 'D' : '-', AI_UseCloseTouchControl(player) ? 'C' : '-',
+                    match->GetBestPossessionTeamID() == player->GetTeamID() ? 'T' : '-');
+      trail[(trailAt++) % 26] = line;
+    }
+    if (start && !lost) {
+      const float v = player->GetMovement().GetLength();
+      Player* rival = AI_GetClosestPlayer(match->GetTeam(1 - player->GetTeamID()), player->GetPosition(), false);
+      const int c = (v < 3.8f ? 0 : v < 5.8f ? 1 : 2) * 2 + (rival && (rival->GetPosition() - player->GetPosition()).GetLength() < 3.f);
+      gapSum[c] += gapBefore, gapCount[c]++, gapFar[c] += gapBefore > 1.2f;
+      if (player->GetLastTouchTime_ms() != touchBefore) {
+        if (touchBefore)
+          touches[c]++;
+        touchBefore = player->GetLastTouchTime_ms();
+      }
+      if (++shown % 6000 == 0)
+        for (int i = 0; i < 6; i++)
+          std::printf("[carrygap] speed %d near %d: gap %.2f far %.0f%% seconds %.0f touches/s %.2f\n", i / 2, i % 2,
+                      gapSum[i] / std::max(gapCount[i], 1), 100.f * gapFar[i] / std::max(gapCount[i], 1), gapCount[i] * .01f,
+                      touches[i] * 100.f / std::max(gapCount[i], 1));
+    }
     if (!lost)
       theirs = 0;
     if (start && theirs && now - theirs > 500)
@@ -413,6 +492,7 @@ public:
     }
     if (now > turnAt) {
       turnAt = now + (unsigned long)(u(600.f, 1500.f));
+      turnedAt = now;
       stick = Vector3(side, -.02f * player->GetPosition().coords[1], 0).GetNormalized(Vector3(side, 0, 0)).GetRotated2D(u(-.9f, .9f));
       fast = u(0.f, 1.f) < .5f;
     }
@@ -428,7 +508,12 @@ private:
   std::mt19937 rng{47};
   unsigned long start = 0, theirs = 0, turnAt = 0;
   bool fast = false;
-  float gapBefore = 0.f;
+  float gapBefore = 0.f, wayBefore = 0.f;
+  unsigned long turnedAt = 0, touchBefore = 0;
+  double gapSum[6] = {};
+  std::array<std::string, 26> trail;
+  unsigned trailAt = 0;
+  int gapCount[6] = {}, gapFar[6] = {}, touches[6] = {}, shown = 0;
   Vector3 from, stick = Vector3(1, 0, 0);
 };
 class ControlProbe {

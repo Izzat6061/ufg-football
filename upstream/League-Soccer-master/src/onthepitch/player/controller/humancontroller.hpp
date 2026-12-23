@@ -7,6 +7,7 @@
 #include "../../sprinttap.hpp"
 #include "../../mobilestates.hpp"
 #include "../../pressingsystem.hpp"
+#include "../../slidetackle.hpp"
 
 class Player;
 
@@ -40,6 +41,9 @@ public:
   bool IsTackling() const { return tackleOpen; }
   bool TackleInReach() const { return tackleInReach; }
   bool WasCleanTackle() const { return tackleClean; }
+  // 2027.60 the sliding tackle (slidetackle.hpp): asked for with a tap, waiting for his step.
+  bool WantsSlide() const { return slideWanted; }
+  bool SlideInReach() const { return slideInReach; }
   // At the contact: does he come away with the ball?
   bool PlayTackle(Player* carrier, const Vector3& position, const Vector3& movement,
                   const Vector3& facing);
@@ -59,6 +63,7 @@ protected:
   void _AssistMobileLoft(PlayerCommand& command);
   void _UpdateTackle();
   void _UpdateSoftAssist();
+  void _UpdateSlide();
 
   IHIDevice* hid;
 
@@ -86,6 +91,9 @@ protected:
   unsigned long mobilePressHelperNext=0;
   bool tackleOpen=false,tackleInReach=false,tackleClean=false;
   unsigned long tackleTap=0,tackleMissedUntil=0;
+  bool slideWanted=false,slideInReach=false;
+  unsigned long slideTap=0;
+  Vector3 slideWay;
   ufg::SoftAssist softAssist;
   bool assisted=false;
   Vector3 assistDirection;

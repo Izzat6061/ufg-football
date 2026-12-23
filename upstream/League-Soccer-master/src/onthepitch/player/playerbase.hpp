@@ -99,6 +99,9 @@ public:
   // short window in which it cannot simply poke the ball straight back (see humanoid.cpp).
   // 2027.55: until then the opponents he has beaten cannot play at the ball (humanoid.cpp)
   void SetShieldUntil_ms(unsigned long time) { shieldUntil_ms = time; }
+  // 2027.60: a slide took the ball off him; he has to go round or over the man first.
+  void SetBeatenUntil_ms(unsigned long time) { beatenUntil_ms = time; }
+  unsigned long GetBeatenUntil_ms() const { return beatenUntil_ms; }
   unsigned long GetShieldUntil_ms() const { return shieldUntil_ms; }
   void SetTackleWinTime_ms(unsigned long time_ms) { tackleWinTime_ms = time_ms; }
   unsigned long GetTackleWinTime_ms() const { return tackleWinTime_ms; }
@@ -145,6 +148,7 @@ protected:
 
   unsigned long lastTouchTime_ms;
   unsigned long shieldUntil_ms = 0;
+  unsigned long beatenUntil_ms = 0;
   unsigned long tackleWinTime_ms = 0;
   e_TouchType lastTouchType;
 

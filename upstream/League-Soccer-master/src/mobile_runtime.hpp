@@ -138,6 +138,7 @@ inline std::atomic<int> pressurePlayer{-1}, pressureHelper{-1}, pressureMode{0};
 inline std::atomic<int> nextDefender{-1};
 inline std::atomic<float> markerBreath{1.f};
 inline std::atomic<bool> tackleReady{false};
+inline std::atomic<bool> slideReady{false};  // 2027.60: a slide reaches the ball without the man
 // 2026.21.8 pass guide: the last pass by the human side, drawn on the turf for 0.7 s
 // (start on the crowdTimeSeconds clock; start < 0 = none).
 inline std::atomic<float> passLineFromX{0}, passLineFromY{0}, passLineToX{0}, passLineToY{0},

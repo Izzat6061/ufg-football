@@ -59,7 +59,7 @@ final class UFGControlLayout {
       return -1;
     if (defending)
       return slot == 0 ? UFGGestureState.SWITCH
-          : slot == 1  ? UFGGestureState.SHOT
+          : slot == 1  ? UFGGestureState.SLIDE
           : slot == 2  ? UFGGestureState.MATCHUP
                        : UFGGestureState.DASH_PRESS;
     // Shoot stays Shoot everywhere. Pass flick is the zone-sensitive

@@ -23,7 +23,7 @@ final class UFGControls extends View {
     UFGControlScene.radarAway = 0xff000000 | away;
   }
   private boolean pauseHeld;
-  private long expiryAt, tackleSeen = -1000;
+  private long expiryAt, tackleSeen = -1000, slideSeen = -1000;
   private float left, top, width, height;
   private final UFGControlFrameState canvasState = new UFGControlFrameState();
   private final UFGControlPollState pollState = new UFGControlPollState();
@@ -121,9 +121,13 @@ final class UFGControls extends View {
     long now = SystemClock.uptimeMillis();
     if ((context & 32) != 0)
       tackleSeen = now;
-    boolean tackle = now - tackleSeen < 140;
-    if (tackle != UFGControlScene.tackleReady) {
+    // The slide button does the same for a slide that reaches the ball and not the man.
+    if ((context & 64) != 0)
+      slideSeen = now;
+    boolean tackle = now - tackleSeen < 140, slide = now - slideSeen < 140;
+    if (tackle != UFGControlScene.tackleReady || slide != UFGControlScene.slideReady) {
       UFGControlScene.tackleReady = tackle;
+      UFGControlScene.slideReady = slide;
       canvasState.invalidate();
       publishCanvas();
     }

@@ -157,7 +157,9 @@ extern "C" JNIEXPORT jint JNICALL Java_org_libsdl_app_UFGActivity_nativeControlS
          (ufg::SetPieceAimLive() && ufg::setPieceAimKind.load() == 1 ? 8 : 0) |
          (ufg::cornerViewWide.load() ? 16 : 0) |
          // 2027.60: a tap of Press reaches the ball now
-         (ufg::tackleReady.load() ? 32 : 0);
+         (ufg::tackleReady.load() ? 32 : 0) |
+         // ... and a slide reaches it cleanly
+         (ufg::slideReady.load() ? 64 : 0);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_org_libsdl_app_UFGActivity_nativePlayerMarker(JNIEnv* env, jclass, jfloatArray output) {

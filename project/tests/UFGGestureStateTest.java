@@ -273,6 +273,19 @@ public final class UFGGestureStateTest {
       check(Math.abs(s.x + Math.cos(a)) < .002 && Math.abs(s.y + Math.sin(a)) < .002,
           "opposite input has no smoothing delay");
     }
+    // 2027.60: the sliding tackle goes off when the thumb comes down, once, and is never a shot.
+    s = new UFGGestureState();
+    check(s.down(3, UFGGestureState.SLIDE, 600, 300, 1000) && s.mask() == UFGGestureState.SLIDE_FLAG,
+        "slide on touch down");
+    s.advance(1000 + UFGGestureState.PULSE_MS);
+    check(s.mask() == 0, "a held slide button does not repeat");
+    s.up(3, 1400);
+    check(s.mask() == 0, "nothing happens when the thumb leaves it");
+    s.down(3, UFGGestureState.SLIDE, 600, 300, 2000);
+    s.up(3, 2010);
+    check(s.mask() == UFGGestureState.SLIDE_FLAG, "the shortest tap counts");
+    s.changeContext(false, 2020);
+    check((s.mask() & 15) == 0, "won ball: no kick from the slide button");
     UFGControlLayout layout = new UFGControlLayout();
     layout.size(1280, 576);
     check(UFGControlLayout.action(1, false, true) == UFGGestureState.SHOT
@@ -280,7 +293,7 @@ public final class UFGGestureStateTest {
         "shoot stays available on both halves; pass flick owns clearance/cross");
     check(layout.hit(layout.x[0] - layout.radius[0] * 1.25f, layout.y[0]) == 0,
         "forgiving padded pass target");
-    int[] defense = {UFGGestureState.SWITCH, UFGGestureState.SHOT, UFGGestureState.MATCHUP,
+    int[] defense = {UFGGestureState.SWITCH, UFGGestureState.SLIDE, UFGGestureState.MATCHUP,
         UFGGestureState.DASH_PRESS};
     for (int i = 0; i < 4; i++)
       check(UFGControlLayout.action(i, true) == defense[i], "defense layout");

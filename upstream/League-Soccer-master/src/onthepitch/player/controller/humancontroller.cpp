@@ -51,6 +51,16 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
   _GetHidInput(rawInputDirection, rawInputVelocityFloat);
   _SetInput(rawInputDirection, rawInputVelocityFloat);
   Player* containmentTarget=_MobileContainmentTarget();
+  if (slideWanted) {  // 2027.60: before everything else
+    PlayerCommand command;
+    command.desiredFunctionType = e_FunctionType_Sliding;
+    command.useDesiredMovement = true;
+    command.desiredDirection = slideWay;
+    command.desiredVelocityFloat = std::max(player->GetMovement().GetLength(), dribbleVelocity);
+    command.useDesiredLookAt = true;
+    command.desiredLookAt = player->GetPosition() + slideWay * 10.f;
+    commandQueue.push_back(command);
+  }
 
   // clear buffer?
 
@@ -321,18 +331,6 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
 
   } else if (actionMode == 1) {
     if (hid->GetButton(actionButton)) {
-      if (actionButton == e_ButtonFunction_Sliding) {
-        PlayerCommand command;
-        command.desiredFunctionType = e_FunctionType_Sliding;
-        command.useDesiredMovement = true;
-        command.desiredDirection = inputDirection;
-        command.desiredVelocityFloat = inputVelocityFloat;
-        command.useDesiredLookAt = true;
-        command.desiredLookAt = CastPlayer()->GetPosition() + CastPlayer()->GetMovement() * 0.1f +
-                                command.desiredDirection * 10.0f;
-        commandQueue.push_back(command);
-      }
-
       if (actionButton == e_ButtonFunction_TeamPressure) {
         team->GetController()->ApplyTeamPressure();
       }
@@ -753,6 +751,7 @@ void HumanController::Process() {
       match->IsInPlay()&&!match->IsInSetPiece()&&CastPlayer()->HasPossession()&&hid->GetDirection().GetLength()>.15f,cutDot);
   _UpdateMobileDefence(_MobileContainmentTarget());
   _UpdateTackle();
+  _UpdateSlide();
   _UpdateSoftAssist();
 
   const PlayerSwitchMode switchMode = ReadConfiguredPlayerSwitchMode(*GetConfiguration());
@@ -827,9 +826,9 @@ void HumanController::Process() {
 
       if (hid->GetButton(e_ButtonFunction_Sliding) &&
           !hid->GetPreviousButtonState(e_ButtonFunction_Sliding) &&
-          allowSliding) {  // we don't want high passes to turn into slidings
-        actionMode = 1;
-        actionButton = e_ButtonFunction_Sliding;
+          allowSliding && !touch) {  // we don't want high passes to turn into slidings
+        slideWanted = true;  // 2027.60: a tap is enough (_UpdateSlide)
+        slideTap = match->GetActualTime_ms();
       }
 
       if (hid->GetButton(e_ButtonFunction_TeamPressure) &&
@@ -1191,6 +1190,45 @@ void HumanController::_UpdateTackle() {
     if (ufg::shotstats::Enabled())
       printf("[tackle] t=%lu %s, ball %.2f m\n", now, tackleMissedUntil > now ? "air" : "gone", gap);
   }
+}
+
+void HumanController::_UpdateSlide() {
+  const unsigned long now = match->GetActualTime_ms();
+  slideInReach = false;
+  Player* carrier = match->GetDesignatedPossessionPlayer();
+  const e_FunctionType doing = CastPlayer()->GetCurrentFunctionType();
+  if (!match->IsInPlay() || match->IsInSetPiece() || match->GetPause() || actionMode == 2 || match->GetBallRetainer() ||
+      (carrier && carrier->GetTeamID() == team->GetID() && carrier->HasPossession())) {
+    slideWanted = false;
+    return;
+  }
+  if (hid->GetDeviceType() == e_HIDeviceType_Touch && hid->GetButton(e_ButtonFunction_Sliding) &&
+      !hid->GetPreviousButtonState(e_ButtonFunction_Sliding)) {
+    slideWanted = true;
+    slideTap = now;
+  }
+  if (doing == e_FunctionType_Sliding || doing == e_FunctionType_Trip) {
+    slideWanted = false;
+    return;
+  }
+  if (slideWanted && now - slideTap > (unsigned long)ufg::Slide.wait_ms)
+    slideWanted = false;
+  Player* rival = AI_BallAtOpponentsFeet(match, team->GetID());
+  ufg::SlideInput in;
+  in.man = player->GetPosition();
+  in.manVelocity = player->GetMovement();
+  in.facing = player->GetDirectionVec();
+  in.stick = hid->GetDirection();
+  in.ball = match->GetBall()->Predict(0);
+  in.ballVelocity = match->GetBall()->GetMovement();
+  if (rival) {
+    in.carried = true;
+    in.carrier = rival->GetPosition();
+    in.carrierVelocity = rival->GetMovement();
+  }
+  const ufg::SlideRead read = ufg::ReadSlide(in);
+  slideWay = read.way;
+  slideInReach = read.clean && (rival || in.ballVelocity.GetLength() > 1.5f);
 }
 
 bool HumanController::PlayTackle(Player* carrier, const Vector3& position, const Vector3& movement,

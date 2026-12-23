@@ -5,7 +5,7 @@ package org.libsdl.app;
 final class UFGControlScene {
   private static final String[] LABELS = {"Пас", "Удар", "Вразрез", "Рывок"};
   private static final String[] DEFENSE = {"Курсор", "Подкат", "Сопровождать", "Рывок и прессинг"};
-  static boolean tackleReady;
+  static boolean tackleReady, slideReady;
   private static final int[] ACCENTS = {0xff269bff, 0xfff26b26, 0xfff7c625, 0xff2ce66b};
   private static void ring(
       UFGMobileScene.Surface s, float x, float y, float r, int fill, int edge, float weight) {
@@ -315,7 +315,7 @@ final class UFGControlScene {
       s.circle(x, y + r * .07f - lift * .3f, r * 1.05f, down ? 0x24000000 : 0x40000000);  // soft shadow
       s.circle(x, y, r, rim);
       boolean tackle = defending && i == 3 && tackleReady;  // 2027.60: a tap takes the ball now
-      if (tackle) {
+      if (tackle || defending && i == 1 && slideReady) {
         body = down ? 0xe0b06a12 : 0xe8f0981e;
         s.arcFrom(x, y, r * 1.10f, 0, 360, 0xd8ffd66b, weight * 3.2f);
       }

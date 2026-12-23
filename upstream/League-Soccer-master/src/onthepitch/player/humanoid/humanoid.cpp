@@ -31,6 +31,7 @@
 #include "../../match.hpp"
 #include "../../shotaim.hpp"
 #include "../../keeperthrow.hpp"
+#include "../../slidetackle.hpp"
 #include "../../mobilevectors.hpp"
 #include "../../mobilestates.hpp"
 #include "../../mobilepassassist.hpp"
@@ -137,6 +138,91 @@ void Humanoid::SlipOnWetGrass() {
   TripMe(spatialState.movement * .1f, 1);
 }
 
+void Humanoid::SteerSlide(std::vector<Vector3>& path, const Vector3& from, const Vector3& way, int frame) {
+  const Vector3 ball = match->GetBall()->Predict(0);
+  if (match->GetBallRetainer() || ball.coords[2] > ufg::Slide.ballHeight || slideSteer < .02f)
+    return;
+  Player* rival = AI_BallAtOpponentsFeet(match, team->GetID());
+  const float gap = ufg::SteerSlide(path, way, ball - from,
+                                    rival ? rival->GetMovement().Get2D() : match->GetBall()->GetMovement().Get2D(),
+                                    frame, slideSteer);
+  static const bool debug = std::getenv("UFG_SLIDE_DEBUG") != nullptr;
+  if (debug && CastPlayer()->GetExternalController())
+    printf("[sl] steer frame %d gap left %.2f steer left %.2f\n", frame, gap, slideSteer);
+}
+// 2027.60: the shin and the boot of a sliding man play the ball they meet (slidetackle.hpp), once.
+void Humanoid::PlaySlideContact() {
+  if (currentAnim->functionType != e_FunctionType_Sliding) {
+    slidePlayed = false;
+    return;
+  }
+  if (!slidePlayed && currentAnim->frameNum % 3 == 0 && currentAnim->frameNum > 2 && currentAnim->frameNum < 34)
+    SteerSlide(currentAnim->positions, startPos, currentAnim->originatingCommand.desiredDirection,
+               currentAnim->frameNum);
+  if (slidePlayed || currentAnim->frameNum < ufg::Slide.firstFrame ||
+      currentAnim->frameNum > ufg::Slide.lastFrame || !match->IsInPlay() || match->IsInSetPiece() ||
+      match->GetBallRetainer())
+    return;
+  const Vector3 ball = match->GetBall()->Predict(0);
+  if ((ball.Get2D() - spatialState.position).GetLength() > 2.2f || ball.coords[2] > .8f)
+    return;
+  // The leg as the clip has it (the skeleton itself belongs to the drawing).
+  const Vector3 self = spatialState.position.Get2D();
+  const Vector3 way = spatialState.movement.GetLength() > 1.5f ? spatialState.movement.Get2D().GetNormalized(0)
+                                                                : spatialState.directionVec;
+  const float gap = ufg::ToLine(ball.Get2D(), self + way * .15f, self + way * ufg::SlideLead(currentAnim->frameNum));
+  static const bool debug = std::getenv("UFG_SLIDE_DEBUG") != nullptr;
+  if (debug && CastPlayer()->GetExternalController()) {
+    const Vector3 rel = (ball.Get2D() - spatialState.position).GetRotated2D(-spatialState.movement.GetAngle2D());
+    printf("[sl] f %d v %.1f gap %.2f ball ahead %.2f side %.2f z %.2f turn %.2f\n", currentAnim->frameNum, spatialState.movement.GetLength(), gap, rel.coords[0], rel.coords[1], ball.coords[2], spatialState.movement.GetAngle2D(currentAnim->originatingCommand.desiredDirection));
+  }
+  if (gap > ufg::Slide.boot)
+    return;
+  slidePlayed = true;
+  Player* rival = AI_BallAtOpponentsFeet(match, team->GetID());
+  const bool his = CastPlayer()->GetExternalController() != nullptr;
+  // The computer's man slides at a user: the duel at the ball decides, as with his other tackles.
+  if (rival && !his && rival->GetExternalController()) {
+    ufg::BallDuel duel;
+    duel.dribble = rival->GetStat("technical_dribble");
+    duel.control = rival->GetStat("technical_ballcontrol");
+    duel.tackle = CastPlayer()->GetStat("technical_slidingtackle");
+    duel.level = match->GetCpuProfile(team->GetID()).tackle;
+    if (random(0.f, 1.f) < ufg::KeepsBall(duel))
+      return;
+  }
+  ufg::SlideStrike strike;
+  strike.speed = spatialState.movement.GetLength();
+  strike.way = spatialState.movement.Get2D().GetNormalized(spatialState.directionVec);
+  strike.ballVelocity = match->GetBall()->GetMovement();
+  strike.skill = CastPlayer()->GetStat("technical_slidingtackle");
+  strike.luck = random(0.f, 1.f);
+  if (rival) {
+    const Vector3 away = (ball - rival->GetPosition()).Get2D();
+    strike.side = away.GetAngle2D(strike.way) >= 0.f ? 1.f : -1.f;
+  }
+  std::vector<Player*> mates;
+  team->GetActivePlayers(mates);
+  float best = 1e9f;
+  for (Player* mate : mates) {
+    if (mate == player || mate->GetFormationEntry().role == e_PlayerRole_GK)
+      continue;
+    const Vector3 to = (mate->GetPosition() + mate->GetMovement() * .7f - ball).Get2D();
+    const float far = to.GetLength(), off = std::fabs(to.GetAngle2D(strike.way));
+    if (far < 3.f || far > 15.f || off > .95f)
+      continue;
+    const float cost = far + 6.f * off;
+    if (cost < best)
+      best = cost, strike.mate = to;
+  }
+  match->GetBall()->Touch(ufg::SlideBall(strike));
+  match->GetBall()->SetRotation(random(-9.f, 9.f), random(-9.f, 9.f), random(-6.f, 6.f), .6f);
+  team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental);
+  if (rival)
+    rival->SetBeatenUntil_ms(match->GetActualTime_ms() + (unsigned long)ufg::Slide.beaten_ms);
+  if (his)
+    CastPlayer()->SetTackleWinTime_ms(match->GetActualTime_ms());
+}
 void Humanoid::Process() {
   _cache_AgilityFactor =
       GetConfiguration()->GetReal("gameplay_agilityfactor", _default_AgilityFactor);
@@ -297,6 +383,8 @@ void Humanoid::Process() {
   if(interruptAnim==e_InterruptAnim_None&&match->GetActualTime_ms()%20==0&&MobileTouchRetarget())mayReQueue=true;
   // A queued kick may use the recovery tail, never its contact frame.
   if(interruptAnim==e_InterruptAnim_None&&MobileRecoveryKickReady())mayReQueue=true;
+  if (interruptAnim == e_InterruptAnim_None && SlideMayStart())
+    mayReQueue = true;
   // okay, see if we need to requeue
 
   if (mayReQueue) {
@@ -467,6 +555,7 @@ void Humanoid::Process() {
 
   interruptAnim = e_InterruptAnim_None;
   SlipOnWetGrass();
+  PlaySlideContact();
 
   if (startPos.coords[2] != 0.f) {
     Log(e_FatalError, "Humanoid", "Process",
@@ -1161,11 +1250,12 @@ void Humanoid::Process() {
         team->SetLastTouchPlayer(CastPlayer(), e_TouchType_Accidental);
       }
 
-      else if (currentAnim->functionType == e_FunctionType_Sliding) {
+      else if (currentAnim->functionType == e_FunctionType_Sliding && !slidePlayed) {
+        slidePlayed = true;
         Vector3 touchVec = GetVectorFromString(currentAnim->anim->GetVariable("balldirection"))
                                .GetRotated2D(spatialState.angle);
         touchVec = touchVec * 6.0f + match->GetBall()->GetMovement() * -0.28f;
-        touchVec += Vector3(0, 0, 6);
+        touchVec += Vector3(0, 0, .5f);  // 2027.60: along the grass (it flew up like a chip)
 
         touchVec = touchVec * (1.0f - bumpyRideBias) + currentBallVec * bumpyRideBias;
         if (player->GetDebug() && bumpyRideBias > 0.01f)
@@ -1541,6 +1631,8 @@ Vector3 Humanoid::RollPass(const Vector3& target, float seconds, float speed, fl
 }
 
 bool Humanoid::CarrierShieldsBall() {
+  if (match->GetActualTime_ms() < CastPlayer()->GetBeatenUntil_ms())
+    return true;
   switch (currentAnim->functionType) {
     case e_FunctionType_Shot:
     case e_FunctionType_Deflect:
@@ -1615,7 +1707,7 @@ bool Humanoid::MobileMovementRetarget() const {
       currentAnim->anim->GetVariable("outgoing_special_state")!="")return false;
   auto* human=dynamic_cast<HumanController*>(footballer->GetExternalController());
   if(!human||!human->GetHIDevice()||human->GetHIDevice()->GetDeviceType()!=e_HIDeviceType_Touch||human->GetActionMode()==2)return false;
-  if(human->IsTackling())return true;  // 2027.60: the leg goes out at once
+  if(human->IsTackling()||human->WantsSlide())return true;  // 2027.60: the leg goes out at once
   if(AI_IsActivePressure(footballer)){
     if(currentAnim->frameNum<1)return false;
     const auto target=human->HasDefendingWay()?human->GetDefendingWay():human->GetDirection().Get2D().GetNormalized(currentAnim->originatingCommand.desiredDirection);
@@ -1674,6 +1766,25 @@ bool Humanoid::MobileTouchRetarget() const {
       (match->GetBall()->Predict(0).Get2D()-spatialState.position).GetLength()<3.5f&&
       ufg::MobileTailLeaves(currentAnim->frameNum-currentAnim->touchFrame,angle,
                             human->GetFloatVelocity()-asked.desiredVelocityFloat);
+}
+// 2027.60: a sliding tackle may leave a stab or a touch that is over, or has hardly begun.
+bool Humanoid::SlideMayStart() const {
+  auto* human = dynamic_cast<HumanController*>(player->GetExternalController());
+  if (!human || !human->WantsSlide() || !currentAnim->anim->GetVariable("incoming_special_state").empty() ||
+      !currentAnim->anim->GetVariable("outgoing_special_state").empty())
+    return false;
+  switch (currentAnim->functionType) {
+    case e_FunctionType_Movement:
+      return true;
+    case e_FunctionType_Interfere:
+    case e_FunctionType_Trap:
+    case e_FunctionType_BallControl:
+    case e_FunctionType_Deflect:
+      return currentAnim->touchFrame < 0 || currentAnim->frameNum < 8 ||
+             currentAnim->frameNum > currentAnim->touchFrame + 1;
+    default:
+      return false;
+  }
 }
 bool Humanoid::MobileRecoveryKickReady() const {
   auto* footballer=dynamic_cast<Player*>(player);
@@ -2432,6 +2543,17 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
       if (std::find(dataSet.begin(), dataSet.end(), id) == dataSet.end())
         dataSet.push_back(id);
   }
+  // 2027.60: a man who slid on purpose is up again at once (0.7 s); the slow ways of getting up
+  // (1.8 s, recorded) are for those who were brought down.
+  if (currentAnim->functionType == e_FunctionType_Sliding &&
+      !currentAnim->anim->GetVariable("outgoing_special_state").empty()) {
+    DataSet quick;
+    for (const int id : dataSet)
+      if (anims->GetAnim(id)->GetFrameCount() < 110)
+        quick.push_back(id);
+    if (!quick.empty())
+      dataSet = quick;
+  }
   // if (command.desiredFunctionType == e_FunctionType_Special) printf("size: %i\n",
   // dataSet.size());
   if (dataSet.size() == 0) {
@@ -3024,6 +3146,11 @@ bool Humanoid::SelectAnim(const PlayerCommand& command, e_InterruptAnim localInt
             nextAnim, command.useDesiredMovement, desiredMovement, command.useDesiredLookAt,
             desiredBodyDirectionRel, positions_tmp, rotationSmuggle_tmp);
       }
+    }
+    // 2027.60: on the way down he steers his leg to the ball.
+    if (selectedAnimID != -1) {
+      slideSteer = ufg::Slide.steer * (CastPlayer()->GetExternalController() ? 1.f : .6f);
+      SteerSlide(positions_tmp, spatialState.position, command.desiredDirection, 0);
     }
   }
 
