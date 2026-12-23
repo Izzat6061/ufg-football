@@ -27,7 +27,8 @@ find_package(SQLite3 REQUIRED)
 
 # Platform-neutral pieces of the Android native layer that tests exercise.
 add_library(ufg_mobile_host STATIC "${UFG_JNI_DIR}/mobile_competitions.cpp"
-            "${UFG_JNI_DIR}/mobile_career.cpp")
+            "${UFG_JNI_DIR}/mobile_career.cpp" "${UFG_JNI_DIR}/career_coach.cpp"
+            "${UFG_JNI_DIR}/career_player.cpp" "${UFG_JNI_DIR}/career_story.cpp")
 target_include_directories(ufg_mobile_host PUBLIC "${UFG_UPSTREAM_SRC}" "${UFG_JNI_DIR}")
 target_link_libraries(ufg_mobile_host PUBLIC SQLite::SQLite3)
 

@@ -1,5 +1,8 @@
 // UFG_MODIFIED_NOTICE: UFG Football 2027 career (footballer and coach), 2026-12-03.
 #include "mobile_career.hpp"
+#include "career_coach.hpp"
+#include "career_internal.hpp"
+#include "career_player.hpp"
 #include <sqlite3.h>
 #include <algorithm>
 #include <cmath>
@@ -9,28 +12,8 @@
 #include <functional>
 #include <map>
 namespace ufg::career {
-namespace {
-std::uint32_t Next(std::uint32_t& s) {
-  if (!s)
-    s = 2027;
-  s ^= s << 13;
-  s ^= s >> 17;
-  s ^= s << 5;
-  return s;
-}
-int Roll(Profile& p, int lo, int hi) {
-  return lo + int(Next(p.seed) % std::uint32_t(hi - lo + 1));
-}
-int Clamp(int v, int lo, int hi) {
-  return std::max(lo, std::min(hi, v));
-}
-std::string Tenths(int value) {
-  char text[16];
-  std::snprintf(text, sizeof text, "%d.%d", value / 10, value % 10);
-  return text;
-}
-// Adds experience to one attribute; every 100 points is +1 (cap 99). Returns points gained.
-int AddXp(Profile& p, int attribute, int amount) {
+using namespace detail;
+int detail::AddXp(Profile& p, int attribute, int amount) {
   if (attribute < 0 || attribute >= kAttributes || amount <= 0)
     return 0;
   int gained = 0;
@@ -44,6 +27,7 @@ int AddXp(Profile& p, int attribute, int amount) {
     p.xp[attribute] = 0;
   return gained;
 }
+namespace {
 constexpr std::array<std::array<float, kAttributes>, 4> kWeights = {{
     {.20f, .30f, .10f, .25f, .00f, .15f},  // ATT
     {.12f, .13f, .32f, .25f, .08f, .10f},  // MID
@@ -97,7 +81,7 @@ int Overall(const Profile& p) {
     sum += w[i] * p.attr[i];
   return Clamp(int(std::lround(sum)), 1, 99);
 }
-TrainResult Train(Profile& p, int attribute) {
+TrainResult Train(Profile& p, int attribute, int load) {
   TrainResult r;
   r.attribute = attribute;
   if (p.mode != kPlayer || attribute < 0 || attribute >= kAttributes) {
@@ -116,7 +100,8 @@ TrainResult Train(Profile& p, int attribute) {
     r.message = "Вы травмированы: только восстановление";
     return r;
   }
-  const int cost = attribute == kPhysical ? kTrainingEnergy + 5 : kTrainingEnergy;
+  load = Clamp(load, 0, kLoads - 1);
+  const int cost = LoadEnergy(load, attribute), risk = InjuryRisk(p, load);
   if (p.energy < cost) {
     r.message = "Мало энергии — отдохните";
     return r;
@@ -124,19 +109,27 @@ TrainResult Train(Profile& p, int attribute) {
   const int roll = Roll(p, 0, 25);
   r.great = roll >= 21;
   // Lower attributes grow faster; morale makes every session a little better.
-  float amount = (34 + roll) * (1.45f - p.attr[attribute] / 100.f) * (.8f + p.morale / 250.f);
+  float amount = (24 + roll) * (1.45f - p.attr[attribute] / 100.f) * (.8f + p.morale / 250.f);
   if (r.great)
     amount *= 1.35f;
+  amount *= std::clamp((100 - p.attr[attribute]) / 28.f, .2f, 1.f);  // the last points are the hardest
+  static const float worth[kLoads] = {.6f, 1.f, 1.5f};
+  amount *= worth[load] * (1.f + .12f * p.staff[kTrainer]);
   const int before = Overall(p);
   r.gain = AddXp(p, attribute, int(std::lround(amount)));
   r.levelUp = Overall(p) > before;
   p.energy -= cost;
   ++p.sessionsToday;
-  p.trust = Clamp(p.trust + 1, 0, 100);
+  if (p.trust < 55)  // later only matches convince the coach
+    Add(p.trust, load == kHard ? 2 : load == kLight ? 0 : 1);
   r.ok = true;
   r.message = std::string(r.great ? "Отличная тренировка! " : "Тренировка завершена. ") +
               AttributeName(attribute) + (r.gain > 0 ? " +" + std::to_string(r.gain) : "") +
               (r.levelUp ? " · общий рейтинг " + std::to_string(Overall(p)) : "");
+  if (risk > 0 && Roll(p, 0, 99) < risk) {
+    p.injury = std::max(1, Roll(p, 2, 4) - p.staff[kPhysio] / 2);
+    r.message += " · травма: дней без мяча — " + std::to_string(p.injury);
+  }
   return r;
 }
 bool Rest(Profile& p, std::string& message) {
@@ -165,8 +158,8 @@ std::vector<std::string> EndDay(Profile& p) {
   p.sessionsToday = 0;
   if (p.injury > 0 && --p.injury == 0)
     news.push_back("Врачи дали добро: можно снова играть");
-  p.energy = Clamp(p.energy + 25, 0, 100);
-  p.fitness = Clamp(p.fitness + 6, 0, 100);
+  p.energy = Clamp(p.energy + 25 + 5 * p.staff[kPhysio], 0, 100);
+  p.officeToday = 0;
   p.daysToMatch = std::max(0, p.daysToMatch - 1);
   if (p.daysToMatch == 0)
     news.push_back("Сегодня матч!");
@@ -178,10 +171,9 @@ bool MatchDay(const Profile& p) {
 int MatchRating(const PlayerMatch& m) {
   if (!m.played)
     return 0;
-  int r = 60 + m.goals * 10 + m.assists * 6 + std::min(m.shots, 4) * 2 + std::min(m.touches, 40) / 8;
-  if (m.passes >= 3)
-    r += (m.completed * 10 / m.passes - 7) * 2;
-  r += m.teamGoals > m.opponentGoals ? 4 : m.teamGoals < m.opponentGoals ? -4 : 0;
+  int r = 60;
+  for (const auto& part : MarkParts(m))
+    r += part.value;
   return Clamp(r, 40, 100);
 }
 int PickObjective(const Profile& p) {
@@ -258,8 +250,10 @@ std::string ApplyPlayerMatch(Profile& p, const PlayerMatch& m) {
   const std::string score = std::to_string(m.teamGoals) + ":" + std::to_string(m.opponentGoals);
   if (!m.played) {
     p.lastRating = 0;
+    p.money += int(p.salary);
     p.morale = Clamp(p.morale - 4, 0, 100);
-    return "Матч " + score + " · вы не вышли на поле. Тренируйтесь, чтобы заслужить место в составе";
+    return "Матч " + score + " · вы не вышли на поле" +
+           (p.injury > 0 ? std::string() : ". Доверие тренера растёт на тренировках");
   }
   const int rating = MatchRating(m);
   p.lastRating = rating;
@@ -270,8 +264,28 @@ std::string ApplyPlayerMatch(Profile& p, const PlayerMatch& m) {
   p.assists += m.assists;
   p.seasonAssists += m.assists;
   p.ratingSum += rating;
-  p.morale = Clamp(p.morale + (rating - 65) / 2, 0, 100);
-  p.trust = Clamp(p.trust + (rating - 64) / 3, 0, 100);
+  int mood = (rating - 65) / 2;
+  if (mood < 0)
+    mood = mood * (4 - p.staff[kPsychologist]) / 4;
+  p.morale = Clamp(p.morale + mood, 0, 100);
+  Earn(p.trust, rating >= 66 ? (rating - 66) / 4 : (rating - 66) / 3);
+  // 2027.61: team mates value passes and work, supporters value goals; the captain answers for all.
+  const bool won = m.teamGoals > m.opponentGoals, lost = m.teamGoals < m.opponentGoals;
+  Earn(p.team, m.assists * 3 + (won ? 2 : lost ? -1 : 0) - (m.errors >= 3 ? 2 : 0));
+  Earn(p.fans, m.goals * 3 + m.assists + (rating >= 75 ? 2 : rating < 52 ? -2 : 0));
+  if (p.captain == 1) {
+    Add(p.team, won ? 2 : 0);
+    Add(p.trust, lost ? -2 : 0);
+  }
+  p.dry = m.goals ? 0 : p.dry + 1;
+  std::int64_t fees = 0;
+  for (int i = 0; i < kStaff; i++)
+    fees += StaffFee(p, i, p.staff[i]);
+  p.money += int(p.salary - fees);
+  if (p.money < 0) {  // no money for them any more
+    p.money = 0;
+    p.staff = {};
+  }
   p.energy = Clamp(p.energy - 35, 10, 100);
   // Playing teaches too: what you did in the match grows.
   AddXp(p, kShooting, m.shots * 6 + m.goals * 15);
@@ -291,7 +305,7 @@ std::string ApplyPlayerMatch(Profile& p, const PlayerMatch& m) {
   if (p.objective > 0) {
     if (ObjectiveMet(p.objective, m, rating)) {
       ++p.objectivesMet;
-      p.trust = Clamp(p.trust + 6, 0, 100);
+      Earn(p.trust, 4);
       p.morale = Clamp(p.morale + 4, 0, 100);
       // The skill the task trained: passing for passing, defending for a clean sheet, and for
       // the rating task the player's own trade.
@@ -329,50 +343,34 @@ bool TrainTeam(Profile& p, std::string& message) {
     return false;
   }
   const int roll = Roll(p, 0, 4);
+  int& known = p.known[Clamp(p.formation, 0, kFormations - 1)];
+  std::string change;
+  auto grow = [&](const char* name, int& v, int by) {
+    const int before = v;
+    Add(v, by);
+    change += (change.empty() ? "" : ", ") + std::string(name) + " " + std::to_string(before) + " → " +
+              std::to_string(v);
+  };
   switch (p.focus) {
     case kFocusAttack:
+      grow("атака", p.prepAttack, 17 + roll);
+      break;
     case kFocusDefence:
+      grow("оборона", p.prepDefence, 17 + roll);
+      break;
     case kFocusTactics:
-      p.sharpness = Clamp(p.sharpness + 7 + roll, 0, 100);
-      p.fitness = Clamp(p.fitness - 9, 0, 100);
+      grow("сыгранность в схеме", known, 15 + roll);
       break;
     case kFocusFitness:
-      p.sharpness = Clamp(p.sharpness + 3, 0, 100);
-      p.fitness = Clamp(p.fitness + 4 + roll, 0, 100);
+      grow("выносливость", p.stamina, 13 + roll);
       break;
     default:
-      p.fitness = Clamp(p.fitness + 14, 0, 100);
-      p.morale = Clamp(p.morale + 3, 0, 100);
+      grow("настроение", p.morale, 3);
       break;
   }
   ++p.sessionsToday;
-  message = std::string("Тренировка проведена: ") + FocusName(p.focus);
+  message = "Тренировка прошла: " + change;
   return true;
-}
-std::string ApplyCoachMatch(Profile& p, int gf, int ga) {
-  p.daysToMatch = kDaysBetweenMatches;
-  p.sessionsToday = 0;
-  const bool win = gf > ga, loss = gf < ga;
-  (win ? p.wins : loss ? p.losses : p.draws)++;
-  p.morale = Clamp(p.morale + (win ? 6 : loss ? -6 : 1), 0, 100);
-  p.trust = Clamp(p.trust + (win ? 4 : loss ? -5 : 0), 0, 100);
-  p.sharpness = Clamp(p.sharpness - 12, 0, 100);
-  p.fitness = Clamp(p.fitness - 15, 0, 100);
-  p.talk = -1;
-  std::string line = std::string(win ? "Победа " : loss ? "Поражение " : "Ничья ") +
-                     std::to_string(gf) + ":" + std::to_string(ga);
-  if (p.trust <= 8) {
-    p.sacked = 1;
-    return line + ". Президент вызвал вас в кабинет: вы уволены";
-  }
-  if (p.trust < 25)
-    line += ". В клубе уже говорят об отставке";
-  return line;
-}
-float CoachEdge(const Profile& p) {
-  return std::clamp((p.sharpness - 50) / 900.f + (p.fitness - 70) / 1000.f +
-                        (p.morale - 60) / 1500.f,
-                    -.05f, .08f);
 }
 std::vector<std::pair<std::string, float>> TacticValues(const Profile& p) {
   static const float three[3] = {.25f, .5f, .8f};
@@ -422,11 +420,11 @@ bool MaybeOffer(Profile& p, const std::vector<ClubInfo>& clubs, float clubStreng
   if (p.mode != kPlayer || p.apps < 2)
     return false;
   const int overall = Overall(p);
-  const bool outgrown = overall >= int(clubStrength * 100) + 2;
+  const bool outgrown = overall >= int(clubStrength * 100) + 2 || p.wantsOut;
   const bool inForm = p.apps && p.ratingSum / p.apps >= 70;
   if (!outgrown && !inForm)
     return false;
-  if (Roll(p, 0, 99) >= (outgrown && inForm ? 45 : 25))
+  if (Roll(p, 0, 99) >= (outgrown && inForm ? 45 : 25) + (p.wantsOut ? 25 : 0) + p.fans / 10)
     return false;
   std::vector<const ClubInfo*> fits;
   for (const auto& c : clubs) {
@@ -439,10 +437,36 @@ bool MaybeOffer(Profile& p, const std::vector<ClubInfo>& clubs, float clubStreng
   const auto* c = fits[Next(p.seed) % fits.size()];
   offer.club = c->id;
   offer.clubName = c->name;
-  offer.salary = std::max<std::int64_t>(p.salary + 500, std::int64_t(overall) * overall * 3);
+  offer.salary = std::max<std::int64_t>(p.salary + 500, std::int64_t(overall) * overall * 3) *
+                 (100 + p.fans / 4) / 100;
   offer.years = Roll(p, 2, 4);
   offer.expiresDay = p.day + 6;
   return true;
+}
+std::vector<std::string> SeasonReview(Profile& p, int place) {
+  std::vector<std::string> lines;
+  if (p.mode == kPlayer) {
+    const bool goals = p.seasonGoals >= p.goalTarget, apps = p.seasonApps >= p.appsTarget;
+    if (goals && apps) {
+      const int bonus = int(p.salary * 5);
+      p.money += bonus;
+      Add(p.trust, 8);
+      lines.push_back("Цели сезона выполнены: премия € " + std::to_string(bonus) + ", доверие тренера выросло");
+    } else {
+      Add(p.trust, -6);
+      lines.push_back(std::string("Цель сезона не выполнена: ") +
+                      (goals ? "мало матчей, " + std::to_string(p.seasonApps) + " из " + std::to_string(p.appsTarget)
+                             : "голов " + std::to_string(p.seasonGoals) + " из " + std::to_string(p.goalTarget)));
+    }
+  } else if (p.mode == kCoach && place > 0)
+    lines.push_back(place <= p.placeTarget
+                        ? "Задача клуба выполнена: нужно было " + std::to_string(p.placeTarget) + "-е место или выше"
+                        : "Задача клуба не выполнена: ждали " + std::to_string(p.placeTarget) + "-е место");
+  return lines;
+}
+void SeedFormations(Profile& p) {
+  p.known.fill(35);
+  p.known[size_t(Clamp(p.formation, 0, kFormations - 1))] = 80;
 }
 void NewSeason(Profile& p, int place, int clubs) {
   ++p.season;
@@ -455,6 +479,8 @@ void NewSeason(Profile& p, int place, int clubs) {
       for (int a : {kPace, kPhysical})
         p.attr[a] = std::max(30, p.attr[a] - (p.age - 29));
     p.seasonGoals = p.seasonAssists = p.seasonApps = 0;
+    p.dry = 0;
+    p.penalties = std::max(0, p.penalties);
     const int overall = Overall(p);
     const std::string g = RoleGroup(p.role);
     p.goalTarget = g == "ATT" ? 4 + (overall - 55) / 4 : g == "MID" ? 2 + (overall - 55) / 7 : 1;
@@ -467,156 +493,15 @@ void NewSeason(Profile& p, int place, int clubs) {
   } else if (p.mode == kCoach) {
     p.trust = Clamp(p.trust + (place > 0 && place <= p.placeTarget ? 15 : -10), 0, 100);
     p.wins = p.draws = p.losses = 0;
-    p.sharpness = 50;
-    p.fitness = 90;
+    p.streak = p.samePlan = 0;
+    p.squadBoost = 100;  // everybody is back from the holidays
     if (clubs > 0)
       p.placeTarget = Clamp(place > 0 ? place - 1 : p.placeTarget, 1, clubs);
   }
 }
-// ---- events -------------------------------------------------------------------------------
-Event DescribeEvent(int id) {
-  switch (id) {
-    case 1:
-      return {1, "Разговор с тренером", "Тренер недоволен: «Без мяча ты стоишь. Мне нужен игрок, который бежит назад».",
-              {"Понял, исправлюсь", "Моё дело — голы"}};
-    case 2:
-      return {2, "Журналисты у базы", "«Говорят, тобой интересуются другие клубы. Ты остаёшься?»",
-              {"Мне здесь хорошо", "Посмотрим летом"}};
-    case 3:
-      return {3, "Вечеринка", "Ребята из команды зовут отметить день рождения. Завтра тренировка в 10:00.",
-              {"Остаться дома", "Заглянуть ненадолго"}};
-    case 4:
-      return {4, "Индивидуальное занятие", "Ассистент готов остаться после тренировки и поработать с тобой над ударом.",
-              {"Остаться", "Пойти отдыхать"}};
-    case 5:
-      return {5, "Тянет бедро", "После рывка неприятно тянет заднюю поверхность бедра.",
-              {"Сказать врачу", "Промолчать"}};
-    case 6:
-      return {6, "Капитан", "Капитан подсел в столовой: «Если что — обращайся. Помогу освоиться».",
-              {"Спасибо, учту", "Сам справлюсь"}};
-    case 7:
-      return {7, "Болельщики у ворот базы", "Человек тридцать ждут автографы, на улице дождь.",
-              {"Подойти ко всем", "Помахать из машины"}};
-    case 8:
-      return {8, "Предложение бренда", "Производитель бутс хочет личный контракт. Нужно будет сняться в рекламе.",
-              {"Подписать", "Сейчас не до этого"}};
-    case 101:
-      return {101, "Недовольный лидер", "Опытный полузащитник пришёл в кабинет: мало играет и хочет объяснений.",
-              {"Пообещать место в составе", "Место надо заслужить"}};
-    case 102:
-      return {102, "Звонок президента", "«Болельщики хотят видеть атакующий футбол. Что скажете?»",
-              {"Будем атаковать", "Мы знаем, что делаем"}};
-    case 103:
-      return {103, "Пресс-конференция", "«Чемпионство — реальная цель для этой команды?»",
-              {"Да, мы идём за титулом", "Думаем только о следующем матче"}};
-    case 104:
-      return {104, "Доклад врача", "Половина состава на пределе. Врач просит снизить нагрузку.",
-              {"Дать выходной", "Работаем дальше"}};
-    case 105:
-      return {105, "Парень из академии", "17-летний нападающий из дубля разрывает все тренировки.",
-              {"Взять в основу на тренировки", "Пусть растёт в дубле"}};
-    case 106:
-      return {106, "Конфликт в раздевалке", "Двое игроков сцепились после тренировки, остальные разняли.",
-              {"Поговорить с каждым", "Оштрафовать обоих"}};
-    case 107:
-      return {107, "Открытая тренировка", "Фан-клуб просит пустить болельщиков на тренировку.",
-              {"Открыть ворота", "Работаем закрыто"}};
-    case 108:
-      return {108, "Идея ассистента", "Ассистент принёс разбор соперника и предлагает схему с тремя центральными.",
-              {"Перейти на 3-5-2", "Оставим как есть"}};
-    default:
-      return {};
-  }
-}
-bool MaybeEvent(Profile& p) {
-  if (p.event || !p.active() || p.sacked || Roll(p, 0, 99) >= 40)
-    return false;
-  const int base = p.mode == kPlayer ? 1 : 101;
-  int id = base + Roll(p, 0, 7);
-  if (id == p.lastEvent)
-    id = base + (id - base + 1) % 8;
-  p.event = p.lastEvent = id;
-  return true;
-}
-std::string ResolveEvent(Profile& p, int c) {
-  const Event e = DescribeEvent(p.event);
-  if (!e.id || c < 0 || c >= int(e.choices.size()))
-    return "";
-  p.event = 0;
-  auto add = [&](int& v, int d) { v = Clamp(v + d, 0, 100); };
-  switch (e.id * 10 + c) {
-    case 10: add(p.trust, 5); add(p.morale, -1); return "Тренер кивнул: «Посмотрим на деле»";
-    case 11: add(p.trust, -5); add(p.morale, 3); return "Тренер ничего не ответил. Но запомнил";
-    case 20: add(p.trust, 3); return "Фраза «мне здесь хорошо» разошлась по всем новостям";
-    case 21: add(p.trust, -3); return "Агенты других клубов начали звонить чаще";
-    case 30: add(p.energy, 10); return "Тихий вечер дома. Утром — свежая голова";
-    case 31:
-      add(p.morale, 6);
-      add(p.energy, -15);
-      if (Roll(p, 0, 99) < 35) {
-        add(p.trust, -7);
-        return "Фото с вечеринки попало в сеть. Тренер в ярости";
-      }
-      return "Отличный вечер, никто ничего не узнал";
-    case 40: AddXp(p, kShooting, 45); add(p.energy, -12); return "Сто ударов после тренировки. Нога помнит";
-    case 41: add(p.energy, 6); return "Пошёл восстанавливаться";
-    case 50: p.injury = 2; return "Врач запретил нагрузки на два дня. Зато без последствий";
-    case 51:
-      if (Roll(p, 0, 99) < 50) {
-        p.injury = 5;
-        add(p.morale, -8);
-        return "На следующем рывке бедро «стрельнуло». Пять дней без футбола";
-      }
-      return "Повезло: к вечеру всё прошло";
-    case 60: add(p.morale, 5); add(p.trust, 2); return "Теперь в раздевалке есть на кого опереться";
-    case 61: add(p.morale, 1); return "Ну, сам так сам";
-    case 70: add(p.morale, 4); add(p.energy, -5); return "Промок до нитки, но фанаты запомнят";
-    case 71: add(p.morale, -2); return "В соцсетях пишут, что звезда зазналась";
-    case 80: p.salary += 400; return "Новый контракт с брендом: +€ 400 в неделю";
-    case 81: add(p.trust, 2); return "Тренеру понравилось, что ты думаешь о футболе";
-    case 1010: add(p.morale, 4); add(p.trust, -2); return "Лидер доволен. Остальные задают вопросы";
-    case 1011: add(p.morale, -4); add(p.trust, 3); return "В раздевалке стало тише. И злее";
-    case 1020: p.mentality = 2; add(p.trust, 4); return "Команда переходит на атакующий настрой";
-    case 1021: add(p.trust, -4); return "Президент повесил трубку, не попрощавшись";
-    case 1030:
-      add(p.morale, 6);
-      p.placeTarget = std::max(1, p.placeTarget - 1);
-      return "Заголовок дня: «Тренер обещает титул». Планка поднята";
-    case 1031: add(p.morale, 1); return "Скучно, зато честно";
-    case 1040: add(p.fitness, 15); add(p.sharpness, -5); return "Выходной. Игроки выдохнули";
-    case 1041: add(p.sharpness, 6); add(p.fitness, -10); return "Нагрузка сохранена. Врач недоволен";
-    case 1050: add(p.morale, 3); add(p.sharpness, 2); return "Парень из академии тренируется с основой";
-    case 1051: return "Талант остаётся в дубле";
-    case 1060: add(p.morale, 3); return "Помирили. Пожали руки при всех";
-    case 1061: add(p.morale, -3); add(p.trust, 3); return "Штрафы выписаны. Дисциплина прежде всего";
-    case 1070: add(p.morale, 5); add(p.sharpness, -3); return "Трибуны базы были полны, игроки довольны";
-    case 1071: add(p.sharpness, 3); return "Закрытая тренировка, всё по плану";
-    case 1080: p.formation = 3; add(p.sharpness, -4); return "Команда переходит на 3-5-2";
-    case 1081: return "Схема остаётся прежней";
-  }
-  return "";
-}
 const char* TalkName(int talk) {
-  static const char* names[3] = {"Спокойно", "За болельщиков!", "Жёстко"};
+  static const char* names[3] = {"Спокойно", "За болельщиков", "Жёстко"};
   return talk >= 0 && talk < 3 ? names[talk] : "";
-}
-float ApplyTalk(Profile& p, std::uint32_t roll) {
-  switch (p.talk) {
-    case 0:
-      p.morale = Clamp(p.morale + 2, 0, 100);
-      return .01f;
-    case 1:
-      return p.morale >= 55 ? .035f : .0f;
-    case 2:
-      if (roll % 100 < 55) {
-        p.morale = Clamp(p.morale - 3, 0, 100);
-        return .06f;
-      }
-      p.morale = Clamp(p.morale - 8, 0, 100);
-      return -.02f;
-    default:
-      return 0;
-  }
 }
 std::vector<Offer> CoachJobs(Profile& p, const std::vector<ClubInfo>& clubs, float level, int count) {
   std::vector<const ClubInfo*> fits;
@@ -690,6 +575,43 @@ void Fields(Profile& p, Visit visit) {
   visit("objective", p.objective);
   visit("milestones", p.milestones);
   visit("objectivesMet", p.objectivesMet);
+  visit("later", p.later);
+  visit("laterDay", p.laterDay);
+  visit("team", p.team);
+  visit("fans", p.fans);
+  visit("money", p.money);
+  visit("perks", p.perks);
+  visit("dry", p.dry);
+  visit("wantsOut", p.wantsOut);
+  visit("penalties", p.penalties);
+  visit("captain", p.captain);
+  visit("caps", p.caps);
+  visit("calledSeason", p.calledSeason);
+  visit("rivalSeason", p.rivalSeason);
+  visit("scouted", p.scouted);
+  visit("officeToday", p.officeToday);
+  visit("prepAttack", p.prepAttack);
+  visit("prepDefence", p.prepDefence);
+  visit("setPieces", p.setPieces);
+  visit("stamina", p.stamina);
+  visit("streak", p.streak);
+  visit("samePlan", p.samePlan);
+  visit("lastPlan", p.lastPlan);
+  visit("mark", p.mark);
+  visit("coachSum", p.coachSum);
+  visit("coachGames", p.coachGames);
+  visit("squadBoost", p.squadBoost);
+  visit("sponsorSeason", p.sponsorSeason);
+  visit("reportOpen", p.reportOpen);
+  auto list = [&](const char* name, auto& values) {
+    for (size_t i = 0; i < values.size(); i++)
+      visit((name + std::to_string(i)).c_str(), values[i]);
+  };
+  list("recent", p.recent);
+  list("staff", p.staff);
+  list("known", p.known);
+  list("coachSkill", p.coachSkill);
+  list("coachXp", p.coachXp);
 }
 // One prepared statement: the values are bound, never pasted into the SQL text (2027.53).
 class Statement {
@@ -765,7 +687,8 @@ bool Store::Open(const std::string& path) {
       "CREATE TABLE IF NOT EXISTS profile(key TEXT PRIMARY KEY,value TEXT NOT NULL);"
       "CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY AUTOINCREMENT,day INTEGER,text TEXT);"
       "CREATE TABLE IF NOT EXISTS offers(club INTEGER PRIMARY KEY,name TEXT,salary INTEGER,"
-      "years INTEGER,expires INTEGER);");
+      "years INTEGER,expires INTEGER);"
+      "CREATE TABLE IF NOT EXISTS condition(player INTEGER PRIMARY KEY,energy INTEGER NOT NULL);");
 }
 Profile Store::Read() {
   Profile p;
@@ -785,6 +708,10 @@ Profile Store::Read() {
       value = std::atoi(it->second.c_str());
   });
   p.name = kv["name"];
+  p.eleven = kv["eleven"];
+  p.report = kv["report"];
+  if (!kv.count("known0"))  // a save from before 2027.61
+    SeedFormations(p);
   p.role = kv["role"].empty() ? "CF" : kv["role"];
   p.seed = std::uint32_t(std::strtoul(kv["seed"].c_str(), nullptr, 10));
   p.salary = std::atoll(kv["salary"].c_str());
@@ -806,6 +733,8 @@ bool Store::Save(const Profile& profile) {
   Fields(p, [&](const char* key, int& value) { put(key, std::to_string(value)); });
   put("name", p.name);
   put("role", p.role);
+  put("eleven", p.eleven);
+  put("report", p.report);
   put("seed", std::to_string(p.seed));
   put("salary", std::to_string(p.salary));
   put("value", std::to_string(p.value));
@@ -817,7 +746,7 @@ bool Store::Save(const Profile& profile) {
   return false;
 }
 bool Store::Reset() {
-  return db && Exec("DELETE FROM profile;DELETE FROM news;DELETE FROM offers;");
+  return db && Exec("DELETE FROM profile;DELETE FROM news;DELETE FROM offers;DELETE FROM condition;");
 }
 std::vector<News> Store::ReadNews(int limit) {
   std::vector<News> out;
@@ -869,5 +798,29 @@ bool Store::RemoveOffer(int club) {
 }
 bool Store::ClearOffers() {
   return db && Exec("DELETE FROM offers;");
+}
+std::map<int, int> Store::ReadCondition() {
+  std::map<int, int> out;
+  sqlite3_stmt* s = nullptr;
+  if (db && sqlite3_prepare_v2(db, "SELECT player,energy FROM condition", -1, &s, nullptr) == SQLITE_OK)
+    while (sqlite3_step(s) == SQLITE_ROW)
+      out[sqlite3_column_int(s, 0)] = Clamp(sqlite3_column_int(s, 1), 0, 100);
+  sqlite3_finalize(s);
+  return out;
+}
+bool Store::SaveCondition(const std::map<int, int>& energy) {
+  if (!db || !Exec("BEGIN IMMEDIATE;"))
+    return false;
+  bool ok = Exec("DELETE FROM condition;");
+  {
+    Statement insert(db, "INSERT INTO condition VALUES(?,?)");
+    for (const auto& e : energy)
+      if (ok && !insert.Bind(1, e.first).Bind(2, e.second).Run())
+        ok = Fail();
+  }
+  if (ok && Exec("COMMIT;"))
+    return true;
+  Exec("ROLLBACK;");
+  return false;
 }
 }  // namespace ufg::career

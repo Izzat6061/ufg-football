@@ -157,7 +157,9 @@ int main(int argc, char** argv) {
           !kind.empty() && kind != "boot" && kind != "loading") {
         if (!want.empty())
           steps[step] = steps[step].substr(gt + 1);
-        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        // UFG_HOST_STEP_MS: a shorter pause between the steps (a whole career season in minutes).
+        static const char* pause = getenv("UFG_HOST_STEP_MS");
+        std::this_thread::sleep_for(std::chrono::milliseconds(pause ? atoi(pause) : 800));
         const int epoch = atoi(Field(ufg::ui::Read(), "epoch").c_str());
         const auto eq = steps[step].find('=');  // "start=8 3 10 1": command and value
         ufg::ui::Command(epoch, steps[step].substr(0, eq),

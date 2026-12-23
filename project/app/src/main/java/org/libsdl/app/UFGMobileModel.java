@@ -96,6 +96,8 @@ final class UFGMobileModel {
   /** 2027 career (footballer / coach); careerLive = mode of the running career match. */
   final Career career = new Career();
   int careerLive;
+  int[] coachPlan = {0, 1, 1, 1, 1};  // formation, mentality, pressing, tempo, width
+  Quick coachCase;
   // 2027.57 the live trailer: ms of the film, whether it moves, its cuts
   // (UFGTrailerFilm.TITLE ..) and the surnames of the five players.
   int trailerMs;
@@ -120,7 +122,37 @@ final class UFGMobileModel {
     final List<int[]> fixtures = new ArrayList<>(); // round, home, away, HG, AG, played
     final List<String> news = new ArrayList<>();
     final List<String[]> offers = new ArrayList<>(); // club, name, salary, years, expires
-    final List<String[]> squad = new ArrayList<>(); // name, role, rating, starter
+    // name, role, rating, starter, id, energy, role in the formation, out of position
+    final List<String[]> squad = new ArrayList<>();
+    // 2027.61
+    int team, fans, status = 2, caps, number, perkPoints;
+    long money;
+    boolean captain, mark, reportOpen, rivalStudied;
+    String statusName = "", statusHint = "", task = "", mood = "", rivalClue = "", rivalStyle = "",
+           rivalFormation = "", rivalDanger = "", rivalWeak = "", rivalStar = "";
+    int rivalStarRating, prepAttack, prepDefence, stamina, setPieces, office, samePlan, coachAvg;
+    int[] risk = new int[3], known = new int[5];
+    final List<String[]> perks = new ArrayList<>(); // name, note, taken
+    final List<String[]> staff = new ArrayList<>(); // name, note, level, fee, fee of the next level
+    final List<String[]> offices = new ArrayList<>(); // name, note
+    final List<String[]> skills = new ArrayList<>(); // name, note, level, percent to the next one
+    Quick quick;
+    Report report;
+  }
+  /** A match played by its decisions, or a case of a live match. */
+  static final class Quick {
+    int mode, minute, home, away, homeGoals, awayGoals;
+    boolean finished;
+    String title = "", text = "";
+    final List<String> choices = new ArrayList<>(), hints = new ArrayList<>();
+    final List<String[]> feed = new ArrayList<>(); // minute, kind (1 our goal, 2 theirs, 3 good, 4 bad), text
+  }
+  /** Why a match ended as it did. */
+  static final class Report {
+    int home, away, homeGoals, awayGoals, rating;
+    String mark = "—", note = "";
+    final List<String[]> factors = new ArrayList<>(); // value, name, why
+    final List<String[]> changes = new ArrayList<>(); // name, before, after
   }
   static final class PlayerCard {
     int id, slot, rating, age, clubID, leagueID;

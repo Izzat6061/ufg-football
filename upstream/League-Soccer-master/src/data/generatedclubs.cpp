@@ -329,7 +329,8 @@ std::vector<GeneratedPlayer> Squad(const GeneratedClub& club, int country, int o
   return squad;
 }
 }  // namespace
-std::string CareerProfileXml(const int a[6], int overall, int age) {
+std::string CareerProfileXml(const int a[6], int overall, int age,
+                             const std::function<int(const std::string&)>& extra) {
   // Engine profile order (see Profile()); each value comes from one career attribute.
   static const char* keys[] = {"physical_balance", "physical_reaction", "physical_acceleration",
                                "physical_velocity", "physical_stamina", "physical_agility",
@@ -346,7 +347,7 @@ std::string CareerProfileXml(const int a[6], int overall, int age) {
       4 * CalculateStat(overall / 100.f, .25f, float(age), e_DevelopmentCurveType_Normal);
   std::string xml;
   for (int i = 0; i < 22; i++) {
-    const int value = std::clamp(source[i] < 0 ? overall : a[source[i]], 20, 99);
+    const int value = std::clamp((source[i] < 0 ? overall : a[source[i]]) + (extra ? extra(keys[i]) : 0), 20, 99);
     xml += "<" + std::string(keys[i]) + ">" + std::to_string((value / 100.f) / scale) + "</" +
            keys[i] + ">";
   }
@@ -375,12 +376,13 @@ int CreateCareerPlayer(int club, const std::string& name, const std::string& rol
       Quote(CareerProfileXml(attributes, overall, age)) + ",2,'short01','black',1.80,75,90,-1)");
   return ok ? id : 0;
 }
-bool UpdateCareerPlayer(int id, int club, const int attributes[6], int overall, int age) {
+bool UpdateCareerPlayer(int id, int club, const int attributes[6], int overall, int age,
+                        const std::function<int(const std::string&)>& extra) {
   auto* db = GetDB();
   return db && id > 0 &&
          db->Execute("UPDATE players SET team_id=" + std::to_string(club) +
                      ",age=" + std::to_string(age) + ",base_stat=" + std::to_string(overall / 100.f) +
-                     ",profile_xml=" + Quote(CareerProfileXml(attributes, overall, age)) +
+                     ",profile_xml=" + Quote(CareerProfileXml(attributes, overall, age, extra)) +
                      " WHERE id=" + std::to_string(id));
 }
 bool EnsureGeneratedClubs() {

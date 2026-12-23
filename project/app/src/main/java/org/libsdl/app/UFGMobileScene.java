@@ -161,17 +161,17 @@ final class UFGMobileScene {
   boolean help, graphics, benchOpen;
   String tip = "";  // in-match control hint (first matches)
   String filter = "";
-  private Surface s;
-  private float w, h;
-  private UFGMobileModel model;
+  Surface s;
+  float w, h;
+  UFGMobileModel model;
   private void box(float x, float y, float width, float height, int color) {
     s.rect(x, y, width, height, 6, color);
     s.rect(x, y, width, 1.2f, 0, 0x24ffffff);
   }
-  private void txt(String text, float x, float y, float size, int color, boolean bold) {
+  void txt(String text, float x, float y, float size, int color, boolean bold) {
     s.text(UFGRussian.text(text), x, y, size, color, bold);
   }
-  private String trim(String text, float size, boolean bold, float max) {
+  String trim(String text, float size, boolean bold, float max) {
     text = UFGRussian.text(text);
     if (s.measure(text, size, bold) <= max)
       return text;
@@ -179,21 +179,21 @@ final class UFGMobileScene {
     while (end > 0 && s.measure(text.substring(0, end) + "...", size, bold) > max) end--;
     return text.substring(0, end) + "...";
   }
-  private void fit(String text, float x, float y, float size, int color, boolean bold, float max) {
+  void fit(String text, float x, float y, float size, int color, boolean bold, float max) {
     txt(trim(text, size, bold, max), x, y, size, color, bold);
   }
-  private void center(
+  void center(
       String text, float x, float y, float size, int color, boolean bold, float max) {
     text = trim(text, size, bold, max);
     txt(text, x - s.measure(text, size, bold) / 2, y, size, color, bold);
   }
-  private void hit(String id, String value, float x, float y, float width, float height) {
+  void hit(String id, String value, float x, float y, float width, float height) {
     hits.add(new Hit(id, value, x, y, width, height));
   }
   private void arrow(float x, float y, int color, boolean back) {
     kit.chevron(x, y, 11, color, back);
   }
-  private void button(String id, String value, String label, float x, float y, float width,
+  void button(String id, String value, String label, float x, float y, float width,
       float height, boolean primary) {
     boolean down = id.equals(pressedId);
     float d = height * UFGMenuKit.LEAN / 2, bx = x + d, bw = width - 2 * d;
@@ -248,7 +248,8 @@ final class UFGMobileScene {
     maxScroll = 0;
     kit.begin(surface, width, height, timeMs);
     String key = data.kind + data.competitionScreen + ':' + competitionTab + help + graphics + picking
-        + step + squadTab + careerTab + careerStep + trainingHubOpen + ':' + prematch + ':' + marketTab + data.career.mode + data.matchPhase;
+        + step + squadTab + careerTab + careerStep + trainingHubOpen + ':' + prematch + ':' + marketTab + data.career.mode + data.matchPhase
+        + (data.career.quick != null ? "q" : data.career.reportOpen ? "r" : "");
     if (!key.equals(entranceKey)) {
       entranceKey = key;
       kit.entered = timeMs;
@@ -277,7 +278,7 @@ final class UFGMobileScene {
       else {
         score();
         if (data.careerLive == 2)
-          coachCalls();
+          careerScreens.live();
       }
       return;
     }
@@ -334,7 +335,7 @@ final class UFGMobileScene {
       return;
     }
     if ("career".equals(data.kind)) {
-      career();
+      careerScreens.draw();
       return;
     }
     if ("careerSelect".equals(model.section)) {
@@ -478,7 +479,8 @@ final class UFGMobileScene {
       kit.headlineRight("ТРАНСФЕРНЫЙ РЫНОК", w - 34, 58, 44, WHITE, w * .5f);
       return;
     }
-    if (home)
+    if (home || "career".equals(model.kind) && (model.career.quick != null
+            || model.career.report != null && model.career.reportOpen))
       return;
     boolean down = "local.back".equals(pressedId);
     kit.lean(28 + 5, 98, 50, 46, down ? 0xffff4257 : BLUE);
@@ -727,671 +729,17 @@ final class UFGMobileScene {
       fit("IP: " + model.roomAddress, x, y + 318, 15, MUTED, false, width);
     button("room_leave", "", "ВЫЙТИ", w - 208, h - 70, 180, 44, false);
   }
-  // ===== 2027 career: footballer and coach =====================================================
-  int careerStep, careerMode, careerTab;
+  // ===== 2027 career (UFGCareerScreens) ========================================================
+  int careerStep, careerMode, careerTab, careerLoad = 1, careerPick;
   String careerRole = "CF";
-  private static final String[] CAREER_ROLES = {"CF", "RW", "CM", "CB"};
-  private static final String[] CAREER_ROLE_NAMES = {"НАПАДАЮЩИЙ", "ВИНГЕР", "ПОЛУЗАЩИТНИК", "ЗАЩИТНИК"};
-  private static final String[] CAREER_ROLE_NOTES = {"Забивает голы. Удар и скорость",
-      "Обводит по флангу. Дриблинг и скорость", "Ведёт игру. Пас и видение поля",
-      "Надёжная оборона. Отбор и сила"};
-  private static final String[] ATTR_NAMES = {"СКОРОСТЬ", "УДАР", "ПАС", "ДРИБЛИНГ", "ЗАЩИТА", "ФИЗИКА"};
-  private static final String[] ATTR_NOTES = {"Спринты и рывки", "Удары по воротам", "Короткий и длинный пас",
-      "Обводка с мячом", "Отбор и позиция", "Выносливость и сила"};
-  private static final String[] FORMATIONS = {"4-3-3", "4-4-2", "4-2-3-1", "3-5-2", "5-3-2"};
-  // Same coordinates as the native presets (x: own goal -1 .. opponent goal 1, y: left +).
-  private static final float[][][] FORMATION_DOTS = {
-      {{-1, 0}, {-.7f, .8f}, {-1, .28f}, {-1, -.28f}, {-.7f, -.8f}, {-.3f, .45f}, {-.45f, 0},
-          {-.3f, -.45f}, {.7f, .7f}, {.95f, 0}, {.7f, -.7f}},
-      {{-1, 0}, {-.7f, .75f}, {-1, .25f}, {-1, -.25f}, {-.7f, -.75f}, {-.2f, .75f}, {-.2f, .25f},
-          {-.2f, -.25f}, {-.2f, -.75f}, {.8f, .3f}, {.8f, -.3f}},
-      {{-1, 0}, {-.7f, .8f}, {-1, .28f}, {-1, -.28f}, {-.7f, -.8f}, {-.35f, .25f}, {-.35f, -.25f},
-          {.15f, .7f}, {.25f, 0}, {.15f, -.7f}, {.9f, 0}},
-      {{-1, 0}, {-1, .4f}, {-1, 0}, {-1, -.4f}, {-.4f, .9f}, {-.3f, .4f}, {-.5f, 0}, {-.3f, -.4f},
-          {-.4f, -.9f}, {.85f, .25f}, {.85f, -.25f}},
-      {{-1, 0}, {-.65f, .9f}, {-1, .45f}, {-1, 0}, {-1, -.45f}, {-.65f, -.9f}, {-.25f, .4f},
-          {-.4f, 0}, {-.25f, -.4f}, {.85f, .25f}, {.85f, -.25f}}};
-  static String careerRoleName(String role) {
-    switch (role) {
-      case "CF":
-        return "Нападающий";
-      case "RW":
-      case "LW":
-        return "Вингер";
-      case "CB":
-      case "LB":
-      case "RB":
-        return "Защитник";
-      default:
-        return "Полузащитник";
-    }
-  }
-  private void bar(float x, float y, float width, String label, int value, int color) {
-    txt(label, x, y, 13, MUTED, true);
-    String v = value + "%";
-    txt(v, x + width - s.measure(v, 13, true), y, 13, WHITE, true);
-    s.rect(x, y + 8, width, 7, 3.5f, 0x30ffffff);
-    s.rect(x, y + 8, width * Math.max(0, Math.min(100, value)) / 100f, 7, 3.5f, color);
-  }
-  private void card(float x, float y, float width, float height) {
-    kit.sheet(x, y, width, height);
-  }
-  /** Card tinted with the club's colours: a coloured band on top fading into the dark card. */
-  private void clubCard(UFGMobileModel.Team club, float x, float y, float width, float height) {
-    int c1 = club != null ? club.colour1 : BLUE, c2 = club != null ? club.colour2 : MINT;
-    s.gradient(x, y, width, height, 4, alpha(c1, .55f), 0xf017171b, true);
-    s.gradient(x, y + height * .35f, width, height * .65f, 0, 0x00000000, 0xc00f0f11, true);
-    s.stroke(x, y, width, height, 4, alpha(c1, .7f), 1.2f);
-    s.rect(x + 14, y, width - 28, 5, 2.5f, c1);
-    s.rect(x + 14, y + 5, width - 28, 2, 1, c2);
-  }
-  private int toneFor(int value) {
+  static int toneFor(int value) {
     return value >= 70 ? 0xff52d99b : value >= 40 ? 0xffffc65a : 0xffff6b6b;
   }
-  private void career() {
-    UFGMobileModel.Career c = model.career;
-    if (!model.notice.isEmpty())
-      fit(model.notice, 28, h - 12, 15, 0xffffd19a, true, w - 56);
-    if (c.mode == 0) {
-      careerCreate();
-      return;
-    }
-    String[] tabs = c.mode == 1
-        ? new String[] {"ГЛАВНАЯ", "ТРЕНИРОВКА", "ЦЕЛИ", "КАЛЕНДАРЬ", "ТРАНСФЕРЫ"}
-        : new String[] {"ГЛАВНАЯ", "ТАКТИКА", "ТРЕНИРОВКА", "КАЛЕНДАРЬ", "ТРАНСФЕРЫ"};
-    careerTab = Math.max(0, Math.min(tabs.length - 1, careerTab));
-    float segY = 158, segH = 44;
-    tabs("local.careerTab", tabs, careerTab, 28, segY, Math.min(w - 56 - 230, 820), segH);
-    // Day strip on the right of the tabs.
-    float dx = w - 28 - 214;
-    kit.leanShade(dx + 5, segY, 204, segH, c.daysToMatch == 0 ? 0xff27a35e : 0xf02d2d36, c.daysToMatch == 0 ? 0xff146238 : 0xf017171c, true);
-    kit.headlineCenter(c.daysToMatch == 0 ? "СЕГОДНЯ МАТЧ"
-            : c.daysToMatch == 1 ? "МАТЧ ЗАВТРА"
-            : "МАТЧ ЧЕРЕЗ " + c.daysToMatch + " " + UFGMobileText.form(c.daysToMatch, "ДЕНЬ", "ДНЯ", "ДНЕЙ"),
-        dx + 107, segY + segH / 2 + 8, 24, WHITE, 180);
-    float qw = s.measure(UFGRussian.text("Завершить карьеру"), 15, true) + 36;
-    kit.lean(w - 28 - qw + 4, 104, qw - 8, 36, "local.careerQuit".equals(pressedId) ? 0xff8f0a1c : 0xc02b2b34);
-    center("Завершить карьеру", w - 28 - qw / 2, 127, 15, 0xffffb3bc, true, qw - 10);
-    hit("local.careerQuit", "", w - 28 - qw, 100, qw, 44);
-    float top = 218, bottom = h - 34;
-    if (c.mode == 1) {
-      if (careerTab == 0)
-        careerPlayerHome(c, top, bottom);
-      else if (careerTab == 1)
-        careerTraining(c, top, bottom);
-      else if (careerTab == 2)
-        careerGoals(c, top, bottom);
-      else if (careerTab == 3)
-        careerCalendar(c, top, bottom);
-      else
-        careerOffers(c, top, bottom);
-    } else {
-      if (careerTab == 0)
-        careerCoachHome(c, top, bottom);
-      else if (careerTab == 1)
-        careerTactics(c, top, bottom);
-      else if (careerTab == 2)
-        careerTeamTraining(c, top, bottom);
-      else if (careerTab == 3)
-        careerCalendar(c, top, bottom);
-      else
-        careerCoachTransfers(c, top, bottom);
-    }
-  }
-  private void careerCreate() {
-    float top = 170, bottom = h - 40;
-    if (careerStep == 0) {
-      String[] titles = {"ФУТБОЛИСТ", "ТРЕНЕР"};
-      String[] notes = {"Создайте своего игрока. Тренируйтесь каждый день, играйте за него с камерой "
-              + "за спиной — команду ведёт ИИ, а вы управляете только собой",
-          "Тактика, тренировки и трансферы. В матче команда играет сама по вашей тактике — "
-              + "вы подсказываете с бровки"};
-      String[] photos = {"media/ui/menu_career.jpg", "media/ui/menu_stadium.jpg"};
-      int[] accents = {UFGMenuKit.RED, UFGMenuKit.GOLD};
-      float cw = (w - 56 - 10) / 2, ch = bottom - top - 60;
-      for (int i = 0; i < 2; i++) {
-        float x = 28 + i * (cw + 10), a = kit.enter(i, 480), move = (1 - a) * (i == 0 ? -140 : 140);
-        boolean down = "local.careerMode".equals(pressedId) && pressedValue.equals("" + (i + 1));
-        float[] xs = UFGMenuKit.cutX(x + move, cw, ch, i == 1, i == 0), ys = UFGMenuKit.leanY(top, ch);
-        s.polygon(xs, ys, UFGMenuKit.STEEL);
-        s.photo(photos[i], xs, ys, 1.04f + .06f * kit.drift(i), .5f, .3f);
-        s.shade(xs, ys, 0x20060608, 0xf4060608, true);
-        if (down)
-          s.polygon(xs, ys, 0x50e5142e);
-        float tx = x + move + 26 + (i == 1 ? 4 : 0), max = cw - 60 - (i == 0 ? ch * UFGMenuKit.LEAN / 2 : 0);
-        List<String> lines = wrap(notes[i], 16, max);
-        int n = Math.min(4, lines.size());
-        float base = top + ch - 28 - n * 22;
-        kit.lean(tx + 3, base - 58, 56, 6, accents[i]);
-        kit.headline(titles[i], tx, base, 56, WHITE, max);
-        for (int k = 0; k < n; k++)
-          txt(lines.get(k), tx - 3, base + 26 + k * 22, 16, 0xffd6d6de, false);
-        hit("local.careerMode", "" + (i + 1), x, top, cw, ch);
-      }
-      chip("career_owner", "", "Карьера владельца клуба", 28, bottom - 40, 330, 42, false);
-      return;
-    }
-    // Footballer position.
-    kit.headline("ВЫБЕРИТЕ ПОЗИЦИЮ", 30, top + 12, 30, MINT, w - 60);
-    float cw = (w - 56 - 3 * 16) / 4, ch = bottom - top - 40;
-    int[] accents = {0xffff8a5b, 0xffffc65a, 0xffffc642, 0xff52d99b};
-    for (int i = 0; i < 4; i++) {
-      float x = 28 + i * (cw + 16), y = top + 26;
-      card(x, y, cw, ch);
-      s.rect(x + 16, y, cw - 32, 4, 2, accents[i]);
-      // Small pitch with the position dot.
-      float px = x + 22, py = y + 30, pw = cw - 44, ph = Math.min(150, ch * .4f);
-      s.rect(px, py, pw, ph, 4, 0xff17583a);
-      s.stroke(px, py, pw, ph, 4, 0x60ffffff, 1.2f);
-      s.line(px + pw / 2, py, px + pw / 2, py + ph, 0x60ffffff, 1.2f);
-      float[][] dots = {{.85f, .5f}, {.75f, .18f}, {.55f, .5f}, {.2f, .5f}};
-      s.circle(px + pw * dots[i][0], py + ph * dots[i][1], 11, accents[i]);
-      kit.headline(UFGMenuKit.up(CAREER_ROLE_NAMES[i]), x + 23, py + ph + 48, 34, WHITE, cw - 44);
-      List<String> lines = wrap(CAREER_ROLE_NOTES[i], 15, cw - 44);
-      for (int k = 0; k < Math.min(3, lines.size()); k++)
-        txt(lines.get(k), x + 22, py + ph + 72 + k * 21, 15, MUTED, false);
-      hit("local.careerRole", CAREER_ROLES[i], x, y, cw, ch);
-    }
-  }
-  private void careerNextMatch(UFGMobileModel.Career c, float x, float y, float width, float height,
-      boolean coach) {
-    card(x, y, width, height);
-    if (coach && c.sacked == 1) {
-      careerJobs(c, x, y, width, height);
-      return;
-    }
-    if (!c.eventTitle.isEmpty()) {
-      careerEvent(c, x, y, width, height);
-      return;
-    }
-    if (c.seasonComplete) {
-      trophy(x + width / 2, y + height * .30f, 40, c.place == 1 ? 0xffffd66b : 0xffdedee1);
-      center(c.place == 1 ? "ЧЕМПИОНЫ!" : "Сезон окончен", x + width / 2, y + height * .55f, 24, WHITE,
-          true, width - 40);
-      if (c.place > 0)
-        center(c.place + "-е место", x + width / 2, y + height * .55f + 30, 17, MINT, true, width - 40);
-      button("career_next_season", "", "НОВЫЙ СЕЗОН", x + 20, y + height - 74, width - 40, 56, true);
-      return;
-    }
-    UFGMobileModel.Team a = model.team(c.nextHome), b = model.team(c.nextAway);
-    boolean today = c.daysToMatch == 0;
-    String when = today ? "СЕГОДНЯ" : c.daysToMatch == 1 ? "ЗАВТРА" : "ЧЕРЕЗ " + c.daysToMatch + " ДНЯ";
-    txt(when, x + 18, y + 30, 13, today ? 0xff52d99b : MINT, true);
-    if (c.nextRound > 0) {
-      String round = "тур " + c.nextRound;
-      txt(round, x + width - 18 - s.measure(UFGRussian.text(round), 13, false), y + 30, 13, MUTED, false);
-    }
-    float cx = x + width / 2, off = width * .27f, cy = y + 76, cs = 54;
-    if (a != null && b != null) {
-      crest(a, cx - off - cs / 2, cy - cs / 2, cs);
-      crest(b, cx + off - cs / 2, cy - cs / 2, cs);
-      center(a.shortName != null && !a.shortName.isEmpty() && width < 420 ? a.shortName : a.name, cx - off,
-          cy + cs / 2 + 20, 15, WHITE, true, off * 1.6f);
-      center(b.shortName != null && !b.shortName.isEmpty() && width < 420 ? b.shortName : b.name, cx + off,
-          cy + cs / 2 + 20, 15, WHITE, true, off * 1.6f);
-    }
-    center("—", cx, cy + 8, 22, MUTED, true, 30);
-    // Scouting line: their last results, place and their best player.
-    float sy = cy + cs / 2 + 34;
-    s.line(x + 18, sy, x + width - 18, sy, 0x18ffffff, 1);
-    txt("СОПЕРНИК", x + 18, sy + 22, 11, MUTED, true);
-    float fx = x + 18 + s.measure(UFGRussian.text("СОПЕРНИК"), 11, true) + 12;
-    for (int i = 0; i < c.scoutForm.length(); i++) {
-      char r = c.scoutForm.charAt(i);
-      int tone = r == 'W' ? 0xff2f9e63 : r == 'L' ? 0xffc2414e : 0xff8a8a8c;
-      s.rect(fx + i * 22, sy + 9, 18, 18, 4, tone);
-      center(r == 'W' ? "В" : r == 'L' ? "П" : "Н", fx + i * 22 + 9, sy + 23, 11, WHITE, true, 16);
-    }
-    String meta = (c.scoutPlace > 0 ? c.scoutPlace + "-е место" : "") + (c.scoutRating > 0 ? "  ·  сила " + c.scoutRating : "");
-    txt(meta, x + width - 18 - s.measure(UFGRussian.text(meta), 12, false), sy + 22, 12, 0xffe2e2e6, false);
-    if (!c.scoutStar.isEmpty() && !(coach && today))
-      fit("Опасен: " + c.scoutStar, x + 18, sy + 44, 13, 0xffffc65a, false, width - 36);
-    float by = y + height - 66;
-    if (today) {
-      if (coach) {
-        // Team talk before the match.
-        String[] talks = {"Спокойно", "За фанатов!", "Жёстко"};
-        float tw = (width - 36 - 12) / 3, ty = by - 104;
-        txt("УСТАНОВКА", x + 18, ty - 6, 11, MUTED, true);
-        for (int i = 0; i < 3; i++) {
-          boolean on = c.talk == i;
-          float tx = x + 18 + i * (tw + 6);
-          s.rect(tx, ty, tw, 34, 4, on ? 0xffeff7ff : 0x24ffffff);
-          center(talks[i], tx + tw / 2, ty + 23, 14, on ? BG : WHITE, true, tw - 8);
-          hit("career_talk", "" + i, tx, ty, tw, 34);
-        }
-        button("career_play", "", "НА МАТЧ", x + 18, by - 58, width - 36, 52, true);
-        float sw = width - 36;
-        s.rect(x + 18, by + 4, sw, 40, 4, "career_sim".equals(pressedId) ? 0x40ffffff : 0x1effffff);
-        center("Узнать только счёт", x + 18 + sw / 2, by + 30, 15, 0xffe2e2e6, true, sw - 20);
-        hit("career_sim", "", x + 18, by + 4, sw, 40);
-      } else
-        button("career_play", "", c.injury > 0 ? "МАТЧ (ТРАВМА)" : c.trust < 25 ? "МАТЧ (ЗАПАС)" : "НА МАТЧ",
-            x + 18, by, width - 36, 52, true);
-    } else
-      button("career_day", "", "СЛЕДУЮЩИЙ ДЕНЬ", x + 18, by, width - 36, 52, true);
-  }
-  private void careerEvent(UFGMobileModel.Career c, float x, float y, float width, float height) {
-    s.rect(x, y, width, 4, 2, 0xffffc65a);
-    txt("СОБЫТИЕ", x + 18, y + 30, 12, 0xffffc65a, true);
-    fit(c.eventTitle, x + 18, y + 62, 22, WHITE, true, width - 36);
-    List<String> lines = wrap(c.eventText, 16, width - 36);
-    for (int i = 0; i < Math.min(5, lines.size()); i++)
-      txt(lines.get(i), x + 18, y + 96 + i * 23, 16, 0xffe7e7eb, false);
-    float bh = 48, gap = 10, by = y + height - 18 - c.eventChoices.size() * (bh + gap) + gap;
-    for (int i = 0; i < c.eventChoices.size(); i++) {
-      float yy = by + i * (bh + gap);
-      boolean first = i == 0;
-      s.rect(x + 18, yy, width - 36, bh, 4, first ? 0xffe5142e : 0x26ffffff);
-      s.stroke(x + 18, yy, width - 36, bh, 4, first ? 0x80ffc642 : 0x30ffffff, 1);
-      fit(c.eventChoices.get(i), x + 34, yy + bh / 2 + 6, 16, WHITE, true, width - 68);
-      hit("career_event", "" + i, x + 18, yy, width - 36, bh);
-    }
-  }
-  private void careerJobs(UFGMobileModel.Career c, float x, float y, float width, float height) {
-    s.rect(x, y, width, 4, 2, 0xffff6b6b);
-    txt("ВЫ БЕЗ РАБОТЫ", x + 18, y + 34, 20, WHITE, true);
-    fit("Есть варианты. Выбирайте с умом.", x + 18, y + 60, 15, MUTED, false, width - 36);
-    float ry = y + 80;
-    for (String[] o : c.offers) {
-      if (ry + 64 > y + height - 10)
-        break;
-      UFGMobileModel.Team t = model.team(Integer.parseInt(o[0]));
-      s.rect(x + 14, ry, width - 28, 60, 4, 0x1effffff);
-      crest(t, x + 24, ry + 10, 40);
-      fit(o[1], x + 74, ry + 26, 16, WHITE, true, width - 200);
-      fit(t == null ? "" : t.league, x + 74, ry + 46, 12, MUTED, false, width - 200);
-      s.gradient(x + width - 110, ry + 12, 86, 36, 4, 0xffffc642, 0xffe5142e, true);
-      center("ВЗЯТЬ", x + width - 67, ry + 36, 14, WHITE, true, 80);
-      hit("career_offer_accept", o[0], x + width - 110, ry + 8, 86, 44);
-      ry += 68;
-    }
-    if (c.offers.isEmpty())
-      fit("Пока никто не звонит. Попробуйте позже.", x + 18, y + 100, 15, MUTED, false, width - 36);
-  }
-  private void careerNews(UFGMobileModel.Career c, float x, float y, float width, float height) {
-    card(x, y, width, height);
-    txt("НОВОСТИ", x + 18, y + 30, 14, MINT, true);
-    float ly = y + 58;
-    for (String n : c.news) {
-      List<String> lines = wrap(n, 14, width - 36);
-      if (ly + lines.size() * 19 > y + height - 10)
-        break;
-      for (String l : lines) {
-        txt(l, x + 18, ly, 14, 0xffe7e7eb, false);
-        ly += 19;
-      }
-      s.line(x + 18, ly - 6, x + width - 18, ly - 6, 0x18ffffff, 1);
-      ly += 8;
-    }
-    if (c.news.isEmpty())
-      txt("Пока тихо", x + 18, ly, 14, MUTED, false);
-  }
-  private void careerPlayerHome(UFGMobileModel.Career c, float top, float bottom) {
-    float gap = 16, colA = (w - 56) * .30f, colB = (w - 56) * .36f, colC = w - 56 - colA - colB - gap * 2;
-    float x = 28, hgt = bottom - top;
-    clubCard(model.team(c.club), x, top, colA, hgt);
-    int tier = c.overall >= 80 ? 0xffe0bf62 : c.overall >= 70 ? 0xffc9c9cc : 0xffc58a55;
-    s.gradient(x + 16, top + 16, 104, 120, 4, alpha(tier, .45f), 0xff1b1b20, true);
-    s.stroke(x + 16, top + 16, 104, 120, 4, tier, 1.5f);
-    center("" + c.overall, x + 68, top + 82, 46, WHITE, true, 96);
-    center(careerRoleName(c.role).toUpperCase(Locale.ROOT), x + 68, top + 116, 11, tier, true, 96);
-    fit(c.name, x + 134, top + 46, 22, WHITE, true, colA - 150);
-    UFGMobileModel.Team club = model.team(c.club);
-    if (club != null)
-      crest(club, x + 134, top + 62, 28);
-    fit(c.clubName, x + 170, top + 82, 15, 0xffe2e2e6, false, colA - 186);
-    fit(c.age + " лет · №" + (c.role.equals("CF") ? 9 : c.role.equals("CB") ? 4 : c.role.equals("CM") ? 8 : 7),
-        x + 134, top + 112, 14, 0xffe2e2e6, false, colA - 150);
-    if (c.injury > 0)
-      pill(x + colA - 120, top + 18, 104, 26, 0xffc2414e, "ТРАВМА " + c.injury + "д", 12, WHITE);
-    float bw = colA - 32, by = top + 160;
-    bar(x + 16, by, bw, "ЭНЕРГИЯ", c.energy, toneFor(c.energy));
-    bar(x + 16, by + 40, bw, "НАСТРОЕНИЕ", c.morale, toneFor(c.morale));
-    bar(x + 16, by + 80, bw, "ДОВЕРИЕ ТРЕНЕРА", c.trust, toneFor(c.trust));
-    float sy = by + 106;
-    String[] labels = {"МАТЧИ", "ГОЛЫ", "ПЕРЕДАЧИ", "ОЦЕНКА"};
-    String[] values = {"" + c.apps, "" + c.goals, "" + c.assists, c.avg};
-    float tw = (bw - 18) / 4;
-    for (int i = 0; i < 4; i++) {
-      float tx = x + 16 + i * (tw + 6);
-      if (sy + 52 > top + hgt - 6)
-        break;
-      s.rect(tx, sy, tw, 52, 4, 0x22ffffff);
-      center(values[i], tx + tw / 2, sy + 26, 19, WHITE, true, tw - 6);
-      center(labels[i], tx + tw / 2, sy + 44, 10, MUTED, true, tw - 6);
-    }
-    careerNextMatch(c, x + colA + gap, top, colB, hgt, false);
-    careerNews(c, x + colA + colB + gap * 2, top, colC, hgt);
-  }
-  private void careerTraining(UFGMobileModel.Career c, float top, float bottom) {
-    boolean matchDay = c.daysToMatch == 0, full = c.sessions >= c.maxSessions;
-    bar(28, top + 8, Math.min(360, w * .3f), "ЭНЕРГИЯ", c.energy, toneFor(c.energy));
-    txt("Тренировок сегодня: " + c.sessions + " из " + c.maxSessions, Math.min(360, w * .3f) + 60,
-        top + 24, 16, full ? 0xffffc65a : WHITE, true);
-    if (matchDay)
-      txt("Сегодня матч — тренировок нет", w - 400, top + 24, 16, 0xff52d99b, true);
-    float gy = top + 46, gap = 14, cols = 4, cw = (w - 56 - gap * (cols - 1)) / cols;
-    float ch = (bottom - gy - gap) / 2;
-    for (int i = 0; i < 7; i++) {
-      float x = 28 + (i % 4) * (cw + gap), y = gy + (i / 4) * (ch + gap);
-      boolean rest = i == 6;
-      boolean can = !matchDay && !full && (rest || c.energy >= (i == 5 ? 25 : 20));
-      card(x, y, cw, ch);
-      if (!can)
-        s.rect(x, y, cw, ch, 4, 0x600f0f11);
-      if (rest) {
-        txt("ОТДЫХ", x + 18, y + 34, 18, WHITE, true);
-        txt("+30 энергии, +настроение", x + 18, y + 58, 14, MUTED, false);
-        s.circle(x + cw - 40, y + 36, 18, 0x2052d99b);
-        center("Z", x + cw - 40, y + 43, 18, 0xff52d99b, true, 30);
-      } else {
-        txt(ATTR_NAMES[i], x + 18, y + 34, 15, MUTED, true);
-        String v = "" + c.attr[i];
-        txt(v, x + cw - 18 - s.measure(v, 30, true), y + 44, 30, WHITE, true);
-        txt(ATTR_NOTES[i], x + 18, y + 58, 13, MUTED, false);
-        float bw = cw - 36;
-        s.rect(x + 18, y + ch - 52, bw, 6, 3, 0x30ffffff);
-        s.rect(x + 18, y + ch - 52, bw * c.xp[i] / 100f, 6, 3, MINT);
-        txt("до +1: " + (100 - c.xp[i]) + "%", x + 18, y + ch - 30, 12, MUTED, false);
-        txt("−" + (i == 5 ? 25 : 20) + " ⚡", x + cw - 70, y + ch - 30, 12, 0xffffc65a, true);
-      }
-      if (can)
-        hit(rest ? "career_rest" : "career_train", rest ? "" : "" + i, x, y, cw, ch);
-    }
-    if (!matchDay && full)
-      button("career_day", "", "ЗАВЕРШИТЬ ДЕНЬ", w - 28 - 300, gy + ch + gap + ch - 60, 300, 56, true);
-  }
-  private void careerGoals(UFGMobileModel.Career c, float top, float bottom) {
-    float half = (w - 56 - 16) / 2, hgt = bottom - top;
-    card(28, top, half, hgt);
-    txt("ЦЕЛИ СЕЗОНА", 46, top + 32, 15, MINT, true);
-    int goalPct = c.goalTarget > 0 ? Math.min(100, c.seasonGoals * 100 / c.goalTarget) : 100;
-    int appsPct = c.appsTarget > 0 ? Math.min(100, c.seasonApps * 100 / c.appsTarget) : 100;
-    float bw = half - 36;
-    fit("Забить голов: " + c.seasonGoals + " из " + c.goalTarget, 46, top + 74, 18, WHITE, true, bw);
-    s.rect(46, top + 86, bw, 10, 5, 0x30ffffff);
-    s.rect(46, top + 86, bw * goalPct / 100f, 10, 5, goalPct >= 100 ? 0xff52d99b : MINT);
-    fit("Сыграть матчей: " + c.seasonApps + " из " + c.appsTarget, 46, top + 134, 18, WHITE, true, bw);
-    s.rect(46, top + 146, bw, 10, 5, 0x30ffffff);
-    s.rect(46, top + 146, bw * appsPct / 100f, 10, 5, appsPct >= 100 ? 0xff52d99b : MINT);
-    fit("Голевые передачи в сезоне: " + c.seasonAssists, 46, top + 194, 17, 0xffe2e2e6, false, bw);
-    fit("Последняя оценка: " + (c.lastRating > 0 ? (c.lastRating / 10) + "." + (c.lastRating % 10) : "—"),
-        46, top + 226, 17, 0xffe2e2e6, false, bw);
-    if (c.trophies > 0) {
-      trophy(62, top + 290, 14, 0xffffd66b);
-      txt("Трофеев: " + c.trophies, 84, top + 296, 17, 0xffffd66b, true);
-    }
-    float x2 = 28 + half + 16;
-    card(x2, top, half, hgt);
-    txt("КАРЬЕРА И КОНТРАКТ", x2 + 18, top + 32, 15, MINT, true);
-    String[][] rows = {{"Матчи", "" + c.apps}, {"Голы", "" + c.goals}, {"Голевые передачи", "" + c.assists},
-        {"Средняя оценка", c.avg}, {"Зарплата в неделю", money(c.salary)},
-        {"Контракт", c.contract + " г."}, {"Стоимость", money(c.value)}, {"Возраст", c.age + " лет"}};
-    for (int i = 0; i < rows.length; i++) {
-      float ry = top + 70 + i * 40;
-      if (ry > top + hgt - 10)
-        break;
-      txt(rows[i][0], x2 + 18, ry, 17, 0xffe2e2e6, false);
-      String v = UFGRussian.text(rows[i][1]);
-      txt(v, x2 + half - 18 - s.measure(v, 17, true), ry, 17, WHITE, true);
-      s.line(x2 + 18, ry + 14, x2 + half - 18, ry + 14, 0x14ffffff, 1);
-    }
-  }
-  private void careerCalendar(UFGMobileModel.Career c, float top, float bottom) {
-    float lw = (w - 56) * .52f, gap = 16, hgt = bottom - top;
-    card(28, top, lw, hgt);
-    txt("МОИ МАТЧИ", 46, top + 30, 14, MINT, true);
-    float rowH = 44, listTop = top + 44, listBottom = top + hgt - 8;
-    maxScroll = Math.max(0, c.fixtures.size() * rowH - (listBottom - listTop));
-    scroll = Math.max(0, Math.min(scroll, maxScroll));
-    s.clip(28, listTop, lw, listBottom - listTop);
-    for (int i = 0; i < c.fixtures.size(); i++) {
-      int[] f = c.fixtures.get(i);
-      float y = listTop + i * rowH - scroll;
-      if (y + rowH < listTop || y > listBottom)
-        continue;
-      boolean next = f[5] == 0 && (i == 0 || c.fixtures.get(i - 1)[5] == 1);
-      s.rect(38, y + 3, lw - 20, rowH - 6, 4, next ? 0xc0484856 : (i % 2 == 0 ? 0x18ffffff : 0x10ffffff));
-      txt("" + f[0], 50, y + 28, 13, MUTED, true);
-      UFGMobileModel.Team a = model.team(f[1]), b = model.team(f[2]);
-      float mid = 28 + lw / 2;
-      fit(a == null ? "" : a.name, 80, y + 28, 15, f[1] == c.club ? WHITE : 0xffe2e2e6, f[1] == c.club,
-          mid - 130);
-      crest(a, mid - 72, y + 9, 26);
-      String score = f[5] == 1 ? f[3] + " : " + f[4] : "—";
-      int res = f[5] == 0 ? 0 : (f[1] == c.club ? f[3] - f[4] : f[4] - f[3]);
-      int tone = f[5] == 0 ? 0x30ffffff : res > 0 ? 0xff2f9e63 : res < 0 ? 0xffc2414e : 0xff8a8a8c;
-      pill(mid - 38, y + 9, 76, 26, tone, score, 14, WHITE);
-      crest(b, mid + 46, y + 9, 26);
-      fit(b == null ? "" : b.name, mid + 80, y + 28, 15, f[2] == c.club ? WHITE : 0xffe2e2e6, f[2] == c.club,
-          lw / 2 - 100);
-    }
-    s.unclip();
-    float tx = 28 + lw + gap, tw = w - 28 - tx;
-    card(tx, top, tw, hgt);
-    txt("ТАБЛИЦА · " + c.league, tx + 18, top + 30, 14, MINT, true);
-    txt("О", tx + tw - 40, top + 30, 13, MUTED, true);
-    float th = Math.min(34, (hgt - 50) / Math.max(1, c.table.size()));
-    for (int i = 0; i < c.table.size(); i++) {
-      int[] r = c.table.get(i);
-      float y = top + 44 + i * th;
-      if (y + th > top + hgt)
-        break;
-      boolean me = r[0] == c.club;
-      if (me)
-        s.rect(tx + 8, y, tw - 16, th - 2, 6, 0x6040404c);
-      txt("" + (i + 1), tx + 18, y + th * .68f, 13, me ? WHITE : MUTED, true);
-      UFGMobileModel.Team t = model.team(r[0]);
-      fit(t == null ? "" : t.name, tx + 48, y + th * .68f, 14, WHITE, me, tw - 110);
-      txt("" + r[7], tx + tw - 40, y + th * .68f, 14, MINT, true);
-    }
-  }
-  private void careerOffers(UFGMobileModel.Career c, float top, float bottom) {
-    if (c.offers.isEmpty()) {
-      card(28, top, w - 56, 180);
-      txt("Пока тихо", 50, top + 50, 20, WHITE, true);
-      fit("Пара ярких матчей — и агенту начнут звонить.", 50, top + 86, 16, MUTED, false, w - 100);
-      fit("Текущая стоимость: " + money(c.value) + " · зарплата " + money(c.salary) + " в неделю", 50,
-          top + 130, 16, MINT, true, w - 100);
-      return;
-    }
-    for (int i = 0; i < c.offers.size(); i++) {
-      String[] o = c.offers.get(i);
-      float y = top + i * 118;
-      if (y + 104 > bottom)
-        break;
-      card(28, y, w - 56, 104);
-      UFGMobileModel.Team t = model.team(Integer.parseInt(o[0]));
-      crest(t, 46, y + 20, 64);
-      fit(o[1], 128, y + 44, 22, WHITE, true, w - 720);
-      fit((t == null ? "" : t.league) + " · контракт " + o[3] + " г. · ответ ещё " + o[4] + " дн.", 128,
-          y + 76, 15, MUTED, false, w - 720);
-      pill(w - 580, y + 30, 180, 40, 0x302fd27a, money(Long.parseLong(o[2])) + "/нед", 15, 0xff9fe2ce);
-      button("career_offer_accept", o[0], "ПРИНЯТЬ", w - 386, y + 24, 200, 54, true);
-      button("career_offer_decline", o[0], "НЕТ", w - 174, y + 24, 128, 54, false);
-    }
-  }
-  private void careerCoachHome(UFGMobileModel.Career c, float top, float bottom) {
-    float gap = 16, colA = (w - 56) * .30f, colB = (w - 56) * .36f, colC = w - 56 - colA - colB - gap * 2;
-    float x = 28, hgt = bottom - top;
-    UFGMobileModel.Team club = model.team(c.club);
-    clubCard(club, x, top, colA, hgt);
-    crest(club, x + 18, top + 18, 72);
-    fit(c.clubName, x + 104, top + 48, 21, WHITE, true, colA - 120);
-    fit(c.league + (c.trophies > 0 ? " · трофеев: " + c.trophies : ""), x + 104, top + 76, 14,
-        0xffe2e2e6, false, colA - 120);
-    s.rect(x + 18, top + 106, colA - 36, 50, 4, 0x22ffffff);
-    fit("Задача клуба: " + (c.placeTarget == 1 ? "чемпионство" : "топ-" + c.placeTarget)
-            + (c.place > 0 ? "  ·  сейчас " + c.place + "-е" : ""),
-        x + 32, top + 128, 14, 0xffffd66b, true, colA - 64);
-    fit(c.wins + " поб. · " + c.draws + " нич. · " + c.losses + " пор.", x + 32, top + 148, 13,
-        WHITE, false, colA - 64);
-    float bw = colA - 36, by = top + 190;
-    bar(x + 18, by, bw, "ФОРМА КОМАНДЫ", c.sharpness, toneFor(c.sharpness));
-    bar(x + 18, by + 46, bw, "СВЕЖЕСТЬ ИГРОКОВ", c.fitness, toneFor(c.fitness));
-    bar(x + 18, by + 92, bw, "НАСТРОЕНИЕ", c.morale, toneFor(c.morale));
-    bar(x + 18, by + 138, bw, "ДОВЕРИЕ ПРЕЗИДЕНТА", c.trust, toneFor(c.trust));
-    if (by + 190 < top + hgt)
-      fit("Схема " + FORMATIONS[Math.max(0, Math.min(4, c.formation))] + " · "
-              + new String[] {"оборона", "баланс", "атака"}[Math.max(0, Math.min(2, c.mentality))],
-          x + 18, by + 188, 15, MINT, true, bw);
-    careerNextMatch(c, x + colA + gap, top, colB, hgt, true);
-    careerNews(c, x + colA + colB + gap * 2, top, colC, hgt);
-  }
-  private void careerTactics(UFGMobileModel.Career c, float top, float bottom) {
-    float hgt = bottom - top, pw = Math.min((w - 56) * .42f, hgt * 1.45f), ph = hgt;
-    // Pitch with the formation: own goal at the bottom.
-    s.gradient(28, top, pw, ph, 4, 0xff1d6b45, 0xff134a30, true);
-    for (int k = 0; k < 6; k++)
-      s.rect(28, top + k * ph / 6, pw, ph / 12, 0, 0x10ffffff);
-    s.stroke(40, top + 12, pw - 24, ph - 24, 6, 0x80ffffff, 1.5f);
-    s.line(40, top + ph / 2, 28 + pw - 12, top + ph / 2, 0x80ffffff, 1.5f);
-    s.oval(28 + pw / 2 - 34, top + ph / 2 - 34, 68, 68, 0x80ffffff, 1.5f);
-    int f = Math.max(0, Math.min(4, c.formation));
-    for (int i = 0; i < 11; i++) {
-      float fx = FORMATION_DOTS[f][i][0], fy = FORMATION_DOTS[f][i][1];
-      // Keeper on his own row at the bottom; outfield lines spread above him.
-      float dx = 28 + pw / 2 - fy * (pw / 2 - 46),
-            dy = i == 0 ? top + ph - 34 : top + ph - 92 - (fx + 1) / 2 * (ph - 150);
-      s.circle(dx, dy, 17, i == 0 ? 0xffffc65a : 0xffeff7ff);
-      s.circle(dx, dy, 14, i == 0 ? 0xff3a2808 : 0xffe5142e);
-      String name = i < c.squad.size() ? c.squad.get(i)[0] : "";
-      if (!name.isEmpty() && i > 0) {
-        int sp = name.lastIndexOf(' ');
-        center(sp > 0 ? name.substring(sp + 1) : name, dx, dy + 34, 12, WHITE, true, 96);
-      }
-      if (i < c.squad.size())
-        center(c.squad.get(i)[2], dx, dy + 5, 12, WHITE, true, 26);
-    }
-    float x = 28 + pw + 20, cw = w - 28 - x;
-    String[][] options = {FORMATIONS, {"Оборона", "Баланс", "Атака"}, {"Низкий", "Средний", "Высокий"},
-        {"Медленный", "Средний", "Быстрый"}, {"Узко", "Средне", "Широко"}};
-    String[] labels = {"СХЕМА", "НАСТРОЙ", "ПРЕССИНГ", "ТЕМП АТАК", "ШИРИНА"};
-    String[] fields = {"formation", "mentality", "pressing", "tempo", "width"};
-    int[] values = {c.formation, c.mentality, c.pressing, c.tempo, c.width};
-    float rowH = Math.min(84, (hgt - 40) / 5);
-    for (int r = 0; r < 5; r++) {
-      float y = top + r * rowH;
-      txt(labels[r], x, y + 18, 13, MUTED, true);
-      int n = options[r].length;
-      float g = 8, bw = (cw - g * (n - 1)) / n;
-      for (int i = 0; i < n; i++)
-        chip("career_tactic", fields[r] + " " + i, options[r][i], x + i * (bw + g), y + 26, bw,
-            Math.min(46, rowH - 32), values[r] == i);
-    }
-
-  }
-  private void careerTeamTraining(UFGMobileModel.Career c, float top, float bottom) {
-    String[] names = {"АТАКА", "ОБОРОНА", "ФИЗПОДГОТОВКА", "ТАКТИКА", "ОТДЫХ"};
-    String[] notes = {"Комбинации и удары. Команда в форме, но устаёт",
-        "Отбор и игра без мяча. Команда в форме, но устаёт", "Бег и выносливость. Игроки свежее",
-        "Схема и стандарты. Команда в форме, но устаёт", "Восстановление. Свежесть и настроение"};
-    int[] accents = {0xffff8a5b, 0xffffc642, 0xff52d99b, 0xffffc65a, 0xffb9a3ff};
-    float gap = 14, cw = (w - 56 - gap * 4) / 5, ch = (bottom - top) * .55f;
-    for (int i = 0; i < 5; i++) {
-      float x = 28 + i * (cw + gap);
-      boolean on = c.focus == i;
-      s.gradient(x, top, cw, ch, 4, on ? alpha(accents[i], .55f) : 0xf232323b, 0xf017171b, true);
-      s.stroke(x, top, cw, ch, 4, on ? accents[i] : 0x30ffffff, on ? 2 : 1);
-      s.rect(x + 14, top, cw - 28, 4, 2, accents[i]);
-      fit(names[i], x + 16, top + 40, 18, WHITE, true, cw - 32);
-      List<String> lines = wrap(notes[i], 14, cw - 32);
-      for (int k = 0; k < Math.min(3, lines.size()); k++)
-        txt(lines.get(k), x + 16, top + 70 + k * 20, 14, 0xffe2e2e6, false);
-      if (on)
-        pill(x + 16, top + ch - 44, 110, 28, accents[i], "ВЫБРАНО", 12, 0xff121216);
-      hit("career_focus", "" + i, x, top, cw, ch);
-    }
-    float y = top + ch + 24, bw = (w - 56) * .45f;
-    bar(28, y, bw, "ФОРМА КОМАНДЫ", c.sharpness, toneFor(c.sharpness));
-    bar(28, y + 46, bw, "СВЕЖЕСТЬ ИГРОКОВ", c.fitness, toneFor(c.fitness));
-    boolean done = c.sessions >= 1, matchDay = c.daysToMatch == 0;
-    float bx = w - 28 - 380;
-    if (matchDay)
-      fit("Сегодня матч — тренировки нет", bx, y + 30, 17, 0xff52d99b, true, 380);
-    else if (done)
-      button("career_day", "", "ЗАВЕРШИТЬ ДЕНЬ", bx, y, 380, 60, true);
-    else
-      button("career_train_team", "", "ПРОВЕСТИ ТРЕНИРОВКУ", bx, y, 380, 60, true);
-  }
-  private void careerCoachTransfers(UFGMobileModel.Career c, float top, float bottom) {
-    float lw = (w - 56) * .42f, hgt = bottom - top;
-    card(28, top, lw, hgt);
-    txt(c.budget < 0 ? "ДОЛГ КЛУБА" : "БЮДЖЕТ", 46, top + 36, 13, MUTED, true);
-    txt(money(Math.abs(c.budget)), 46, top + 82, 40, c.budget < 0 ? 0xffff6b6b : WHITE, true);
-    fit("Сила состава: " + c.clubRating, 46, top + 120, 16, 0xffe2e2e6, false, lw - 36);
-    // Other clubs that want this coach (after a good season).
-    float oy = top + 150;
-    if (!c.offers.isEmpty())
-      txt("ВАС ЗОВУТ", 46, oy, 12, 0xffffc65a, true);
-    for (String[] o : c.offers) {
-      oy += 12;
-      if (oy + 50 > top + hgt - 90)
-        break;
-      UFGMobileModel.Team t = model.team(Integer.parseInt(o[0]));
-      crest(t, 46, oy, 34);
-      fit(o[1], 90, oy + 23, 15, WHITE, true, lw - 200);
-      s.gradient(28 + lw - 104, oy + 2, 80, 32, 4, 0xffffc642, 0xffe5142e, true);
-      center("ВЗЯТЬ", 28 + lw - 64, oy + 23, 13, WHITE, true, 76);
-      hit("career_offer_accept", o[0], 28 + lw - 104, oy, 80, 38);
-      oy += 40;
-    }
-    button("career_market", "", "ОТКРЫТЬ РЫНОК", 46, top + hgt - 80, lw - 36, 60, true);
-    float x = 28 + lw + 16, cw = w - 28 - x;
-    card(x, top, cw, hgt);
-    txt("СОСТАВ НА МАТЧ", x + 18, top + 30, 14, MINT, true);
-    float rowH = 30, ly = top + 46;
-    int cols = cw > 640 ? 2 : 1;
-    float colW = (cw - 36) / cols;
-    int perCol = (int) ((hgt - 56) / rowH);
-    for (int i = 0; i < c.squad.size() && i < perCol * cols; i++) {
-      String[] p = c.squad.get(i);
-      float rx = x + 18 + (i / perCol) * colW, ry = ly + (i % perCol) * rowH;
-      boolean starter = "1".equals(p[3]);
-      s.rect(rx, ry, colW - 10, rowH - 4, 6, starter ? 0x3040404c : 0x10ffffff);
-      txt(p[2], rx + 8, ry + 19, 13, starter ? MINT : MUTED, true);
-      txt(UFGPositions.shortLabel(p[1]), rx + 40, ry + 19, 12, MUTED, true);
-      fit(p[0], rx + 84, ry + 19, 14, starter ? WHITE : 0xffe2e2e6, starter, colW - 104);
-    }
-  }
-  /** Live match (coach): a small "..." button in the corner opens the touchline calls. */
+  final UFGCareerScreens careerScreens = new UFGCareerScreens(this);
+  /** Live match of a coach: the "..." button in the corner opens the board with his orders. */
   boolean coachMenu;
   int coachCall = 1;
   long coachCallAt;
-  private void coachCalls() {
-    // Pause (top right) and the "..." button just left of it.
-    s.circle(w - 50, 48, 24, 0xd02c2c35);
-    s.rect(w - 58, 38, 5, 20, 1, WHITE);
-    s.rect(w - 47, 38, 5, 20, 1, WHITE);
-    hit("pause", "", w - 82, 14, 64, 72);
-    float mx = w - 114, my = 48;
-    s.circle(mx, my, 24, coachMenu ? 0xffeff7ff : 0xd02c2c35);
-    for (int i = -1; i <= 1; i++)
-      s.circle(mx + i * 8, my, 3.2f, coachMenu ? BG : WHITE);
-    hit("local.coachMenu", "", mx - 30, 14, 60, 72);
-    String[] labels = {"Оборона", "Баланс", "Атака"};
-    int[] tones = {0xffe5142e, 0xff8a8a8c, 0xffd9483b};
-    if (coachMenu) {
-      float bw = 190, bh = 48, x = w - 28 - bw, y = 84;
-      s.rect(x - 8, y - 8, bw + 16, 3 * (bh + 8) + 8, 4, 0xe0131317);
-      for (int i = 0; i < 3; i++) {
-        float by = y + i * (bh + 8);
-        boolean on = coachCall == i;
-        s.rect(x, by, bw, bh, 4, on ? tones[i] : 0x22ffffff);
-        s.circle(x + 22, by + bh / 2, 6, on ? WHITE : tones[i]);
-        txt(labels[i], x + 40, by + bh / 2 + 7, 18, WHITE, on);
-        hit("career_call", "" + i, x, by, bw, bh);
-      }
-    }
-    // Short confirmation of the current call under the score.
-    if (timeMs - coachCallAt < 2500 && coachCallAt > 0) {
-      String text = "Указание: " + labels[coachCall];
-      float tw = s.measure(UFGRussian.text(text), 16, true) + 40;
-      s.rect((w - tw) / 2, 78, tw, 36, 4, alpha(tones[coachCall], .92f));
-      center(text, w / 2, 102, 16, WHITE, true, tw - 10);
-    }
-  }
   private void careerSelect() {
     String[] ids = {"btn_ownercareer", "btn_mycoach", "btn_playercareer"};
     String[] titles = {"КЛУБ", "ТРЕНЕР", "ФУТБОЛИСТ"};
@@ -1438,7 +786,7 @@ final class UFGMobileScene {
   // 2026.21.15 competitions, redesigned: themed tournament cards, league/club grids and a hub
   // with a next-match card, mini table, zoned standings, round-grouped calendar and honours.
   // Hit ids and values are unchanged (native routing).
-  private void pill(float x, float y, float w_, float h_, int fill, String text, float size, int ink) {
+  void pill(float x, float y, float w_, float h_, int fill, String text, float size, int ink) {
     float d = h_ * UFGMenuKit.LEAN / 2;
     kit.lean(x + d, y, w_ - 2 * d, h_, fill);
     kit.headlineCenter(UFGMenuKit.up(text), x + w_ / 2, y + h_ / 2 + size * .46f, size * 1.32f, ink, w_ - 10);
@@ -1471,7 +819,7 @@ final class UFGMobileScene {
     }
     s.polygon(xs, ys, c);
   }
-  private void trophy(float cx, float cy, float k, int c) {
+  void trophy(float cx, float cy, float k, int c) {
     float wt = Math.max(1.5f, k * .14f);
     s.arcFrom(cx - k * .52f, cy - k * .42f, k * .34f, 60, 210, c, wt);
     s.arcFrom(cx + k * .52f, cy - k * .42f, k * .34f, -90, 210, c, wt);
@@ -1927,10 +1275,12 @@ final class UFGMobileScene {
     kit.slash(w * .80f + (1 - kit.enter(0, 700)) * w * .3f, 54, .30f);
     matchTitle(model.matchPhase == 2 ? "ПЕРВЫЙ ТАЙМ" : "ПЕРЕРЫВ");
     matchScore(28, 108, w - 56, 104, 3);
-    List<String[]> rows = matchRows();
-    float cw = (w - 56 - 60) / 2, rh = 46, top = 262;
-    for (int i = 0; i < Math.min(6, rows.size()); i++)
-      duelRow(rows.get(i), 28 + (i % 2) * (cw + 60), top + (i / 2) * rh, cw, rh, i);
+    if (!careerScreens.breakTalk(240, h - 116)) {
+      List<String[]> rows = matchRows();
+      float cw = (w - 56 - 60) / 2, rh = 46, top = 262;
+      for (int i = 0; i < Math.min(6, rows.size()); i++)
+        duelRow(rows.get(i), 28 + (i % 2) * (cw + 60), top + (i / 2) * rh, cw, rh, i);
+    }
     float th = 74, y = h - th - 26, bw = 330;
     if (model.roomActive)
       choice("room_leave", "ВЫЙТИ", "Покинуть комнату", 28, y, 250, th, false, 3);
@@ -2160,7 +1510,7 @@ final class UFGMobileScene {
     int swaps = model.divisionSwaps;
     return swaps > 0 && n > 2 * swaps && i >= n - swaps ? 0xffff4d5a : 0;
   }
-  private void crest(UFGMobileModel.Team team, float x, float y, float size) {
+  void crest(UFGMobileModel.Team team, float x, float y, float size) {
     s.circle(x + size / 2, y + size / 2, size * .55f, SOFT);
     if (team != null && s.image(team.logo, x, y, size, size))
       return;
@@ -2572,7 +1922,7 @@ final class UFGMobileScene {
     hit(left ? "local.pickHome" : "local.pickAway", "", x, y, width, height);
   }
 
-  private void chip(String id, String value, String label, float x, float y, float width,
+  void chip(String id, String value, String label, float x, float y, float width,
       float height, boolean selected) {
     float d = height * UFGMenuKit.LEAN / 2, bx = x + d, bw = width - 2 * d;
     boolean down = id.equals(pressedId);
@@ -3715,7 +3065,7 @@ final class UFGMobileScene {
     if (enabled)
       hit(id, "", x, Math.max(top, y), cw, Math.min(bottom, y + 62) - Math.max(top, y));
   }
-  private List<String> wrap(String value, float size, float max) {
+  List<String> wrap(String value, float size, float max) {
     List<String> lines = new ArrayList<>();
     for (String paragraph : value.split("\n")) {
       String current = "";
@@ -4159,7 +3509,7 @@ final class UFGMobileScene {
     hit(id, "", x, y, bw, bh);
   }
   /** Tabs of a section: headlines on one line, the open one on red. */
-  private void tabs(String id, String[] names, int on, float x, float y, float width, float height) {
+  void tabs(String id, String[] names, int on, float x, float y, float width, float height) {
     float tw = width / names.length, d = height * UFGMenuKit.LEAN / 2;
     kit.lean(x + d, y, width - 2 * d, height, 0xe017171c);
     for (int i = 0; i < names.length; i++) {
@@ -4174,7 +3524,7 @@ final class UFGMobileScene {
     }
   }
   /** Row of a list: flat black sheet, a red mark when it is about the player's own side. */
-  private void line(float x, float y, float width, float height, boolean mine, boolean down) {
+  void line(float x, float y, float width, float height, boolean mine, boolean down) {
     s.gradient(x, y, width, height, 3, down ? 0xffe5142e : mine ? 0xf03c1a22 : 0xe626262e, down ? 0xff8f0a1c : mine ? 0xe61b1518 : 0xe6151519, false);
     if (mine)
       s.rect(x, y, 5, height, 0, UFGMenuKit.RED);

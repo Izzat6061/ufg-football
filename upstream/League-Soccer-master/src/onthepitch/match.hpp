@@ -172,6 +172,7 @@ public:
   };
   CareerLine GetCareerLine() const;
   int GetCareerCoachTeam() const { return careerCoachTeam; }
+  const Player* GetCareerFocus() const { return careerFocus; }
   bool LastGoalWasOwnGoal() const { return mobileLastOwnGoal; }
   int GetLastScorerGoalCount() const {
     auto i=lastGoalScorer?mobileScorerGoals.find(lastGoalScorer->GetID()):mobileScorerGoals.end();
@@ -492,6 +493,7 @@ protected:
   unsigned long chasePrevious_ms = 0;
   void CareerChaseCamera();
   void ApplyCoachInstruction(int instruction);
+  void TakeCoachOrders();  // 2027.61: the career coach changed his plan
   bool mobileLastOwnGoal=false,mobileGoalSkipRequested=false;
 
   bool pause{};

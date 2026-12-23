@@ -1287,6 +1287,9 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
             (mates.at(i)->GetPosition().coords[0] - player->GetPosition().coords[0]) *
                 -team->GetSide(),
             drive, computer ? urgency : 0.0f);
+        // 2027.61: the career footballer is given the ball more or less often, as the team likes him.
+        if (mates.at(i) == match->GetCareerFocus())
+          totalRating += .07f * ufg::CareerPassTrust().load(std::memory_order_relaxed);
         if (smartPassing) {
           // A team-mate with an opponent at his shoulder is a risky ball; a free one with room
           // ahead of him is the ball a good player plays.

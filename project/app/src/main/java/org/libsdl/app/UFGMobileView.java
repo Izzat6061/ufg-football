@@ -256,6 +256,8 @@ final class UFGMobileView extends View {
   void command(String id, String value) {
     if (activity.room != null && activity.room.command(id, value))
       return;
+    if ("career_swap".equals(id))
+      scene.careerPick = 0;
     if ("career_call".equals(id)) {
       scene.coachCall = Math.max(0, Math.min(2, Integer.parseInt(value)));
       scene.coachCallAt = scene.timeMs;
@@ -1030,6 +1032,12 @@ final class UFGMobileView extends View {
       case "local.careerTab":
         scene.careerTab = Integer.parseInt(hit.value);
         scene.scroll = 0;
+        break;
+      case "local.careerLoad":
+        scene.careerLoad = Integer.parseInt(hit.value);
+        break;
+      case "local.careerPick":
+        scene.careerPick = hit.value.equals("" + scene.careerPick) ? 0 : Integer.parseInt(hit.value);
         break;
       case "local.careerMode":
         scene.careerMode = Integer.parseInt(hit.value);

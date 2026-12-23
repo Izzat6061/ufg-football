@@ -78,6 +78,12 @@ final class UFGModelParser {
     m.homeColor = 0xff000000 | root.optInt("homeColor", 0x2f6fd6);
     m.awayColor = 0xff000000 | root.optInt("awayColor", 0xd63a3a);
     m.careerLive = root.optInt("careerLive");
+    JSONArray orders = root.optJSONArray("coachPlan");
+    if (orders != null)
+      for (int i = 0; i < 5; i++)
+        m.coachPlan[i] = orders.optInt(i, 1);
+    if (root.optJSONObject("coachCase") != null)
+      m.coachCase = parseQuick(root.optJSONObject("coachCase"));
     JSONObject career = root.optJSONObject("career");
     if (career != null)
       parseCareer(career, m.career);
@@ -427,7 +433,99 @@ final class UFGModelParser {
       for (int i = 0; i < squad.length(); i++) {
         JSONObject r = squad.getJSONObject(i);
         k.squad.add(new String[] {r.optString("name"), r.optString("role"), "" + r.optInt("rating"),
-            r.optBoolean("starter") ? "1" : "0"});
+            r.optBoolean("starter") ? "1" : "0", "" + r.optInt("id"), "" + r.optInt("energy", 100),
+            r.optString("slot"), r.optBoolean("misplaced") ? "1" : "0"});
       }
+    // 2027.61
+    k.team = c.optInt("team");
+    k.fans = c.optInt("fans");
+    k.status = c.optInt("status", 2);
+    k.statusName = c.optString("statusName");
+    k.statusHint = c.optString("statusHint");
+    k.task = c.optString("task");
+    k.caps = c.optInt("caps");
+    k.number = c.optInt("number");
+    k.captain = c.optInt("captain") == 1;
+    k.money = c.optLong("money");
+    k.perkPoints = c.optInt("perkPoints");
+    k.mark = c.optInt("mark") == 1;
+    k.mood = c.optString("mood");
+    k.prepAttack = c.optInt("prepAttack");
+    k.prepDefence = c.optInt("prepDefence");
+    k.stamina = c.optInt("stamina");
+    k.setPieces = c.optInt("setPieces");
+    k.office = c.optInt("office");
+    k.samePlan = c.optInt("samePlan");
+    k.coachAvg = c.optInt("coachAvg");
+    JSONArray risk = c.optJSONArray("risk"), known = c.optJSONArray("known");
+    for (int i = 0; i < 3 && risk != null; i++)
+      k.risk[i] = risk.optInt(i);
+    for (int i = 0; i < 5 && known != null; i++)
+      k.known[i] = known.optInt(i);
+    rows(c.optJSONArray("perks"), k.perks, "n", "w", "on");
+    rows(c.optJSONArray("staff"), k.staff, "n", "w", "level", "fee", "next");
+    rows(c.optJSONArray("skills"), k.skills, "n", "w", "level", "xp");
+    JSONArray offices = c.optJSONArray("offices");
+    for (int i = 0; offices != null && i < offices.length(); i++)
+      k.offices.add(new String[] {offices.getJSONArray(i).optString(0), offices.getJSONArray(i).optString(1)});
+    JSONObject rival = c.optJSONObject("rival");
+    if (rival != null) {
+      k.rivalClue = rival.optString("clue");
+      k.rivalStudied = rival.optBoolean("studied");
+      k.rivalStyle = rival.optString("style");
+      k.rivalFormation = rival.optString("formation");
+      k.rivalDanger = rival.optString("danger");
+      k.rivalWeak = rival.optString("weak");
+      k.rivalStar = rival.optString("star");
+      k.rivalStarRating = rival.optInt("starRating");
+    }
+    if (c.optJSONObject("quick") != null)
+      k.quick = parseQuick(c.optJSONObject("quick"));
+    JSONObject report = c.optJSONObject("report");
+    k.reportOpen = c.optInt("reportOpen") == 1;
+    if (report != null) {
+      UFGMobileModel.Report r = k.report = new UFGMobileModel.Report();
+      r.home = report.optInt("home");
+      r.away = report.optInt("away");
+      r.homeGoals = report.optInt("hg");
+      r.awayGoals = report.optInt("ag");
+      r.rating = report.optInt("rating");
+      r.mark = report.optString("mark", "—");
+      r.note = report.optString("note");
+      rows(report.optJSONArray("factors"), r.factors, "v", "n", "w");
+      rows(report.optJSONArray("changes"), r.changes, "n", "a", "b");
+    }
+  }
+  /** Objects of an array as rows of strings, in the order of the keys (true is "1"). */
+  private static void rows(JSONArray from, java.util.List<String[]> to, String... keys)
+      throws org.json.JSONException {
+    for (int i = 0; from != null && i < from.length(); i++) {
+      JSONObject r = from.getJSONObject(i);
+      String[] row = new String[keys.length];
+      for (int k = 0; k < keys.length; k++) {
+        Object value = r.opt(keys[k]);
+        row[k] = value == null ? "" : value instanceof Boolean ? ((Boolean) value ? "1" : "0") : value.toString();
+      }
+      to.add(row);
+    }
+  }
+  private static UFGMobileModel.Quick parseQuick(JSONObject o) throws org.json.JSONException {
+    UFGMobileModel.Quick q = new UFGMobileModel.Quick();
+    q.mode = o.optInt("mode");
+    q.minute = o.optInt("minute");
+    q.home = o.optInt("home");
+    q.away = o.optInt("away");
+    q.homeGoals = o.optInt("hg");
+    q.awayGoals = o.optInt("ag");
+    q.finished = o.optBoolean("finished");
+    q.title = o.optString("title");
+    q.text = o.optString("text");
+    JSONArray choices = o.optJSONArray("choices"), hints = o.optJSONArray("hints");
+    for (int i = 0; choices != null && i < choices.length(); i++)
+      q.choices.add(choices.optString(i));
+    for (int i = 0; hints != null && i < hints.length(); i++)
+      q.hints.add(hints.optString(i));
+    rows(o.optJSONArray("feed"), q.feed, "m", "k", "t");
+    return q;
   }
 }

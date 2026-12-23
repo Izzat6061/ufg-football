@@ -8,6 +8,9 @@
 #include "mobile_runtime.hpp"
 #include "onthepitch/mobiletraining.hpp"
 #include "mobile_competitions.hpp"
+#include "career_coach.hpp"
+#include "career_internal.hpp"
+#include "career_player.hpp"
 #include "mobile_career.hpp"
 #include "main.hpp"
 #include "hid/touchgamepad.hpp"
@@ -1693,6 +1696,13 @@ void ApplyMobileLineup(TeamData* team) {
     ApplyCareerCoach(team, careerStore.Read());
     return;
   }
+  // 2027.61: his opponent plays its own football (touchline.rival).
+  if (careerMatch && careerLiveMode == career::kCoach && touchline.active &&
+      team->GetDatabaseID() == touchline.rival.club) {
+    ApplyClubFormation(team);
+    ApplyCareerRival(team);
+    return;
+  }
   if (GetConfiguration()->GetBool("mobile_custom_lineup_match", false) &&
       (!user || team->GetDatabaseID() == user)) {
     auto profile = PersonalClub(team->GetDatabaseID());
@@ -1767,6 +1777,7 @@ void Process(Gui2WindowManager* manager) {
                  : ("Не удалось сохранить результат: " + tournamentStore.Error());
     ++epoch;
   }
+  CareerLive(activeMatch, currentID);
   CareerResult(activeMatch, currentID);
   // 2027.55: every finished match counts for the player's points.
   if (!activeMatch)
@@ -2647,6 +2658,8 @@ void Process(Gui2WindowManager* manager) {
       page->CreatePage(e_PageID_LoadingMatch);
       continue;
     }
+    if (match && !room::Active() && CareerLiveCommand(command))
+      continue;
     if (command.id == "career_call" && match && !room::Active()) {
       CoachTeam() = careerLiveMode == career::kCoach ? -1 : mobileTeamSide;
       CoachInstruction() = std::clamp(std::atoi(command.value.c_str()), 0, 2);
@@ -3087,7 +3100,7 @@ void Publish(Gui2WindowManager* manager) {
     out << careerJsonCache;
   }
   if (careerMatch && match)
-    out << ",\"careerLive\":" << careerLiveMode;
+    CareerLiveJson(out);
   if (kind == "room" || kind == "teams" || kind == "home" || kind == "squad" || kind == "lineup" ||
       kind == "competitions" || kind == "career" || id == e_PageID_Settings) {
     out << ",\"teams\":[";

@@ -122,10 +122,6 @@ std::vector<CareerSquadRow> DatabaseSquad(const std::vector<int>& ids) {
   return rows;
 }
 std::vector<int> LineupForFormation(const std::vector<CareerSquadRow>& squad, int formation);
-// Coach: best available player for every slot of the chosen formation, then the bench.
-std::vector<int> CoachLineup(int club, int formation) {
-  return LineupForFormation(CareerSquad(club), formation);
-}
 std::vector<int> LineupForFormation(const std::vector<CareerSquadRow>& squad, int formation) {
   std::vector<int> order;
   std::set<int> used;
@@ -170,9 +166,10 @@ std::vector<int> LineupForFormation(const std::vector<CareerSquadRow>& squad, in
     order.push_back(p->id);
   return order;
 }
+#include "career_match_bridge.inc"
 // Applies the coach's lineup, formation and tactics to the club before the match is built.
 void ApplyCareerCoach(TeamData* team, const career::Profile& p) {
-  const auto order = CoachLineup(p.club, p.formation);
+  const auto order = CoachOrder(p, CareerSquad(p.club), careerStore.ReadCondition(), true);
   if (order.size() >= 11)
     team->ReplaceCareerRoster(order);
   const auto& slots = CareerFormations()[std::clamp(p.formation, 0, career::kFormations - 1)];
@@ -189,7 +186,8 @@ void ApplyCareerCoach(TeamData* team, const career::Profile& p) {
 }
 void CareerSyncPlayer(const career::Profile& p) {
   if (p.mode == career::kPlayer && p.player > 0)
-    UpdateCareerPlayer(p.player, p.club, p.attr.data(), career::Overall(p), p.age);
+    UpdateCareerPlayer(p.player, p.club, p.attr.data(), career::Overall(p), p.age,
+                       [perks = p.perks](const std::string& stat) { return career::PerkBonus(perks, stat); });
 }
 std::vector<career::ClubInfo> CareerClubs() {
   std::vector<career::ClubInfo> all;
@@ -214,18 +212,22 @@ void CareerOffers(career::Profile& p) {
 }
 // Records a career match (played or simulated) in the calendar and the career.
 bool CareerFinishMatch(int gf, int ga, bool homeUser, const std::string& stats,
-                       const Match::CareerLine* line) {
+                       const Match::CareerLine* line, const career::PlayerMatch* quick = nullptr,
+                       const std::map<int, int>& minutes = {}) {
   auto p = careerStore.Read();
+  const auto fixture = careerLeague.Read().next;
+  const int opponent = fixture.home == p.club ? fixture.away : fixture.home;
   if (!careerLeague.Finish(homeUser ? gf : ga, homeUser ? ga : gf, stats)) {
     notice = careerLeague.Error();
     return false;
   }
-  std::string text;
   if (p.mode == career::kPlayer) {
     career::PlayerMatch m;
+    if (quick)
+      m = *quick;
     m.teamGoals = gf;
     m.opponentGoals = ga;
-    m.played = line && line->present;
+    m.played = quick || (line && line->present);
     if (line) {
       m.goals = line->goals;
       m.assists = line->assists;
@@ -234,11 +236,11 @@ bool CareerFinishMatch(int gf, int ga, bool homeUser, const std::string& stats,
       m.completed = line->completed;
       m.touches = line->touches;
     }
-    text = career::ApplyPlayerMatch(p, m);
+    PlayerMatchEnd(p, m, opponent, homeUser);
     CareerSyncPlayer(p);
     CareerOffers(p);
   } else {
-    text = career::ApplyCoachMatch(p, gf, ga);
+    CoachMatchEnd(p, gf, ga, minutes);
     if (p.sacked) {
       auto* club = FindTeam(p.club);
       careerStore.ClearOffers();
@@ -246,14 +248,13 @@ bool CareerFinishMatch(int gf, int ga, bool homeUser, const std::string& stats,
         careerStore.AddOffer(o);
     }
   }
-  CareerNews(p, text);
   careerStore.Save(p);
-  notice = text;
   return true;
 }
 // Starts the next calendar match. Footballer: touch controls his player only, chase camera.
 // Coach: nobody holds the touch controls, both clubs are AI and his club uses his tactics.
-bool CareerStartMatch(Gui2Page* page, bool simulate) {
+// quick: the footballer's key moments, or the coach's match from the touchline without the 3D game.
+bool CareerStartMatch(Gui2Page* page, bool quick) {
   auto p = careerStore.Read();
   auto view = careerLeague.Read();
   if (!p.active() || !career::MatchDay(p)) {
@@ -274,24 +275,33 @@ bool CareerStartMatch(Gui2Page* page, bool simulate) {
     notice = "Вы без клуба: выберите новую команду";
     return false;
   }
-  const bool benched = p.mode == career::kPlayer && (p.trust < 25 || p.injury > 0);
-  float talkEdge = 0;
-  if (p.mode == career::kCoach) {
-    talkEdge = career::ApplyTalk(p, p.seed ^ std::uint32_t(view.next.id * 40503u));
-    if (p.talk >= 0)
-      CareerNews(p, std::string("Установка на матч: «") + career::TalkName(p.talk) + "»");
-    careerStore.Save(p);
-  }
-  if (simulate || benched) {
-    float hs = home->strength, as = away->strength;
-    (homeUser ? hs : as) += p.mode == career::kCoach ? career::CoachEdge(p) + talkEdge : 0.f;
-    auto score = career::SimulateScore(hs, as, p.seed ^ std::uint32_t(view.next.id * 2654435761u));
-    const int gf = homeUser ? score.first : score.second, ga = homeUser ? score.second : score.first;
-    CareerFinishMatch(gf, ga, homeUser, "[]", nullptr);
-    if (benched)
-      notice = (p.injury > 0 ? "Вы пропустили матч из-за травмы. " : "Тренер оставил вас в запасе. ") + notice;
-    ++epoch;
-    return true;
+  auto* club = homeUser ? home : away;
+  auto* other = homeUser ? away : home;
+  if (p.mode == career::kPlayer) {
+    const auto status = career::SquadStatus(p);
+    if (p.injury > 0 || status == career::kOutside) {  // the team plays without him
+      const auto score = career::SimulateScore(home->strength, away->strength,
+                                               p.seed ^ std::uint32_t(view.next.id * 2654435761u));
+      CareerFinishMatch(homeUser ? score.first : score.second, homeUser ? score.second : score.first,
+                        homeUser, "[]", nullptr);
+      ++epoch;
+      return true;
+    }
+    if (quick || status == career::kBench) {  // from the bench he comes on for the key moments
+      career::StartMoments(moments, p, club->strength, other->strength, homeUser);
+      career::PlayMoments(moments, p);
+      quickMode = 1;
+      ++epoch;
+      return true;
+    }
+  } else {
+    PrepareTouchline(p, other->id, homeUser, !quick);
+    if (quick) {
+      career::PlayOn(touchline, p);
+      quickMode = 2;
+      ++epoch;
+      return true;
+    }
   }
   if (p.mode == career::kPlayer && !CareerPlaceInXI(p)) {
     notice = "Не удалось поставить вас в состав";
@@ -306,6 +316,7 @@ bool CareerStartMatch(Gui2Page* page, bool simulate) {
     ShirtNumberOverride(p.player, p.number);
   careerResultSaved = false;
   careerLiveMode = p.mode;
+  liveSent = rivalChasing = breakSeen = false;
   forfeitResult = false;
   careerLastAttempt = 0;
   mobileTeamSide = homeUser ? 0 : 1;
@@ -374,6 +385,7 @@ bool CareerCreate(const std::string& value) {
       if (o.leagueID == t->leagueID && o.strength > t->strength)
         ++rank;
     p.placeTarget = std::clamp(rank + 1, 1, clubs);
+    career::SeedFormations(p);
   }
   if (!CareerEnterLeague(p))
     return false;
@@ -383,10 +395,10 @@ bool CareerCreate(const std::string& value) {
   }
   careerStore.Save(p);
   CareerNews(p, mode == career::kPlayer
-                    ? "Добро пожаловать в " + FindTeam(club)->name +
-                          "! Тренируйтесь и заслужите место в основе. Задача на первый матч: " +
+                    ? "Контракт подписан: " + FindTeam(club)->name +
+                          ". Задача тренера на первый матч: " +
                           career::ObjectiveText(p.objective)
-                    : "Вы новый главный тренер " + FindTeam(club)->name + ". Цель руководства: " +
+                    : "Вы приняли " + FindTeam(club)->name + ". Задача на сезон: " +
                           std::to_string(p.placeTarget) + "-е место");
   return true;
 }
@@ -409,6 +421,12 @@ bool CareerAcceptOffer(int club) {
       if (x.leagueID == t->leagueID && x.strength > t->strength)
         ++rank;
     p.placeTarget = std::max(1, rank);
+    p.streak = p.samePlan = p.scouted = p.setPieces = 0;
+    p.prepAttack = p.prepDefence = p.stamina = 40;
+    p.eleven.clear();
+    p.report.clear();
+    p.reportOpen = 0;
+    career::SeedFormations(p);
     careerStore.ClearOffers();
     if (!CareerEnterLeague(p))
       return false;
@@ -424,6 +442,10 @@ bool CareerAcceptOffer(int club) {
   p.salary = o->salary;
   p.contractYears = o->years;
   p.trust = 45;
+  p.team = 45;
+  p.wantsOut = 0;
+  p.captain = std::min(0, p.captain);
+  p.penalties = 0;
   p.daysToMatch = career::kDaysBetweenMatches;
   CareerSyncPlayer(p);
   careerStore.ClearOffers();
@@ -535,20 +557,11 @@ void CareerJson(std::ostringstream& out) {
       << ",\"scoutRating\":" << (rival ? int(rival->strength * 100) : 0)
       << ",\"scoutStar\":" << Q(star)
       << ",\"clubRating\":" << (club ? int(club->strength * 100) : 0);
+  if (p.active())
+    CareerDeepJson(out, p, opponent, view.next.home == p.club);
   out << ",\"squad\":[";
-  if (p.mode == career::kCoach) {
-    const auto order = CoachLineup(p.club, p.formation);
-    auto squad = CareerSquad(p.club);
-    first = true;
-    for (size_t i = 0; i < order.size(); i++) {
-      auto s = std::find_if(squad.begin(), squad.end(), [&](const auto& r) { return r.id == order[i]; });
-      if (s == squad.end())
-        continue;
-      out << (first ? "" : ",") << "{\"name\":" << Q(s->name) << ",\"role\":" << Q(s->role)
-          << ",\"rating\":" << s->rating << ",\"starter\":" << (i < 11 ? "true" : "false") << '}';
-      first = false;
-    }
-  }
+  if (p.mode == career::kCoach)
+    CoachSquadJson(out, p);
   out << "]}";
 }
 // Called every frame from Process: saves the finished career match once.
@@ -561,8 +574,21 @@ void CareerResult(Match* match, int pageID) {
   const bool homeUser = match->GetMatchData()->GetTeamData(0)->GetDatabaseID() == p.club;
   const int side = homeUser ? 0 : 1;
   const auto line = match->GetCareerLine();
+  // Who played, for the energy of the squad: a starter who left had about an hour, a substitute
+  // the rest.
+  std::map<int, int> minutes;
+  if (p.mode == career::kCoach) {
+    const auto start = CoachOrder(p, CareerSquad(p.club), careerStore.ReadCondition(), true);
+    for (size_t i = 0; i < start.size() && i < 11; i++)
+      minutes[start[i]] = 60;
+    for (const auto& player : match->GetTeam(side)->GetAllPlayers())
+      if (player->IsActive()) {
+        const int db = player->GetPlayerData()->GetDatabaseID();
+        minutes[db] = minutes.count(db) ? 90 : 30;
+      }
+  }
   careerResultSaved = CareerFinishMatch(match->GetScore(side), match->GetScore(1 - side), homeUser,
-                                        MatchStatistics(match), &line);
+                                        MatchStatistics(match), &line, nullptr, minutes);
   ++epoch;
 }
 // Handles every career_* command. Returns true when the command was consumed.
@@ -594,11 +620,15 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
     CareerCreate(command.value);
   else if (id == "career_quit") {
     careerStore.Reset();
+    quickMode = 0;
     notice = "Карьера завершена";
   } else if (!p.active()) {
     notice = "Сначала начните карьеру";
   } else if (id == "career_train") {
-    auto r = career::Train(p, std::atoi(command.value.c_str()));
+    int attribute = -1, load = career::kNormal;
+    std::istringstream in(command.value);
+    in >> attribute >> load;
+    auto r = career::Train(p, attribute, load);
     notice = r.message;
     if (r.ok) {
       CareerSyncPlayer(p);
@@ -614,13 +644,20 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
     } else if (p.sacked) {
       notice = "Выберите новый клуб";
     } else {
+      if (p.mode == career::kCoach && p.daysToMatch > 0) {
+        const bool trained = p.sessionsToday > 0;
+        ShiftSquadEnergy(p, [&](int, int energy) {
+          return career::EnergyAfterDay(p, energy, p.focus, trained, p.officeToday);
+        });
+      }
       auto lines = career::EndDay(p);
       if (!(lines.size() == 1 && lines[0] == "Сначала сыграйте матч")) {
         if (p.mode == career::kPlayer)
           CareerOffers(p);
         career::MaybeEvent(p);
         for (const auto& l : lines)
-          CareerNews(p, l);
+          if (l != "Сегодня матч!")  // the day strip says it
+            CareerNews(p, l);
         careerStore.Save(p);
       }
       notice = lines.empty() ? "" : lines.back();
@@ -629,6 +666,7 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
     const std::string line = career::ResolveEvent(p, std::atoi(command.value.c_str()));
     if (!line.empty()) {
       CareerSyncPlayer(p);
+      ApplySquadBoost(p);
       careerStore.Save(p);
       CareerNews(p, line);
       notice = line;
@@ -659,12 +697,69 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
     else if (field == "width")
       p.width = std::clamp(v, 0, 2);
     careerStore.Save(p);
-  } else if (id == "career_play" || id == "career_sim") {
-    if (CareerStartMatch(page, id == "career_sim"))
+  } else if (id == "career_play" || id == "career_quick") {
+    if (!quickMode && CareerStartMatch(page, id == "career_quick"))
       return true;
+  } else if (id == "career_answer" && quickMode) {
+    const int choice = std::atoi(command.value.c_str());
+    notice.clear();
+    if (quickMode == 2) {
+      if (!career::Answer(touchline, p, choice).empty()) {
+        careerStore.Save(p);
+        career::PlayOn(touchline, p);
+      }
+    } else if (!career::Act(moments, p, choice).empty())
+      career::PlayMoments(moments, p);
+  } else if (id == "career_continue" && quickMode) {
+    const bool coach = quickMode == 2;
+    if (coach ? touchline.finished : moments.finished) {
+      const auto line = moments.line;
+      const bool atHome = coach ? touchline.home : moments.home;
+      const int gf = coach ? touchline.goals : line.teamGoals, ga = coach ? touchline.conceded : line.opponentGoals;
+      if (CareerFinishMatch(gf, ga, atHome, "[]", nullptr, coach ? nullptr : &line)) {
+        quickMode = 0;
+        moments = career::Moments{};
+      }
+    }
+  } else if (id == "career_report") {
+    p.reportOpen = !p.report.empty() && command.value == "1";
+    careerStore.Save(p);
+    notice.clear();
+  } else if (id == "career_perk") {
+    if (career::TakePerk(p, std::atoi(command.value.c_str()), message)) {
+      CareerSyncPlayer(p);
+      careerStore.Save(p);
+      CareerNews(p, message);
+    }
+    notice = message;
+  } else if (id == "career_staff") {
+    if (career::HireStaff(p, std::atoi(command.value.c_str()), message))
+      careerStore.Save(p);
+    notice = message;
+  } else if (id == "career_office") {
+    const auto next = careerLeague.Read().next;
+    if (career::DoOffice(p, std::atoi(command.value.c_str()), next.home == p.club ? next.away : next.home, message))
+      careerStore.Save(p);
+    notice = message;
+  } else if (id == "career_mark") {
+    p.mark = !p.mark;
+    careerStore.Save(p);
+  } else if (id == "career_swap") {
+    int a = 0, b = 0;
+    std::istringstream in(command.value);
+    in >> a >> b;
+    if (CoachSwap(p, a, b)) {
+      p.fitness = ElevenOf(p, CareerSquad(p.club), careerStore.ReadCondition()).freshness;
+      careerStore.Save(p);
+    }
+  } else if (id == "career_best") {
+    p.eleven.clear();
+    p.fitness = ElevenOf(p, CareerSquad(p.club), careerStore.ReadCondition()).freshness;
+    careerStore.Save(p);
+    notice = "Состав собран: лучшие по рейтингу и свежести";
   } else if (id == "career_offer_accept") {
     if (CareerAcceptOffer(std::atoi(command.value.c_str())))
-      notice = "Добро пожаловать в новый клуб!";
+      notice = "Контракт подписан";
   } else if (id == "career_offer_decline") {
     careerStore.RemoveOffer(std::atoi(command.value.c_str()));
     notice = "Предложение отклонено";
@@ -679,7 +774,7 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
                         (p.mode == career::kPlayer ? " · голы: " + std::to_string(p.seasonGoals) : ""));
       if (place == 1) {
         ++p.trophies;
-        CareerNews(p, "ЧЕМПИОНЫ! Трофей едет в музей клуба");
+        CareerNews(p, "Чемпионы! Трофеев в карьере: " + std::to_string(p.trophies));
       }
       if (p.mode == career::kCoach && place > 0 && place <= p.placeTarget) {
         auto* club = FindTeam(p.club);
@@ -690,7 +785,10 @@ bool CareerCommand(const Action& command, Gui2Page* page, bool home, Match* matc
         }
       }
       if (careerLeague.NextSeason(CompetitionUniverse())) {
+        for (const auto& l : career::SeasonReview(p, place))
+          CareerNews(p, l);
         career::NewSeason(p, place, int(view.table.size()));
+        ApplySquadBoost(p);
         p.league = careerLeague.Read().league;
         CareerSyncPlayer(p);
         careerStore.Save(p);

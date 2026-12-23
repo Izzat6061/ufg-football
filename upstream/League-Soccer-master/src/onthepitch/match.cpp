@@ -207,6 +207,10 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   // UFG_CAREER_FOCUS_BEGIN: consumed once, so no other match inherits the career setup.
   ufg::TouchInputYaw() = 0.f;
   ufg::CoachInstruction() = -1;
+  ufg::TeamEdge(0) = 0.f;
+  ufg::TeamEdge(1) = 0.f;
+  ufg::CareerPassTrust() = 0.f;
+  ufg::Orders().pending = false;
   if (const int focusDB = GetConfiguration()->GetInt("mobile_career_focus", 0); focusDB > 0) {
     GetConfiguration()->Set("mobile_career_focus", 0);
     for (int t = 0; t < 2 && !careerFocus; t++)
@@ -224,6 +228,7 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
     for (int t = 0; t < 2; t++)
       if (matchData->GetTeamData(t)->GetDatabaseID() == coachDB)
         careerCoachTeam = t;
+    matchDifficulty = .55f;  // 2027.61: the bench decides here, not the level of the menu
   }
   // UFG_CAREER_FOCUS_END
   // UFG_TRAILER_INIT: consumed once, like the career setup.
@@ -770,7 +775,7 @@ float Match::GetTeamDifficulty(int teamID) const {
   if (home && teamID == 0)
     return clamp(float(std::atof(home)), 0.0f, 1.0f);
 #endif
-  return clamp(matchDifficulty, 0.0f, 1.0f);
+  return clamp(matchDifficulty + ufg::TeamEdge(teamID).load(std::memory_order_relaxed), 0.0f, 1.0f);
 }
 
 // UFG_MATCH_STATS: how a team attacks (every tenth of a second of open play).
@@ -1854,6 +1859,8 @@ void Match::Process() {
   // UFG_ROOM_PROCESS_END
   if (const int call = ufg::CoachInstruction().exchange(-1); call >= 0)
     ApplyCoachInstruction(call);
+  if (ufg::Orders().pending.load(std::memory_order_relaxed))
+    TakeCoachOrders();
   ufg::metrics::Scope simulationMetric(ufg::metrics::Simulation);
   // The film does not need the match: once it has begun it only waits, and all the power of the
   // phone goes into the picture.
@@ -4341,6 +4348,17 @@ void Match::ApplyCoachInstruction(int call) {
   tactics.Set("position_offense_width_factor", attackWidth[call]);
   tactics.Set("position_defense_width_factor", defendWidth[call]);
   teams[side]->GetController()->UpdateTactics();
+}
+void Match::TakeCoachOrders() {
+  auto& orders = ufg::Orders();
+  std::lock_guard<std::mutex> lock(orders.mutex);
+  orders.pending = false;
+  for (int t = 0; t < 2; t++) {
+    auto& tactics = matchData->GetTeamData(t)->GetTacticsWritable().userProperties;
+    for (const auto& kv : orders.tactics[t])
+      tactics.Set(kv.first.c_str(), kv.second);
+    teams[t]->GetController()->UpdateTactics();
+  }
 }
 Match::CareerLine Match::GetCareerLine() const {
   CareerLine line;

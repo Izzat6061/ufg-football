@@ -1,5 +1,6 @@
 // UFG_MODIFIED_NOTICE: Generated squads for clubs without a licensed roster, 2026-12-02.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 namespace ufg {
@@ -27,10 +28,13 @@ std::vector<GeneratedPlayer> GenerateNationalSquad(const std::string& code);
 int NationalTeamCount();
 // UFG 2027 career footballer. Six career attributes (pace, shooting, passing, dribbling,
 // defending, physical) become the engine's 22-value profile, normalised like the catalogue.
-std::string CareerProfileXml(const int attributes[6], int overall, int age);
+std::string CareerProfileXml(const int attributes[6], int overall, int age,
+                             const std::function<int(const std::string&)>& extra = {});
 // Inserts a new player row for the club and returns its database ID (0 on failure).
 int CreateCareerPlayer(int club, const std::string& name, const std::string& role,
                        const int attributes[6], int overall, int age);
 // Rewrites rating/profile/age/club of an existing career player.
-bool UpdateCareerPlayer(int id, int club, const int attributes[6], int overall, int age);
+// extra: points added to an engine stat by the career's skills ("technical_shot", ...).
+bool UpdateCareerPlayer(int id, int club, const int attributes[6], int overall, int age,
+                        const std::function<int(const std::string&)>& extra = {});
 }  // namespace ufg
