@@ -575,7 +575,7 @@ final class UFGCareerScreens {
     } else {
       float half = (iw - 8) / 2;
       button("career_play", "", "НА МАТЧ", in, by, half, 48, true);
-      button("career_quick", "", "ТОЛЬКО МОМЕНТЫ", in + half + 8, by, half, 48, false);
+      button("career_quick", "", "МОМЕНТЫ", in + half + 8, by, half, 48, false);
     }
   }
   /** A case: what happened and the answers, the last ones at the bottom of the card. */
@@ -678,7 +678,7 @@ final class UFGCareerScreens {
       boolean done = full || c.injury > 0 || c.sessions > 0;
       if (!done)
         fit("Без тренировки доверие падает", ex + 8, ey + ch / 2 - 36, 13, MUTED, false, cw - 10);
-      button("career_day", "", "СЛЕДУЮЩИЙ ДЕНЬ", ex, ey + ch / 2 - 26, cw, 52, done);
+      button("career_day", "", "КОНЕЦ ДНЯ", ex, ey + ch / 2 - 26, cw, 52, done);
     }
   }
   private void skills(UFGMobileModel.Career c, float top, float bottom) {
@@ -769,7 +769,7 @@ final class UFGCareerScreens {
       fit("Сегодня матч", bx, oy + 30, 17, GOOD, true, bw);
       button("local.careerTab", "0", "К МАТЧУ", bx, oy + oh - 54, bw, 52, true);
     } else {
-      button("career_train_team", "", done ? "ТРЕНИРОВКА ПРОВЕДЕНА" : "ПРОВЕСТИ ТРЕНИРОВКУ", bx, oy, bw,
+      button("career_train_team", "", done ? "ПРОВЕДЕНА" : "ТРЕНИРОВКА", bx, oy, bw,
           Math.min(54, oh * .46f), !done);
       button("career_day", "", "СЛЕДУЮЩИЙ ДЕНЬ", bx, oy + oh - Math.min(54, oh * .46f), bw, Math.min(54, oh * .46f), done);
     }

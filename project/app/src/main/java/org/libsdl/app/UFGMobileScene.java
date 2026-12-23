@@ -206,8 +206,14 @@ final class UFGMobileScene {
     }
     String text = UFGMenuKit.up(label);
     float size = Math.min(34, height * .56f);
-    kit.headline(text, x + d + 20, y + height / 2 + size * .33f, size, WHITE, width - 2 * d - 58);
-    kit.chevron(x + width - d - 24, y + height / 2, Math.min(12, height * .2f), WHITE, false);
+    final float room = width - 2 * d - 58, full = s.displayWidth(UFGRussian.text(text), size);
+    if (full * .72f > room) {  // a narrow button: the words matter more than the arrow
+      size *= Math.min(1, (width - 2 * d - 22) / full);
+      kit.headlineCenter(text, x + width / 2, y + height / 2 + size * .33f, size, WHITE, width - 2 * d - 20);
+    } else {
+      kit.headline(text, x + d + 20, y + height / 2 + size * .33f, size, WHITE, room);
+      kit.chevron(x + width - d - 24, y + height / 2, Math.min(12, height * .2f), WHITE, false);
+    }
     hit(id, value, x, y, width, height);
   }
   void render(Surface surface, UFGMobileModel data, float width, float height) {

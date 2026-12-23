@@ -69,7 +69,10 @@ final class UFGMenuKit {
     text = UFGRussian.text(text);
     float width = s.displayWidth(text, size);
     if (width > max) {
-      size = Math.max(size * .62f, size * max / width * .995f);
+      final float least = size * .62f;
+      size = Math.max(least, size * max / width * .995f);
+      while (size > least && s.displayWidth(text, size) > max)  // glyph widths are rounded: check again
+        size = Math.max(least, size * .97f);
       while (text.length() > 1 && s.displayWidth(text + "…", size) > max
           && s.displayWidth(text, size) > max)
         text = text.substring(0, text.length() - 1);
