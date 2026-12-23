@@ -889,7 +889,8 @@ void HumanoidBase::Process() {
 
 void HumanoidBase::PreparePutBuffers(unsigned long snapshotTime_ms) {
   // offsets
-  CalculateGeomOffsets();  // todo: in a perfect world, we don't want to do cpu intensive and/or
+  CalculateGeomOffsets();
+  EaseGeomOffsets();  // todo: in a perfect world, we don't want to do cpu intensive and/or
                            // stuff that uses a lot of mutex locking in this here function
 
   buf_animApplyBuffer = animApplyBuffer;
@@ -963,14 +964,22 @@ void HumanoidBase::Put() {
 
   // printf("anim ptr: %i\n", fetchedbuf_animApplyBuffer.anim);
   // printf("nodemap size: %i\n", nodeMap.size());
+  // 2027.60: ApplyPoseCrossfade alone takes care of the way from one clip into the next.
+  static const bool carried = GetConfiguration()->GetBool("pose_crossfade", true);
+  const Animation* clip = fetchedbuf_animApplyBuffer.anim;
+  const bool newClip = carried && (clip != appliedAnim || fetchedbuf_animApplyBuffer.frameNum < appliedFrame);
+  appliedAnim = clip;
+  appliedFrame = fetchedbuf_animApplyBuffer.frameNum;
   fetchedbuf_animApplyBuffer.anim->Apply(
-      nodeMap, fetchedbuf_animApplyBuffer.frameNum, -1, fetchedbuf_animApplyBuffer.smooth,
+      nodeMap, fetchedbuf_animApplyBuffer.frameNum, -1, fetchedbuf_animApplyBuffer.smooth && !carried,
       fetchedbuf_animApplyBuffer.smoothFactor, fetchedbuf_animApplyBuffer.position,
       fetchedbuf_animApplyBuffer.orientation, fetchedbuf_animApplyBuffer.offsets, &movementHistory,
       timeDiff_ms, fetchedbuf_animApplyBuffer.noPos, false,
       fetchedbuf_animApplyBuffer.entryFrame);
 
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+  if (newClip)
+    StartClip();
 
   // we've just set the humanoid positions for time fetchedbuf_animApplyBuffer.snapshotTime_ms.
   // however, it's eventually going to be displayed in a historic position, for temporal smoothing.
@@ -1030,7 +1039,8 @@ struct FootSlideReport {
   long plants = 0, driftReleases = 0;
   std::mutex mutex;
   const bool enabled = std::getenv("UFG_FOOT_METRICS") != nullptr;
-  ~FootSlideReport() {
+  ~FootSlideReport() { Print(); }
+  void Print() const {
     if (!enabled || metrics.samples == 0)
       return;
     std::printf(
@@ -1066,16 +1076,67 @@ struct PoseJerkReport {
   // Per displayed frame: fastest joint rotation (deg/s) of each humanoid.
   long frames = 0, snaps = 0;
   double sumMax = 0;
+  // 2027.60 how smoothly the joints move: the change of their speed (rad/s2, mean over the joints),
+  // in the .2 s after a change of clip and otherwise; and how fast they move just before and after it.
+  double jolt[2] = {0, 0}, pace[8] = {0};
+  long jolts[2] = {0, 0}, paces[8] = {0};
+  long pops[2] = {0, 0};  // a joint changes its speed by more than 25 rad/s from one picture to the next
   std::mutex mutex;
   const bool enabled = std::getenv("UFG_FOOT_METRICS") != nullptr;
-  ~PoseJerkReport() {
+  ~PoseJerkReport() { Print(); }
+  void Print() const {
     if (!enabled || !frames)
       return;
     std::printf("[pose-metrics] frames %ld, mean fastest joint %.0f deg/s, snaps (>900 deg/s) %.2f%%\n",
                 frames, sumMax / frames, 100.0 * snaps / frames);
+    std::printf("[pose-metrics] joint acceleration %.1f rad/s2 after a change of clip, %.1f otherwise; joint speed",
+                jolt[1] / std::max(1L, jolts[1]), jolt[0] / std::max(1L, jolts[0]));
+    for (int i = 0; i < 8; i++)
+      std::printf(" %+d:%.2f", i * 25 - 25, pace[i] / std::max(1L, paces[i]));
+    std::printf(" (ms from the change: rad/s); pops %.2f%% after a change, %.2f%% otherwise\n",
+                100. * pops[1] / std::max(1L, jolts[1]), 100. * pops[0] / std::max(1L, jolts[0]));
   }
 };
 PoseJerkReport poseJerkReport;
+
+void HumanoidBase::StartClip() {
+  // What is drawn lies 20 ms back, between two snapshots; the last ones are still of the old clip,
+  // so for a picture or two neither clip would be on the joints. The new one gets a past of its own:
+  // where its joints would have been, by the speed they have now.
+  const auto& now = fetchedbuf_animApplyBuffer;
+  const size_t count = buf_TemporalHumanoidNodes.size();
+  clipSpin.assign(count, Vector3(0));
+  clipMove.assign(count, Vector3(0));
+  const int last = now.anim->GetFrameCount() - 1;
+  const int from = std::clamp(now.frameNum, 0, std::max(0, last - 3)), to = std::min(from + 3, last);
+  const unsigned long back_ms = temporalSmoother_history_ms;
+  for (size_t i = 1; i < count; i++) {  // 0 is where he stands
+    TemporalHumanoidNode& node = buf_TemporalHumanoidNodes[i];
+    const std::string name = node.actualNode->GetName();
+    if (to > from) {
+      Quaternion a, b;
+      Vector3 pa, pb;
+      now.anim->GetKeyFrame(name, from, a, pa);
+      now.anim->GetKeyFrame(name, to, b, pb);
+      const float seconds = (to - from) * .01f;
+      Vector3 spin = ufg::TurnBetween(a, b) * (1.f / seconds), move = (pb - pa) * (1.f / seconds);
+      if (name == "body")
+        spin.Rotate2D(now.orientation);
+      clipSpin[i] = ufg::Limited(spin, 14.f);
+      clipMove[i] = ufg::Limited(move, 2.f);
+    }
+    if (now.snapshotTime_ms <= back_ms)
+      continue;
+    node.orientation.Clear();
+    node.position.Clear();
+    const float before = back_ms * -.001f;
+    node.orientation.SetValue(
+        (ufg::TurnOf(clipSpin[i] * before) * node.actualNode->GetRotation()).GetNormalized(),
+        now.snapshotTime_ms - back_ms);
+    node.position.SetValue(node.actualNode->GetPosition() + clipMove[i] * before,
+                           now.snapshotTime_ms - back_ms);
+  }
+}
 
 void HumanoidBase::ApplyPoseCrossfade() {
   static const bool enabled = GetConfiguration()->GetBool("pose_crossfade", true);
@@ -1084,11 +1145,14 @@ void HumanoidBase::ApplyPoseCrossfade() {
   if (fadeLastRotation.size() != count) {
     fadeLastRotation.assign(count, Quaternion(QUATERNION_IDENTITY));
     fadeLastPosition.assign(count, Vector3(0));
+    fadeSpin = fadeMove = fadeLastPosition;
+    fadeCarry.assign(count, ufg::PoseCarry());
     fadeHasLast = false;
   }
   const bool discontinuity =
       !fadeHasLast || now_ms < fadePrevious_ms || now_ms - fadePrevious_ms > 250;
   const unsigned long dt_ms = discontinuity ? 0 : now_ms - fadePrevious_ms;
+  const float dt = dt_ms * .001f;
   fadePrevious_ms = now_ms;
 
   const Animation* anim = fetchedbuf_animApplyBuffer.anim;
@@ -1098,38 +1162,83 @@ void HumanoidBase::ApplyPoseCrossfade() {
   fadeFrame = frame;
   if (discontinuity) {
     fadeActive = false;
+    fadeSpin.assign(count, Vector3(0));
+    fadeMove = fadeSpin;
   } else if (switched && enabled) {
-    // Start from what is on screen right now (including an unfinished fade).
-    fadeFromRotation = fadeLastRotation;
-    fadeFromPosition = fadeLastPosition;
-    fadeStart_ms = now_ms;
-    // Locomotion blends longer; kicks/touches stay snappy. Getting up from the turf (a clip
-    // starting in a special state such as lay_front) blends longest: the lying pose at the end
-    // of a fall and the first pose of the get-up clip can differ by tens of degrees per limb.
-    fadeDuration_ms = anim && anim->GetVariable("incoming_special_state") != "" ? 300
-                      : anim && anim->GetAnimType() == "movement"            ? 160
-                                                                             : 110;
+    const std::string& type = anim ? anim->GetAnimType() : std::string();
+    // Getting up from the turf (a clip starting in a special state such as lay_front) takes longest:
+    // the lying pose at the end of a fall and the first pose of the get-up clip can differ by tens
+    // of degrees per limb. A kick or a touch is there soonest: the foot has to meet the ball.
+    const float seconds = anim && anim->GetVariable("incoming_special_state") != "" ? .34f
+                          : type == "movement"                                      ? .20f
+                                                                                    : .14f;
+    fadeRate = 5.f / seconds;
+    // Counted from the last picture, so that every picture gets nearer to the new clip, also when
+    // clips change in each of them or the telephone draws only ten a second.
+    for (size_t i = 1; i < count; i++) {
+      Node* node = buf_TemporalHumanoidNodes[i].actualNode.get();
+      const bool known = clipSpin.size() == count;
+      fadeCarry[i].Begin(fadeLastRotation[i], fadeLastPosition[i], fadeSpin[i], fadeMove[i],
+                         node->GetRotation(), node->GetPosition(), known ? clipSpin[i] : Vector3(0),
+                         known ? clipMove[i] : Vector3(0), dt);
+    }
+    fadeStart_ms = now_ms - dt_ms;
     fadeActive = true;
   }
   if (fadeActive) {
-    const float t = float(now_ms - fadeStart_ms) / float(fadeDuration_ms);
-    if (t >= 1.0f) {
+    const float t = (now_ms - fadeStart_ms) * .001f;
+    if (fadeRate * t > 7.f) {
       fadeActive = false;
     } else {
-      const float w = t * t * (3.0f - 2.0f * t);
       // Index 0 is the humanoid root (world placement): never blended.
       for (size_t i = 1; i < count; i++) {
         Node* node = buf_TemporalHumanoidNodes[i].actualNode.get();
-        Quaternion from = fadeFromRotation[i];
-        const Quaternion to = node->GetRotation();
-        from.MakeSameNeighborhood(to);
-        node->SetRotation(from.GetSlerped(w, to).GetNormalized(), false);
-        node->SetPosition(fadeFromPosition[i] * (1.0f - w) + node->GetPosition() * w, false);
+        const ufg::PoseCarry& carry = fadeCarry[i];
+        node->SetRotation(carry.Turned(node->GetRotation(), fadeRate, t), false);
+        node->SetPosition(carry.Moved(node->GetPosition(), fadeRate, t), false);
       }
       humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
     }
   }
   float fastest = 0;
+  if (poseJerkReport.enabled && !discontinuity && dt_ms > 0) {
+    poseTurn.resize(count, Vector3(0));
+    if (switched)
+      poseSince_ms = 0;
+    double change = 0, speed = 0;
+    float most = 0.f;
+    for (size_t i = 1; i < count; i++) {
+      Quaternion was = fadeLastRotation[i];
+      const Quaternion is = buf_TemporalHumanoidNodes[i].actualNode->GetRotation();
+      was.MakeSameNeighborhood(is);
+      radian angle = 0;
+      Vector3 axis;
+      (is * was.GetInverse()).GetNormalized().GetAngleAxis(angle, axis);
+      if (angle > pi)
+        angle -= 2.f * pi;
+      const Vector3 turn = axis * (float(angle) * 1000.f / float(dt_ms));
+      change += (turn - poseTurn[i]).GetLength() * 1000.f / float(dt_ms);
+      speed += turn.GetLength();
+      most = std::max(most, float((turn - poseTurn[i]).GetLength()));
+      poseTurn[i] = turn;
+    }
+    std::lock_guard<std::mutex> guard(poseJerkReport.mutex);
+    const int after = poseSince_ms < 200;
+    poseJerkReport.jolt[after] += change / (count - 1);
+    poseJerkReport.jolts[after]++;
+    poseJerkReport.pops[after] += most > 25.f;
+    if (switched) {
+      poseJerkReport.pace[0] += posePace;
+      poseJerkReport.paces[0]++;
+    }
+    posePace = float(speed / (count - 1));
+    const int slot = 1 + int(poseSince_ms / 25);
+    if (slot < 8) {
+      poseJerkReport.pace[slot] += posePace;
+      poseJerkReport.paces[slot]++;
+    }
+    poseSince_ms += dt_ms;
+  }
   for (size_t i = 0; i < count; i++) {
     Node* node = buf_TemporalHumanoidNodes[i].actualNode.get();
     const Quaternion now = node->GetRotation();
@@ -1137,6 +1246,8 @@ void HumanoidBase::ApplyPoseCrossfade() {
       Quaternion previous = fadeLastRotation[i];
       previous.MakeSameNeighborhood(now);
       fastest = std::max(fastest, previous.GetRotationAngle(now) * 57.29578f * 1000.0f / float(dt_ms));
+      fadeSpin[i] = ufg::Limited(ufg::TurnBetween(previous, now) * (1.f / dt), 14.f);
+      fadeMove[i] = ufg::Limited((node->GetPosition() - fadeLastPosition[i]) * (1.f / dt), 2.f);
     }
     fadeLastRotation[i] = now;
     fadeLastPosition[i] = node->GetPosition();
@@ -1148,6 +1259,11 @@ void HumanoidBase::ApplyPoseCrossfade() {
     poseJerkReport.sumMax += fastest;
     if (fastest > 900.0f)
       poseJerkReport.snaps++;
+    if (poseJerkReport.frames % 1000 == 0) {  // the program may be stopped at any time
+      poseJerkReport.Print();
+      footSlideReport.Print();
+      std::fflush(stdout);
+    }
   }
 }
 
@@ -1156,20 +1272,27 @@ void HumanoidBase::ApplyBodyLean() {
   if (!enabled)
     return;
   if (!leanTrunk) {
-    auto found = nodeMap.find("middle");
+    auto found = nodeMap.find("middle"), body = nodeMap.find("body");
     if (found == nodeMap.end())
       return;
     leanTrunk = found->second;
+    if (body != nodeMap.end() && leanTrunk->GetParent() == body->second.get())
+      leanBody = body->second;
   }
   const unsigned long now_ms = match->GetPreviousPutTime_ms();
   const Vector3 pos = humanoidNode->GetDerivedPosition().Get2D();
-  const bool continuous = leanHasPrev && now_ms > leanPrevious_ms && now_ms - leanPrevious_ms < 250;
+  const bool continuous = leanHasPrev && now_ms > leanPrevious_ms && now_ms - leanPrevious_ms < 250 &&
+                          (pos - leanPrevPos).GetLength() < 3.f;
+  float dt = 0.f;
   if (!continuous) {
-    leanVel = Vector3(0);
-    leanPrevVel = Vector3(0);
-    leanAcc = Vector3(0);
+    if (now_ms != leanPrevious_ms || !leanHasPrev) {
+      leanVel = Vector3(0);
+      leanPrevVel = Vector3(0);
+      leanAcc = Vector3(0);
+      leanPitch = leanRoll = 0.f;
+    }
   } else {
-    const float dt = (now_ms - leanPrevious_ms) * 0.001f;
+    dt = (now_ms - leanPrevious_ms) * 0.001f;
     const Vector3 rawVel = (pos - leanPrevPos) / dt;
     leanVel = leanVel + (rawVel - leanVel) * std::min(1.0f, dt / 0.15f);
     const Vector3 rawAcc = (leanVel - leanPrevVel) / dt;
@@ -1180,28 +1303,51 @@ void HumanoidBase::ApplyBodyLean() {
   leanPrevious_ms = now_ms;
   leanPrevPos = pos;
 
+  // 2027.60: the whole body leans, from the feet, as one who runs a curve or brakes has to: by half
+  // of what the pull asks for (the clips have the other part), the trunk a little more. It comes and
+  // goes softly, also when a kick or a tackle begins (their clips keep their own trunk).
   const Animation* anim = fetchedbuf_animApplyBuffer.anim;
   const std::string& type = anim ? anim->GetAnimType() : std::string();
-  if (type != "movement" && type != "ballcontrol")
-    return;  // only locomotion; kicks, tackles, dives keep their authored trunk
+  const bool runs = type == "movement" || type == "ballcontrol";
   const float speed = leanVel.GetLength();
-  if (speed < 1.0f)
+  float wantPitch = 0.f, wantRoll = 0.f;
+  if (runs && speed > 1.f) {
+    const Vector3 forward = leanVel / speed;
+    const Vector3 lateral(-forward.coords[1], forward.coords[0], 0);  // left of travel
+    const float ramp = std::min(1.0f, (speed - 1.0f) / 2.0f);
+    wantPitch = clamp(leanAcc.GetDotProduct(forward) * .034f, -.13f, .20f) * ramp;
+    wantRoll = clamp(leanAcc.GetDotProduct(lateral) * .046f, -.27f, .27f) * ramp;
+    leanForward = forward;
+  }
+  const float follow = dt > 0.f ? std::min(1.f, dt / .09f) : 0.f;
+  leanPitch += (wantPitch - leanPitch) * follow;
+  leanRoll += (wantRoll - leanRoll) * follow;
+  if (std::fabs(leanPitch) + std::fabs(leanRoll) < .003f)
     return;
-  const Vector3 forward = leanVel / speed;
-  const Vector3 lateral(-forward.coords[1], forward.coords[0], 0);  // left of travel
-  const float accForward = leanAcc.GetDotProduct(forward);
-  const float accLateral = leanAcc.GetDotProduct(lateral);
-  const float ramp = std::min(1.0f, (speed - 1.0f) / 2.0f);
-  // Accelerating: lean forward (up to ~8 deg); turning: lean into the curve (~10 deg).
-  const float pitch = clamp(accForward * 0.022f, -0.08f, 0.14f) * ramp;
-  const float roll = clamp(accLateral * 0.018f, -0.17f, 0.17f) * ramp;
-  Quaternion pitchRot, rollRot;
-  pitchRot.SetAngleAxis(pitch, lateral);
-  rollRot.SetAngleAxis(-roll, forward);
-  const Quaternion trunkWorld = leanTrunk->GetDerivedRotation();
-  const Quaternion parentWorld = leanTrunk->GetParent()->GetDerivedRotation();
-  leanTrunk->SetRotation((parentWorld.GetInverse() * (pitchRot * rollRot * trunkWorld)).GetNormalized(),
-                         false);
+  const Vector3 lateral(-leanForward.coords[1], leanForward.coords[0], 0);
+  const auto lean = [&](float share) {
+    Quaternion pitchRot, rollRot;
+    pitchRot.SetAngleAxis(leanPitch * share, lateral);
+    rollRot.SetAngleAxis(-leanRoll * share, leanForward);
+    return pitchRot * rollRot;
+  };
+  const auto turn = [](Node* node, const Quaternion& q) {
+    const Quaternion world = node->GetDerivedRotation(), parent = node->GetParent()->GetDerivedRotation();
+    node->SetRotation((parent.GetInverse() * (q * world)).GetNormalized(), false);
+  };
+  const float ofBody = leanBody ? .6f : 0.f;
+  if (leanBody) {
+    // About the turf under him, so that the feet stay and the hips go into the curve.
+    const Quaternion q = lean(ofBody);
+    const Vector3 hips = leanBody->GetDerivedPosition();
+    const Vector3 ground(hips.coords[0], hips.coords[1], 0.f);
+    const Vector3 to = ground + q * (hips - ground) - hips;
+    leanBody->SetPosition(leanBody->GetPosition() +
+                              leanBody->GetParent()->GetDerivedRotation().GetInverse() * to, false);
+    turn(leanBody.get(), q);
+    leanBody->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
+  }
+  turn(leanTrunk.get(), lean(1.f - ofBody));
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
 }
 
@@ -1432,8 +1578,9 @@ void HumanoidBase::ApplyBodyLife() {
 }
 
 void HumanoidBase::ApplyHeadLook() {
-  // 2026.21.5: off by default - with the ball at the feet the neck pitched fully down.
-  static const bool enabled = GetConfiguration()->GetBool("look_at_ball", false);
+  // The neck turns to the ball to the side with the clip (Humanoid::CalculateGeomOffsets); this is the
+  // way up: 2027.60 he follows a cross or a high clearance with his head.
+  static const bool enabled = GetConfiguration()->GetBool("look_up", true);
   if (!enabled)
     return;
   if (!lookNeck) {
@@ -1443,37 +1590,32 @@ void HumanoidBase::ApplyHeadLook() {
     lookNeck = found->second;
   }
   const unsigned long now_ms = match->GetPreviousPutTime_ms();
-  const float dt_ms =
-      now_ms > lookPrevious_ms && now_ms - lookPrevious_ms < 250 ? float(now_ms - lookPrevious_ms) : 0.f;
+  const float dt = now_ms > lookPrevious_ms && now_ms - lookPrevious_ms < 250
+                       ? (now_ms - lookPrevious_ms) * .001f : 0.f;
   lookPrevious_ms = now_ms;
-
   // Clips whose head motion is the point (celebrations, dives, falls) keep it.
   const Animation* anim = fetchedbuf_animApplyBuffer.anim;
   const std::string& type = anim ? anim->GetAnimType() : std::string();
-  const bool allowed = type != "celebration" && type != "deflect" && type != "trip" &&
-                       type != "sliding" && type != "special";
-
-  const Quaternion neckWorld = lookNeck->GetDerivedRotation();
-  const Vector3 head = lookNeck->GetDerivedPosition() + Vector3(0, 0, 0.12f);
-  Vector3 toBall = match->GetBall()->Predict(0) - head;
-  Quaternion target(QUATERNION_IDENTITY);
-  if (allowed && toBall.GetLength() > 0.5f) {
-    // Models face -y in local space.
-    const Vector3 forward = neckWorld * Vector3(0, -1, 0);
-    Quaternion swing = ufg::footik::RotationBetween(forward, toBall.GetNormalized());
-    const float angle = Quaternion(QUATERNION_IDENTITY).GetRotationAngle(swing);
-    const float maxAngle = 1.05f;  // ~60 degrees, a natural neck range
-    if (angle > maxAngle)
-      swing = swing.GetRotationMultipliedBy(maxAngle / angle);
-    target = Quaternion(QUATERNION_IDENTITY).GetSlerped(0.75f, swing);
+  float want = 0.f;
+  if (type == "movement" && match->IsInPlay() && !match->GetBallRetainer()) {
+    const Vector3 to = match->GetBall()->Predict(0) - (lookNeck->GetDerivedPosition() + Vector3(0, 0, .12f));
+    const float away = to.Get2D().GetLength();
+    if (to.coords[2] > .3f && away < 45.f)
+      want = clamp(std::atan2(to.coords[2], std::max(away, 1.5f)) * .85f, 0.f, .62f);
   }
-  // Ease towards the target (about 150 ms), so glances are not robotic.
-  const float follow = dt_ms > 0 ? std::min(1.0f, dt_ms / 150.0f) : 1.0f;
-  target.MakeSameNeighborhood(lookSwing);
-  lookSwing = lookSwing.GetSlerped(follow, target).GetNormalized();
-
-  const Quaternion parentWorld = lookNeck->GetParent()->GetDerivedRotation();
-  lookNeck->SetRotation((parentWorld.GetInverse() * (lookSwing * neckWorld)).GetNormalized(), false);
+  lookUp += (want - lookUp) * (dt > 0.f ? std::min(1.f, dt / .22f) : 0.f);
+  if (lookUp < .01f)
+    return;
+  const Quaternion world = lookNeck->GetDerivedRotation();
+  Vector3 forward = world * Vector3(0, -1, 0);
+  const float already = std::asin(clamp(forward.coords[2], -1.f, 1.f));  // the clip may look up itself
+  const float more = std::min(lookUp, lookUp - already);
+  forward = forward.Get2D().GetNormalized(Vector3(0, -1, 0));
+  if (more < .01f)
+    return;
+  Quaternion up;
+  up.SetAngleAxis(-more, Vector3(-forward.coords[1], forward.coords[0], 0));
+  lookNeck->SetRotation((lookNeck->GetParent()->GetDerivedRotation().GetInverse() * (up * world)).GetNormalized(), false);
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
 }
 
@@ -2063,6 +2205,29 @@ void HumanoidBase::CalculateGeomOffsets() {
     }
   }
   */
+}
+
+void HumanoidBase::EaseGeomOffsets() {
+  constexpr float step = .10f;  // of the way in a tick of 10 ms: nine tenths of it in a fifth of a second
+  for (auto& [name, offset] : offsets) {
+    if (offset.bias == 0.f && !shownOffsets.count(name))
+      continue;
+    BiasedOffset& shown = shownOffsets[name];
+    if (shown.bias < .02f) {  // from nothing: his own pose, then more and more of this one
+      shown.orientation = offset.orientation;
+      shown.isRelative = offset.isRelative;
+    }
+    const bool same = offset.bias != 0.f && shown.isRelative == offset.isRelative;
+    shown.bias += ((same ? offset.bias : 0.f) - shown.bias) * step;
+    if (same) {
+      Quaternion from = shown.orientation;
+      from.MakeSameNeighborhood(offset.orientation);
+      shown.orientation = from.GetSlerped(step * 1.5f, offset.orientation).GetNormalized();
+    }
+    if (shown.bias < .005f)
+      shown.bias = 0.f;
+    offset = shown;
+  }
 }
 
 void HumanoidBase::SetOffset(const std::string& nodeName, float bias, const Quaternion& orientation,

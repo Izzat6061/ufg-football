@@ -12,6 +12,7 @@
 #include "systems/graphics/skinrotation.hpp"
 #include "systems/graphics/mobile_skinning.hpp" // UFG_RENDER_SKIN
 #include "footik.hpp"
+#include "posecarry.hpp"
 #include <array>
 
 using namespace blunted;
@@ -275,6 +276,9 @@ public:
   void PutFilmPose(const ufg::film::Pose& pose, const Vector3& origin, float yaw);
 
   virtual void CalculateGeomOffsets();
+  // 2027.60: an arm against the opponent, the turn to the ball, a shorter stride: they came and went
+  // from one picture to the next; now they grow and fade.
+  void EaseGeomOffsets();
   void SetOffset(const std::string& nodeName, float bias, const Quaternion& orientation,
                  bool isRelative = false);
 
@@ -449,19 +453,30 @@ protected:
   unsigned long fetchedbuf_previousSnapshotTime_ms;
   bool hasRenderSnapshot=false; // UFG_RENDER_SNAPSHOT
 
-  // UFG pose crossfade (render-only): blends from the last shown pose into a
-  // newly selected clip instead of switching joints instantly.
+  // UFG pose crossfade (render-only): the way from the last shown pose into a newly selected clip;
+  // 2027.60 with the swing the limbs have (posecarry.hpp).
   void ApplyPoseCrossfade();
-  std::vector<Quaternion> fadeFromRotation, fadeLastRotation;
-  std::vector<Vector3> fadeFromPosition, fadeLastPosition;
+  void StartClip();
+  std::vector<Quaternion> fadeLastRotation;
+  std::vector<Vector3> fadeLastPosition, fadeSpin, fadeMove;
+  std::vector<Vector3> clipSpin, clipMove;  // how fast the clip chosen last begins
+  const Animation* appliedAnim = nullptr;
+  int appliedFrame = 0;
+  std::vector<ufg::PoseCarry> fadeCarry;
+  float fadeRate = 25.f;
   const Animation* fadeAnim = nullptr;
   int fadeFrame = -1;
-  unsigned long fadeStart_ms = 0, fadePrevious_ms = 0, fadeDuration_ms = 0;
+  unsigned long fadeStart_ms = 0, fadePrevious_ms = 0;
   bool fadeActive = false, fadeHasLast = false;
+  std::vector<Vector3> poseTurn;  // UFG_FOOT_METRICS only
+  unsigned long poseSince_ms = 1000;
+  float posePace = 0.f;
 
-  // UFG body lean (render-only): trunk leans into acceleration and turns.
+  // UFG body lean (render-only): he leans into acceleration and turns.
   void ApplyBodyLean();
-  boost::intrusive_ptr<Node> leanTrunk;
+  boost::intrusive_ptr<Node> leanTrunk, leanBody;
+  float leanPitch = 0.f, leanRoll = 0.f;
+  Vector3 leanForward = Vector3(1, 0, 0);
   Vector3 leanPrevPos, leanVel, leanPrevVel, leanAcc;
   unsigned long leanPrevious_ms = 0;
   bool leanHasPrev = false;
@@ -482,10 +497,10 @@ protected:
   float lifeIdle = 0.f;
   unsigned long lifePrevious_ms = 0;
 
-  // UFG head tracking (render-only): the neck turns towards the ball.
+  // UFG head tracking (render-only): he looks up to a high ball.
   void ApplyHeadLook();
   boost::intrusive_ptr<Node> lookNeck;
-  Quaternion lookSwing = Quaternion(QUATERNION_IDENTITY);
+  float lookUp = 0.f;
   unsigned long lookPrevious_ms = 0;
 
   // 2027.30 keeper hand IK (render-only): around the touch of a save clip the saving hand(s)
@@ -525,7 +540,7 @@ protected:
   int fetchedbuf_bodyUpdatePhase;
   int fetchedbuf_bodyUpdatePhaseOffset;
 
-  std::map<std::string, BiasedOffset> offsets;
+  std::map<std::string, BiasedOffset> offsets, shownOffsets;
 
   Anim* currentAnim;
   Anim* previousAnim;
