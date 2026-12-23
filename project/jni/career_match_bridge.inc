@@ -263,7 +263,12 @@ void PlayerMatchEnd(career::Profile& p, const career::PlayerMatch& m, int oppone
 // ---- the live match of a coach ------------------------------------------------------------------
 void SendCoachOrders(const career::Profile& p) {
   const int side = touchline.home ? 0 : 1;
-  const float edge = career::TouchlineEdge(touchline, p) * .0125f;
+  float edge = career::TouchlineEdge(touchline, p) * .0125f;
+#if defined(__ANDROID__) && !defined(__aarch64__)
+  // PC preview only: UFG_COACH_EDGE=.1 fixes the edge of the bench (balance runs).
+  if (const char* fixed = std::getenv("UFG_COACH_EDGE"))
+    edge = float(std::atof(fixed));
+#endif
   TeamEdge(side) = edge;
   TeamEdge(1 - side) = -edge;
   auto plan = p;
