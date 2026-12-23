@@ -5,6 +5,7 @@
 #ifdef __ANDROID__
 #include "mobile_runtime.hpp"
 #include "mobile_shadows.hpp"
+#include "mobile_rain.hpp"
 #include "mobile_sky.hpp"
 #include "mobile_atmosphere.hpp"
 #include "base/log.hpp"
@@ -122,7 +123,8 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   ufg::DrawMobileFloodlights(projectionMatrix, viewMatrix, ufg::eveningMatch.load(),
                              ufg::standsSeconds.load());
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
-  ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::standsSeconds.load());
+  ufg::DrawMobileRain(projectionMatrix, viewMatrix, ufg::rainIntensity.load(),
+                      ufg::crowdTimeSeconds.load(), ufg::eveningMatch.load());
   ufg::DrawMobileDip(ufg::SoftCutDip());
   renderer->SetViewport(0, 0, width, height);
   buffer.visibleGeometry.clear(); buffer.visibleLights.clear(); buffer.skyboxes.clear();
@@ -323,7 +325,8 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   renderer->SetRenderTargets({e_TargetAttachment_Color0});
   ufg::DrawMobilePressureMarks(buffer.visibleGeometry,projectionMatrix,viewMatrix,view.gBuffer_DepthTexID);
   ufg::DrawMobilePassLine(projectionMatrix,viewMatrix);
-  ufg::DrawMobileRain(ufg::rainIntensity.load(), ufg::crowdTimeSeconds.load());
+  ufg::DrawMobileRain(projectionMatrix, viewMatrix, ufg::rainIntensity.load(),
+                      ufg::crowdTimeSeconds.load(), ufg::eveningMatch.load());
   ufg::DrawMobileDip(ufg::SoftCutDip());
   renderer->SetCullingMode(e_CullingMode_Off); // The following fullscreen HDR pass is two-sided.
 #endif

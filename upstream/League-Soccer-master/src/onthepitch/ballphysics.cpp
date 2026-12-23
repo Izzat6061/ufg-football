@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "base/math/bluntmath.hpp"
+#include "wetpitch.hpp"
 
 BallGroundInteraction ApplyBallMotionForces(BallPhysicsState& state, const BallPhysicsConfig& config,
                                             float timeStep_s) {
@@ -50,7 +51,9 @@ BallGroundInteraction ApplyBallMotionForces(BallPhysicsState& state, const BallP
   if (state.position.coords[2] < config.ballRadius + config.grassHeight) {
     // A wet pitch is slicker: cut ground friction by up to half at full
     // wetness so the ball skids and keeps more pace along the turf.
-    const float wetnessFrictionScale = 1.0f - blunted::clamp(config.wetness, 0.0f, 1.0f) * 0.5f;
+    // 2027.60: where water stands it is held up instead.
+    const float wetnessFrictionScale = ufg::wet::RollingFriction(
+        config.wetness, ufg::wet::Water(state.position.coords[0], state.position.coords[1], config.rain));
     const float adaptedFriction =
         config.friction * interaction.grassInfluenceBias * wetnessFrictionScale;
     blunted::Vector3 xy = state.momentum.Get2D();

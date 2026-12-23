@@ -61,6 +61,7 @@ uniform sampler2D map_relief,map_mesh;    // tools/graphics/garment_relief.py: t
 uniform highp sampler2DShadow map_selfshadow;
 uniform vec3 shadowcenter,shadowtile;     // his box in the world; his place in the map: x, y, size
 uniform vec2 shadowstate;                 // x: how strong (0: he has none), y: one texel
+uniform float kitsoak;                    // 2027.60: how wet the players are by now, 0..1
 uniform vec2 playerdetail;                // x: folds of the clothes 0/1, y: which way round (-1 / 1)
 out vec4 stdout;
 // 2027.55 the pictures of the supporters store the shirt as shade*(1,0,1) plus the rest: skin, hair
@@ -202,6 +203,54 @@ vec3 ufgNightTurf(vec3 c,vec3 p,vec3 toEye,float grass){
   // chalk under white lamps: without the warm cast of the daylight
   return mix(mix(c,vec3(l),.8)*vec3(.95,1.0,1.06)*(.94+.22*spot),lawn,grass);
 }
+// 2027.60 a wet pitch ------------------------------------------------------------------------------
+// Where water stands on the grass: the formula of onthepitch/wetpitch.hpp (the ball slows there).
+float ufgWater(vec2 p){
+  if(rain<=.6)return 0.0;
+  float broad=sin(p.x*.31+1.7*sin(p.y*.23+.6))*sin(p.y*.37+1.3*sin(p.x*.19+2.1));
+  float fine=sin(p.x*.83+2.0*sin(p.y*.51))*sin(p.y*.71-1.2*sin(p.x*.44));
+  vec2 g=vec2((abs(p.x)-50.0)*.24,p.y*.20);
+  return smoothstep(1.82-rain,2.17-rain,broad+.45*fine+.35*exp(-dot(g,g)));
+}
+// The finished turf colour c under rain. Wet blades are darker and deeper in colour, they mirror the
+// grey sky at a flat angle and at night the lamps, broken up by the clumps of the grass; where water
+// stands the mirror closes. `grain`: the picture of the blades around 1, `grass`: 0 on the chalk.
+vec3 ufgWetTurf(vec3 c,vec3 p,vec3 toEye,float grain,float grass){
+  float wet=smoothstep(0.0,.55,rain),pool=ufgWater(p.xy);
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(l),c,1.0+.10*wet*grass)*(1.0-.27*wet*mix(.45,1.0,grass));
+  float flatness=1.0-clamp(toEye.z,0.0,1.0),fresnel=.02+.98*flatness*flatness*flatness*flatness*flatness;
+  float clump=.5+.5*turfNoise(p.xy*vec2(1.3,1.7)),blades=clamp(1.0+(grain-1.0)*1.7,.35,1.9);
+  vec3 sky=evening>.5?vec3(.085,.105,.140):vec3(.40,.44,.47);
+  // single drops on the blades catch the light, near enough to be seen one by one
+  float near=1.0-smoothstep(.010,.034,max(length(dFdx(p.xy)),length(dFdy(p.xy))));
+  float glint=0.0;
+  if(near>0.0){
+    vec2 cell=floor(p.xy*34.0);
+    float one=turfHash(cell),beat=fract(one*37.0+crowdparams.y*(.35+.5*one));
+    glint=step(.955,one)*near*(.35+.65*smoothstep(.75,1.0,beat))*(1.0-smoothstep(.10,.42,length(fract(p.xy*34.0)-.5)));
+  }
+  float mirror=mix(.42*blades*clump,1.0,pool);
+  float ripple=0.0;
+  if(pool>.02){  // the drops keep the water moving
+    float t=crowdparams.y;
+    ripple=sin(p.x*23.0+t*6.1+3.0*sin(p.y*11.0-t*2.3))*sin(p.y*27.0-t*5.3+2.0*sin(p.x*9.0+t*1.7));
+    c*=1.0-.22*pool*grass;
+  }
+  c+=sky*fresnel*mirror*(1.35+.35*ripple*pool)*wet;
+  if(evening>.5){
+    // each bank of lamps leaves a broken bright trail towards the eye
+    float shine=ufgLawnShine(p,toEye);
+    float banks=.62+.38*cos((p.x-toEye.x/max(abs(toEye.y),.05)*(50.0-abs(p.y)))*.2094);
+    c=mix(c,c*vec3(.62,.70,.84),wet*grass);  // soaked grass swallows the light of the lamps
+    c+=vec3(.80,.90,1.0)*shine*wet*(.050*blades*clump*banks+.12*pool*(.7+.3*ripple))*(.45+2.6*flatness);
+    // the screens lie in the wet grass in front of them as long soft trails
+    float boards=min(40.0-abs(p.y),59.0-abs(p.x));
+    c+=vec3(.70,.78,1.0)*exp(-max(boards,0.0)/7.0)*step(-1.0,boards)*wet*(.020+.10*fresnel)*blades;
+    c+=vec3(.85,.93,1.0)*glint*wet*.34;
+  }else c+=vec3(.85,.90,.95)*glint*wet*.22+vec3(.75,.80,.85)*pow(flatness,3.0)*.055*wet*blades*clump;
+  return c;
+}
 void main() {
   if(depthonly>.5){stdout=vec4(1.0);return;}
   if(planarshadow>.5){
@@ -210,6 +259,8 @@ void main() {
     // a cool sky-lit shade ~60% of the sunlit level, a little lighter from the shoulders up
     // (penumbra widens with distance from the ground contact).
     float a=.40*mix(1.0,.80,smoothstep(.4,1.9,frag_local_height));
+    // 2027.60: under rain clouds there is next to no sun to be shaded from; the lamps stay.
+    a*=1.0-(evening>.5?.35:.96)*smoothstep(0.0,.55,rain);
     stdout=vec4(.035,.060,.080,a*1.12);
     return;
   }
@@ -409,6 +460,15 @@ void main() {
     if(evening>.5)
       fragColor=ufgNightTurf(max(fragColor,0.0),frag_world_position,
         -normalize(frag_position.xyz*mat3(viewMatrix)),smoothstep(.20,.42,1.0-max(base.r,base.b)/max(base.g,.001)));  // chalk is only faintly green
+    if(rain>0.0){
+      vec3 toEyeW=-normalize(frag_position.xyz*mat3(viewMatrix));
+      float overcast=smoothstep(0.0,.55,rain);
+      float grassW=smoothstep(.12,.30,1.0-max(base.r,base.b)/max(base.g,.001));
+      if(evening<.5)fragColor*=mix(vec3(1.0),vec3(.80,.86,.90),overcast);  // no warm sun
+      float grainW=clamp(dot(base.rgb,vec3(.2126,.7152,.0722))/max(dot(textureLod(map_albedo,frag_texcoord.st,5.0).rgb,vec3(.2126,.7152,.0722)),.01),.3,2.0);
+      fragColor=ufgWetTurf(fragColor,frag_world_position,toEyeW,grainW,grassW);
+      fragColor=mix(fragColor,evening>.5?vec3(.030,.036,.050):vec3(.40,.43,.45),overcast*.10*smoothstep(25.0,120.0,fragDepth));
+    }
     vec2 uv=gl_FragCoord.xy/origviewport*2.0-1.0;
     float distSq=dot(uv,uv);
     float vignette=max(0.0,1.0-distSq*0.06);
@@ -538,7 +598,7 @@ void main() {
         vec3 knit=ufgMesh();
         fold.xy+=knit.xy;base.rgb*=1.0+knit.z*.34;
       }
-      vec3 g=(frag_tangent*fold.x+frag_bitangent*fold.y)*playerdetail.x;
+      vec3 g=(frag_tangent*fold.x+frag_bitangent*fold.y)*playerdetail.x*(1.0+.22*kitsoak);
       normal=normalize(normal-(g-normal*dot(g,normal)));
       open*=mix(1.0,fold.z,playerdetail.x);
     }
@@ -559,6 +619,11 @@ void main() {
     key*=key*(3.0-2.0*key);
     float up=normal.z*.5+.5,low=mix(.80,1.03,smoothstep(.0,1.10,frag_local_height));
     float bank=evening>.5?clamp(dot(normal,UFG_BANK)*.75+.25,0.0,1.0):0.0;
+    if(rain>0.0&&evening<.5){  // 2027.60 under the clouds: soft light from the whole sky
+      float overcast=smoothstep(0.0,.55,rain)*.80;
+      key=mix(key,vec3(.40+.34*normal.z),overcast);
+      shaded=mix(shaded,vec3(.62+.38*open),overcast);
+    }
     playerLit=vec3(mix(.42,.575,up)*open)+key*shaded*(evening>.5?.59:.655)+vec3(.15*bank*open);
     playerLit*=low;
     float sun=key.g*shade;
@@ -578,12 +643,26 @@ void main() {
     }
     playerLit*=tint;
     // What shines: damp skin, the smooth knit, hair along its strands, the leather of the boots.
-    float wet=clamp(rain,0.0,1.0),rough=skin?.60:cloth?.78:boot?.36:.20,f0=skin?.026:cloth?.030:.045;
-    rough=mix(rough,rough*.80,wet);
+    // 2027.60: the shirt soaks from the shoulders down, clings and shines a little in the folds; the
+    // hair turns dark; the skin is damp, not varnished.
+    float wet=kitsoak;
+    if(cloth&&wet>0.0){
+      float patchy=.5+.25*sin(frag_bind.x*19.0+3.0*sin(frag_bind.z*8.0))+.25*sin(frag_bind.z*15.0+2.0*sin(frag_bind.x*11.0+frag_bind.y*9.0));
+      wet=smoothstep(-.10,.45,wet*1.45-.55*patchy-.45*(1.0-smoothstep(.2,1.45,frag_local_height)));
+    }
+    float rough=skin?.60:cloth?.78:boot?.36:.20,f0=skin?.026:cloth?.030:.045;
+    if(wet>0.0){
+      float lk=dot(base.rgb,vec3(.2126,.7152,.0722));
+      if(cloth)base.rgb=max(mix(vec3(lk),base.rgb,1.0+.12*wet),0.0)*(1.0-mix(.44,.20,smoothstep(.18,.70,lk))*wet);
+      else if(hair)base.rgb*=1.0-.38*wet;
+      else if(skin)base.rgb*=1.0-.05*wet;
+      rough*=1.0-(cloth?.30:skin?.24:.20)*wet;
+      f0*=1.0+(cloth?.55:.25)*wet;
+    }
     float gleam=0.0;
     for(int i=0;i<2;i++){
       vec3 l=i==0?UFG_SUN:UFG_BANK;
-      float power=i==0?shade*1.9:(evening>.5?1.2:.35)*open,nl=clamp(dot(normal,l),0.0,1.0);
+      float power=i==0?shade*1.9*(evening>.5?1.0:1.0-.55*smoothstep(0.0,.55,rain)):(evening>.5?1.2:.35)*open,nl=clamp(dot(normal,l),0.0,1.0);
       if(nl<=0.0)continue;
       vec3 h=normalize(l+toEye);
       if(hair){
@@ -730,22 +809,10 @@ void main() {
   vec3 color = base.rgb * (light + emission) + vec3(spec * gloss * facing8);
   if(playerskin>.5)color=base.rgb*playerLit+playerShine;
   if(standShade>0.0)color*=mix(vec3(1.0),vec3(.94,.97,1.05),standShade);  // cool sky fill in shade
-  // Rain: wet turf is darker and more saturated with a soft sheen towards the light; the
-  // whole scene loses some sun (overcast).
+  // Rain: the clouds take the sun (the wet turf itself: ufgWetTurf at the end).
   if(rain>0.0){
-    if(pitchsurface>.5){
-      float luma=dot(color,vec3(.2126,.7152,.0722));
-      color=mix(vec3(luma),color,1.0+.25*rain)*(1.0-.20*rain);
-      vec3 toEyeR=-normalize(frag_position.xyz*mat3(viewMatrix));
-      vec3 halfV=normalize(toEyeR+UFG_SUN);
-      color+=vec3(.55,.60,.65)*pow(max(dot(vec3(0,0,1),halfV),0.0),60.0)*.12*rain;
-    }
-    color*=1.0-.12*rain;
-    // 2027.44: wet fabric is darker and a little deeper in colour.
-    if(playerskin>.5){
-      float lk=dot(color,vec3(.2126,.7152,.0722));
-      color=max(mix(vec3(lk),color,1.0+.10*rain),0.0)*(1.0-.10*rain);
-    }
+    float overcast=smoothstep(0.0,.55,rain);
+    color*=evening>.5?vec3(1.0-.08*overcast):mix(vec3(1.0),vec3(.84,.88,.92),overcast);
   }
   // LED boards are self-lit: keep them bright regardless of the stand shading.
   if(adboard>.5)color=mix(color,base.rgb*(adboard>1.5?1.32:1.18)*(evening>.5?1.12:1.0),adboard>1.5?.85:.75);
@@ -909,6 +976,9 @@ void main() {
   if(evening>.5&&pitchsurface>.5)
     color=ufgNightTurf(color*1.5,frag_world_position,-normalize(frag_position.xyz*mat3(viewMatrix)),
       smoothstep(.20,.42,1.0-max(color.r,color.b)/max(color.g,.001)));
+  if(rain>0.0&&pitchsurface>.5)
+    color=ufgWetTurf(color,frag_world_position,-normalize(frag_position.xyz*mat3(viewMatrix)),detailLight,
+      smoothstep(.12,.30,1.0-max(color.r,color.b)/max(color.g,.001)));
   color = clamp(color, 0.0, 1.0);
 #ifdef UFG_LINEAR_OUTPUT
   // Maximum measured error <0.000970 (under one 8-bit output level).

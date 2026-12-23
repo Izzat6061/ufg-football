@@ -13,6 +13,7 @@
 #include "systems/graphics/mobile_skinning.hpp" // UFG_RENDER_SKIN
 #include "footik.hpp"
 #include "posecarry.hpp"
+#include "../../wetpitch.hpp"
 #include <array>
 
 using namespace blunted;
@@ -518,6 +519,10 @@ protected:
   // UFG foot IK (render-only): pins planted feet, see footik.hpp.
   void ApplyFootIK();
   ufg::footik::FootLock footLocks[2];
+  unsigned long slideSpray_ms = 0;
+  void SplashFrom(const Vector3& place, float least);  // 2027.60: a wet pitch (wetpitch.hpp)
+  ufg::wet::Footing wetFooting;
+  Vector3 wetMovement;
   boost::intrusive_ptr<Node> footIkNodes[2][3];  // [left/right][thigh, knee, ankle]
   Vector3 footIkDisplayedAnkle[2];
   unsigned long footIkPreviousTime_ms = 0;

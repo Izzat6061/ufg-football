@@ -1732,6 +1732,8 @@ void OpenGLRenderer3D::RenderMobilePlanarShadows() {
   const std::string previous=currentShader==shaders.end()?"":currentShader->first;
   UseShader(name);
   SetMatrix("projectionMatrix",mobileMaterialProjection);SetMatrix("viewMatrix",mobileMaterialView);
+  SetUniformFloat(name,"rain",ufg::rainIntensity.load());  // 2027.60: clouds take the sun
+  SetUniformFloat(name,"evening",ufg::eveningMatch.load()?1.0f:0.0f);
   glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
   glDisable(GL_CULL_FACE);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
   // With a close camera (near plane 0.3 m) 1.6 cm above the turf is below depth precision at
@@ -2242,6 +2244,7 @@ void OpenGLRenderer3D::RenderVertexBuffer(
             SetUniformFloat(currentShader->first, "goalnet", vbIndex->material.goalNet ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "adboard", vbIndex->material.adBoardAtlas ? 2.0f : vbIndex->material.adBoard ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "rain", ufg::rainIntensity.load());
+            SetUniformFloat(currentShader->first, "kitsoak", ufg::kitSoak.load());
             if (vbIndex->material.pitchSurface)  // 2027.37 original / UFG turf
               SetUniformFloat(currentShader->first, "turforiginal", ufg::turfOriginal.load() ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "evening", ufg::eveningMatch.load() ? 1.0f : 0.0f);

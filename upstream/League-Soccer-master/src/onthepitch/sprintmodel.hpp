@@ -21,8 +21,9 @@ inline float SprintAccelerationLimit(float speed, float maxSpeed, float accelera
 // 2027.59: what the studs hold. A player can change his own movement - faster, slower, to the side,
 // all of it together - by no more than this (m/s2). Before there was no limit: one change of
 // movement in twenty was above 27 m/s2, nearly three times what a body can do, and the boots slid.
-inline float GripLimit(float agility) {
-  return 14.f * (.85f + .30f * std::clamp(agility, 0.f, 1.f));
+// 2027.60: `hold` is what a wet pitch leaves of it (wetpitch.hpp).
+inline float GripLimit(float agility, float hold = 1.f) {
+  return 14.f * (.85f + .30f * std::clamp(agility, 0.f, 1.f)) * hold;
 }
 // 2027.59: breath for sprints. Some seven seconds at full pace use it up; he gets it back while he
 // jogs. Long-distance tiredness (fatigueFactorInv) is separate. What being out of breath costs him

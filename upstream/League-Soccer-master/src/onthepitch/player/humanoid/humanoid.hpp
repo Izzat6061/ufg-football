@@ -22,6 +22,7 @@ public:
   Player* CastPlayer() const;
 
   virtual void Process();
+  void SlipOnWetGrass();
 
   virtual void CalculateGeomOffsets();
 

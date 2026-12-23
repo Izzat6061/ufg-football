@@ -146,6 +146,7 @@ public:
   void StartPlay() { inPlay = true; }
   void StopPlay() { inPlay = false; }
   bool IsInPlay() const { return inPlay; }
+  bool ClaimWetSlip();  // 2027.60: may somebody slip now (humanoid.cpp SlipOnWetGrass)
 
   void StartSetPiece() { inSetPiece = true; }
   void StopSetPiece() { inSetPiece = false; }
@@ -588,6 +589,9 @@ protected:
   int excitementEventTimer_ms{};
   float crowdAmbientGain{};
   float crowdReactionGain{};
+  float rainPeak = 0.f;  // 2027.60: how hard it rains at its worst in this match
+  unsigned long lastWetSlip_ms = 0;
+  boost::intrusive_ptr<Sound> rainSound;
 
   Vector3 previousBallPos;
 

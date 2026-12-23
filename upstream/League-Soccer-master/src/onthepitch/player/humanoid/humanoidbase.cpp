@@ -1,6 +1,8 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "mobile_metrics.hpp"
+#include "mobile_runtime.hpp"
 #include "../../sprintmodel.hpp"
+#include "../../wetpitch.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1619,6 +1621,29 @@ void HumanoidBase::ApplyHeadLook() {
   humanoidNode->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
 }
 
+void HumanoidBase::SplashFrom(const Vector3& place, float least) {
+#ifdef __ANDROID__
+  const float rain = ufg::rainIntensity.load();
+  const float speed = leanVel.Get2D().GetLength();
+  const float water = ufg::wet::Water(place.coords[0], place.coords[1], rain);
+  if (speed < 2.f && water < .1f)
+    return;
+  ufg::wet::Splash splash;
+  splash.x = place.coords[0];
+  splash.y = place.coords[1];
+  splash.z = .03f;
+  splash.vx = leanVel.coords[0] * .32f;
+  splash.vy = leanVel.coords[1] * .32f;
+  splash.strength = clamp((least + .055f * std::max(0.f, speed - 2.f)) * (.4f + .6f * rain) + .45f * water, 0.f, 1.f);
+  splash.vz = .6f + 1.3f * splash.strength;
+  splash.at = ufg::crowdTimeSeconds.load();
+  ufg::wet::splashes.Add(splash);
+#else
+  (void)place;
+  (void)least;
+#endif
+}
+
 void HumanoidBase::ApplyFootIK() {
   static const bool enabled = GetConfiguration()->GetBool("foot_ik", true);
   const ufg::footik::FootLockParams params;
@@ -1658,6 +1683,10 @@ void HumanoidBase::ApplyFootIK() {
     const int plantsBefore = lock.plants, driftBefore = lock.driftReleases;
     const Vector3 target =
         ufg::footik::UpdateFootLock(lock, ankle, enabled && footIkAnimAllowed, dt_ms, params);
+#ifdef __ANDROID__
+    if (lock.plants != plantsBefore && ufg::rainIntensity.load() > .05f)
+      SplashFrom(ankle, .10f);  // 2027.60: every step on a wet pitch throws up a little water
+#endif
     if (footSlideReport.enabled &&
         (lock.plants != plantsBefore || lock.driftReleases != driftBefore)) {
       std::lock_guard<std::mutex> guard(footSlideReport.mutex);
@@ -1696,6 +1725,11 @@ void HumanoidBase::ApplyFootIK() {
   // Level the planted/presentation boot sole gently onto the turf (render-only).
   const std::string bootAnimType = fetchedbuf_animApplyBuffer.anim ? fetchedbuf_animApplyBuffer.anim->GetAnimType() : "";
   const bool bootLevelAllowed = bootAnimType != "sliding" && bootAnimType != "trip";
+  if (!bootLevelAllowed && ufg::rainIntensity.load() > .05f && now_ms >= slideSpray_ms + 40) {
+    slideSpray_ms = now_ms;  // 2027.60: a man who slides ploughs through the water
+    if (leanVel.Get2D().GetLength() > 1.6f)
+      SplashFrom(humanoidNode->GetDerivedPosition() + leanVel.Get2D() * .05f, .45f);
+  }
   if (donorBody && bootLevelAllowed) {
     const bool inIntro = match && match->IsMobilePreMatchPresentationActive();
     for (int side = 0; side < 2; side++) {
@@ -4176,7 +4210,7 @@ Vector3 HumanoidBase::CalculatePhysicsVector(Animation* anim, bool useDesiredMov
 
     // 2027.59: the grip of the studs. A clip that ends standing gets there in its own time, evenly.
     if (animType == "movement" || animType == "ballcontrol" || animType == "trap" || animType == "interfere") {
-      float grip = ufg::GripLimit(stat_agility) * player->GetCondition().turn;
+      float grip = ufg::GripLimit(stat_agility, ufg::wet::Grip(match->GetBall()->GetWeatherWetness())) * player->GetCondition().turn;
       if (FloatToEnumVelocity(anim->GetOutgoingVelocity()) == e_Velocity_Idle) {
         const float left = std::max(.02f, (anim->GetFrameCount() - 2) * .01f - time_ms * .001f);
         grip = std::max(grip, temporalMovement.GetLength() / left);

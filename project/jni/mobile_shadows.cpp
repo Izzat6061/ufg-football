@@ -79,6 +79,8 @@ void DrawMobilePlayerShadows(const std::deque<blunted::VertexBufferQueueEntry>& 
   std::array<float, 23 * 6 * 5> vertices;
   size_t size = 0;
   constexpr float corners[12] = {-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1};
+  // 2027.60: under rain clouds the shade of the ball lies below it, not away from a sun.
+  const float sunny = eveningMatch.load() ? 1.f : 1.f - .85f * std::min(1.f, rainIntensity.load() / .55f);
   for (const auto& player : players) {
     if (!player.mobileSkinned || size + 30 > vertices.size())
       continue;
@@ -101,7 +103,7 @@ void DrawMobilePlayerShadows(const std::deque<blunted::VertexBufferQueueEntry>& 
   const float bz = ufg::ballShownZ.load();
   if (bz >= 0.f && bz < 4.f && size + 30 <= vertices.size()) {
     // 2027.34: along the same ~47 degree sun as the players' planar shadows.
-    const float cx = ufg::ballShownX.load() + .753f * bz, cy = ufg::ballShownY.load() - .548f * bz;
+    const float cx = ufg::ballShownX.load() + .753f * bz * sunny, cy = ufg::ballShownY.load() - .548f * bz * sunny;
     const float r = .20f + .07f * bz;
     for (int i = 0; i < 6; i++) {
       const float x = corners[i * 2], y = corners[i * 2 + 1];

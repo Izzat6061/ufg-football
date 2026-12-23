@@ -29,6 +29,8 @@ struct BallPhysicsConfig {
   // Pitch wetness in [0, 1]. A wet pitch is slicker, so the ball skids and
   // retains more speed along the ground (less grass friction).
   float wetness = 0.0f;
+  // 2027.60: how hard it rains, for the water that stands on the grass (wetpitch.hpp).
+  float rain = 0.0f;
 };
 
 struct BallPhysicsState {

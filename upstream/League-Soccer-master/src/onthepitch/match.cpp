@@ -31,6 +31,7 @@
 #include "proceduralpitch.hpp"
 #include "pitchsampling.hpp"
 #include "gameplaytuning.hpp"
+#include "wetpitch.hpp"
 #include "scene/objectfactory.hpp"
 #include "scene/objects/light.hpp"
 #include "scene/resources/soundbuffer.hpp"
@@ -529,6 +530,21 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   crowd02->SetLoop(true);
   crowd02->Poke(e_SystemType_Audio);
   GetScene3D()->AddObject(crowd02);
+#ifdef __ANDROID__
+  if (GetConfiguration()->Get("match_weather", "auto") != "clear") {  // 2027.60 tools/audio/make_rain.py
+    soundBufferRes = ResourceManagerPool::GetInstance()
+                         .GetManager<SoundBuffer>(e_ResourceType_SoundBuffer)
+                         ->Fetch("media/sounds/rain.wav", true, true);
+    rainSound = boost::static_pointer_cast<Sound>(
+        ObjectFactory::GetInstance().CreateObject("rainsound", e_ObjectType_Sound));
+    GetScene3D()->CreateSystemObjects(rainSound);
+    rainSound->SetSoundBuffer(soundBufferRes);
+    rainSound->SetGain(0.0f);
+    rainSound->SetLoop(true);
+    rainSound->Poke(e_SystemType_Audio);
+    GetScene3D()->AddObject(rainSound);
+  }
+#endif
 
   // match params
 
@@ -562,9 +578,14 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
     // ball skid (existing wet-pitch physics: less grass friction).
     const std::string weather = GetConfiguration()->Get("match_weather", "auto");
     const bool rain = weather == "rain" || (weather == "auto" && random(0.f, 1.f) < .16f);
-    ufg::rainIntensity.store(rain ? random(.55f, 1.f) : 0.f);
+    rainPeak = rain ? random(.65f, 1.f) : 0.f;
+    if (const char* fixed = std::getenv("UFG_RAIN"))
+      if (rain)
+        rainPeak = std::strtof(fixed, nullptr);
+    ufg::rainIntensity.store(ufg::wet::Fall(rainPeak, 0.f));
+    ufg::kitSoak.store(rain ? .45f : 0.f);
     if (rain && ball)
-      ball->SetWeather(ball->GetWeatherWind(), .45f + .45f * ufg::rainIntensity.load());
+      ball->SetWeather(ball->GetWeatherWind(), .45f + .45f * rainPeak);
   }
 #endif
 
@@ -917,6 +938,8 @@ void Match::Exit() {
 
   scene3D->DeleteObject(crowd01);
   scene3D->DeleteObject(crowd02);
+  if (rainSound)
+    scene3D->DeleteObject(rainSound);
 
   radar->Exit();
   radar.reset();
@@ -1348,6 +1371,25 @@ void Match::UpdateCrowdAudio() {
   if ((crowdMuted && crowd02->GetGain() != 0.0f) ||
       fabs(crowd02->GetGain() - crowdReactionGain) >= crowdGainUpdateThreshold)
     crowd02->SetGain(crowdReactionGain);
+#ifdef __ANDROID__
+  if (rainSound) {
+    const float rain = ufg::rainIntensity.load();
+    const float gain = IsTrailer() || rain <= .05f
+                           ? 0.0f
+                           : (0.04f + 0.13f * rain) * masterVolume * (pause ? 0.35f : 1.0f);
+    if (fabs(rainSound->GetGain() - gain) >= 0.004f || (gain == 0.0f && rainSound->GetGain() != 0.0f))
+      rainSound->SetGain(gain);
+  }
+#endif
+}
+
+bool Match::ClaimWetSlip() {
+  if (lastWetSlip_ms != 0 && actualTime_ms < lastWetSlip_ms + 110000)
+    return false;
+  lastWetSlip_ms = actualTime_ms;
+  if (ufg::shotstats::Enabled())
+    std::printf("[wet] slip at %lu\n", actualTime_ms);
+  return true;
 }
 
 void Match::ToggleStatsOverlay() {
@@ -2120,6 +2162,13 @@ void Match::Process() {
 
 #ifdef __ANDROID__
   ufg::crowdTimeSeconds.store(actualTime_ms * 0.001f);
+  if (rainPeak > 0.f) {
+    // 2027.60: showers come and go; the kits are wet through after some minute and a half.
+    const float rain = ufg::wet::Fall(rainPeak, actualTime_ms * 0.001f);
+    ufg::rainIntensity.store(rain);
+    ufg::kitSoak.store(std::min(1.f, .45f + actualTime_ms * 0.001f / 160.f));
+    ball->SetRain(rain);
+  }
   ufg::crowdCelebration.store(IsGoalScored() || IsMobilePreMatchPresentationActive());
   {
     // Crowd excitement: rises quickly when play nears a goal, settles slowly.

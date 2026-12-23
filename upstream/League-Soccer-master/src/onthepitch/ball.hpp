@@ -73,6 +73,8 @@ public:
   // Weather control (roadmap 3.8). wind is an acceleration in m/s^2 applied to
   // the airborne ball; wetness is in [0, 1] and makes the pitch slicker.
   void SetWeather(const Vector3& wind, float wetness);
+  // 2027.60: how hard it rains now (water standing on the grass, splashes).
+  void SetRain(float rain) { weatherRain = rain; }
   Vector3 GetWeatherWind() const { return weatherWind; }
   float GetWeatherWetness() const { return weatherWetness; }
 
@@ -124,6 +126,9 @@ protected:
 
   Vector3 weatherWind;
   float weatherWetness;
+  float weatherRain = 0.f;
+  unsigned long lastSpray_ms = 0;
+  void ThrowUpWater(const Vector3& before);
 
   bool ballTouchesNet;
 };

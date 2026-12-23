@@ -127,6 +127,7 @@ inline std::atomic<bool> surfaceNeedsEncoding{false};
 inline std::atomic<float> ballShownX{0}, ballShownY{0}, ballShownZ{-1.f};
 inline std::atomic<int> crowdDetailColumns{0};
 // 2026.21.13 rain intensity 0..1 for this match (0 = dry).
+inline std::atomic<float> kitSoak{0.f};       // 2027.60: how wet the players are by now, 0..1
 inline std::atomic<float> rainIntensity{0.f};  // actual cohort, not a changed UI preference
 inline std::atomic<int> markerPlayer{-1};
 inline std::atomic<std::uint64_t> markerStick{

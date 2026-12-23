@@ -16,6 +16,7 @@
 #include <SDL2/SDL_log.h>
 #endif
 #include "humanoid.hpp"
+#include "../../sprintmodel.hpp"
 #include "../../mobilecameraimpact.hpp"
 #include "../../crashnote.hpp"
 #include "../../shotsolver.hpp"
@@ -116,6 +117,24 @@ Player* Humanoid::CastPlayer() const {
 
 bool _PassFiddlingEnabled() {
   return true;
+}
+
+// 2027.60: on a soaked pitch a boot goes away now and then under a man who turns at full pace. A
+// stumble, not a fall; never the player the user controls, and at most one in some two minutes.
+void Humanoid::SlipOnWetGrass() {
+  const float wetness = match->GetBall()->GetWeatherWetness();
+  if (wetness < .6f)
+    return;
+  const float seconds = .01f * std::max(1, playedFrames);
+  const float hold = ufg::GripLimit(player->GetStat("physical_agility"), ufg::wet::Grip(wetness));
+  const float load = (spatialState.movement - wetMovement).GetLength() / seconds / hold;
+  wetMovement = spatialState.movement;
+  const bool running = currentAnim->functionType == e_FunctionType_Movement && match->IsInPlay();
+  if (!wetFooting.Slips(running ? load : 0.f, spatialState.floatVelocity, wetness, seconds))
+    return;
+  if (CastPlayer()->GetExternalController() || random(0.f, 1.f) > .5f || !match->ClaimWetSlip())
+    return;
+  TripMe(spatialState.movement * .1f, 1);
 }
 
 void Humanoid::Process() {
@@ -447,6 +466,7 @@ void Humanoid::Process() {
   }
 
   interruptAnim = e_InterruptAnim_None;
+  SlipOnWetGrass();
 
   if (startPos.coords[2] != 0.f) {
     Log(e_FatalError, "Humanoid", "Process",

@@ -11,6 +11,7 @@ constexpr float kBallVisualScale = .95f;
 
 #include "../main.hpp"
 #include "ballphysics.hpp"
+#include "wetpitch.hpp"
 #include "managers/resourcemanagerpool.hpp"
 #include "managers/usereventmanager.hpp"
 #include "match.hpp"
@@ -200,6 +201,7 @@ BallSpatialInfo Ball::CalculatePrediction() {
   physicsConfig.grassHeight = grassHeight;
   physicsConfig.wind = weatherWind;
   physicsConfig.wetness = weatherWetness;
+  physicsConfig.rain = weatherRain;
 
   ballTouchesNet = false;
 
@@ -489,8 +491,9 @@ BallSpatialInfo Ball::CalculatePrediction() {
       // happens only once per bounce this works here because the 'if' statement is always true when
       // frictionFactor > 0, because when then happens, nextPos.coords[2] has been set to ballRadius
       // anyway
+      // 2027.60: wet grass does not catch the ball: it skids on with most of its pace.
       if (frictionFactor > 0.0f) {
-        rotBias += 0.5f * frictionFactor;
+        rotBias += 0.5f * frictionFactor * (1.0f - 0.45f * weatherWetness);
       }
       rotBias = clamp(rotBias, 0.0f, 1.0f);
       momentumPredict.coords[0] =
@@ -608,10 +611,39 @@ void Ball::Process() {
   if (ballPosHistory.size() > ballHistorySize_ms)
     ballPosHistory.pop_front();
 
-  Vector3 changedMomentum = momentum - previousMomentum;
+  ThrowUpWater(previousMomentum);
 
   previousMomentum = momentum;
   previousPosition = positionBuffer;
+}
+
+// 2027.60: a wet pitch answers the ball: a splash where it lands or is struck, spray behind a fast roll.
+void Ball::ThrowUpWater(const Vector3& before) {
+  if (weatherRain <= 0.05f || positionBuffer.coords[2] > 0.45f)
+    return;
+  const unsigned long now_ms = match->GetActualTime_ms();
+  const float speed = momentum.Get2D().GetLength();
+  const float water = ufg::wet::Water(positionBuffer.coords[0], positionBuffer.coords[1], weatherRain);
+  float strength = 0.0f;
+  if (before.coords[2] < -1.5f && momentum.coords[2] >= 0.0f)
+    strength = clamp(-before.coords[2] / 9.0f, 0.2f, 1.0f);
+  else if ((momentum - before).GetLength() > 9.0f)
+    strength = clamp((momentum - before).GetLength() / 26.0f, 0.3f, 1.0f);
+  else if (speed > 4.0f && positionBuffer.coords[2] < 0.17f && now_ms >= lastSpray_ms + 35)
+    strength = clamp((speed - 3.0f) / 16.0f, 0.10f, 0.7f);
+  if (strength <= 0.0f)
+    return;
+  lastSpray_ms = now_ms;
+  ufg::wet::Splash splash;
+  splash.x = positionBuffer.coords[0];
+  splash.y = positionBuffer.coords[1];
+  splash.z = 0.03f;
+  splash.vx = momentum.coords[0] * 0.42f;
+  splash.vy = momentum.coords[1] * 0.42f;
+  splash.vz = 0.9f + 1.5f * strength;
+  splash.at = now_ms * 0.001f;
+  splash.strength = clamp(strength * (0.45f + 0.55f * weatherRain) + 0.35f * water, 0.0f, 1.0f);
+  ufg::wet::splashes.Add(splash);
 }
 
 void Ball::PreparePutBuffers(unsigned long snapshotTime_ms) {
