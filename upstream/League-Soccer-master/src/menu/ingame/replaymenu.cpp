@@ -102,6 +102,8 @@ ReplayPage::~ReplayPage() {}
 void ReplayPage::OnClose() {
   if(mobileBroadcast){ufg::broadcastStarted=SDL_GetTicks();ufg::broadcastPhase=5;}
   if(offsideReplay){ufg::offside::replayStage.store(0);ufg::offside::lineReveal.store(0.f);}
+  if (!GetScheduler())
+    return;  // 2027.62: the game is closed during a replay; the match has gone before this page
   match->replayState.Lock();
   match->replayState->viewTime_ms = maxTime_ms;
   match->replayState->cam = cam;

@@ -130,8 +130,7 @@ void Run() {
 }
 
 Scheduler* GetScheduler() {
-  assert(scheduler);
-  return scheduler;
+  return scheduler;  // null once Run() is over: what is torn down after it has to ask
 }
 
 void Exit() {
