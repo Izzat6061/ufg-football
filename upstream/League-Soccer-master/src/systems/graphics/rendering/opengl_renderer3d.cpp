@@ -2114,6 +2114,7 @@ void OpenGLRenderer3D::RenderVertexBuffer(
                              vbIndex->material.crowdVAT ? 2.0f : (vbIndex->material.crowdAtlas ? 1.0f : 0.0f),
                              stands ? ufg::standsSeconds.load() : ufg::crowdTimeSeconds.load());
             SetUniformFloat(currentShader->first, "crowdenergy", ufg::crowdExcitement.load());
+            SetUniformFloat(currentShader->first, "crowdjoyside", ufg::crowdJoySide.load());
             SetUniformFloat(currentShader->first, "pitchsurface", vbIndex->material.pitchSurface ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "goalnet", vbIndex->material.goalNet ? 1.0f : 0.0f);
             SetUniformFloat(currentShader->first, "adboard", vbIndex->material.adBoardAtlas ? 2.0f : vbIndex->material.adBoard ? 1.0f : 0.0f);

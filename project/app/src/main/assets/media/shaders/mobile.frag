@@ -71,7 +71,7 @@ vec3 fanDress(vec3 c,vec3 p,bool front,bool near){
   uint cut=(h>>9)%12u;
   float shirt=max(min(c.r,c.b)-c.g,0.0);
   if(near){
-    if(cut<4u)cloth=mix(cloth,accent,smoothstep(.198,.206,abs(p.x)));  // sleeves
+    if(cut<4u)cloth=mix(cloth,accent,smoothstep(.198,.206,abs(p.x))*smoothstep(1.13,1.15,p.z));  // sleeves
     float fold=sin(p.z*34.0+3.0*sin(p.x*13.0+float(h&31u)))*sin(p.x*21.0+p.z*9.0);
     cloth*=1.0+.13*fold;
   }

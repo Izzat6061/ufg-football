@@ -72,7 +72,8 @@ TEST(Trailer, TheStandsNeverFreeze) {
     ASSERT_GE(Noise(plan, ms), .5f);
     ASSERT_LE(Noise(plan, ms), 1.f);
   }
-  EXPECT_FLOAT_EQ(Noise(plan, float(plan.net) + 400.f), 1.f);
+  EXPECT_LT(Noise(plan, float(plan.net) + 300.f), .90f);  // one after the other
+  EXPECT_FLOAT_EQ(Noise(plan, float(plan.net) + 900.f), 1.f);
   EXPECT_GE(plan.nets.size(), 1u);
 }
 
@@ -108,7 +109,63 @@ TEST(Trailer, TwoColumnsWalkOutLikeMen) {
         EXPECT_NEAR(p.position.coords[1], WalkLead - order * WalkGap, .17f);
         EXPECT_GE(p.walk, 0);
         EXPECT_LT(p.walk, WalkCount);
+        // Nobody walks like the man before him, behind him or beside him.
+        if (order > 0)
+          EXPECT_NE(p.walk, WalkoutPlace(team, order - 1, id * 2654435761u).walk);
+        if (team > 0)
+          EXPECT_NE(p.walk, WalkoutPlace(0, order, id * 2654435761u).walk);
       }
+}
+
+// 2027.57.2: a man does not repeat the same step over and over, and nobody marches in step.
+TEST(Trailer, NoWalkIsAnEndlessLoop) {
+  for (int i = 0; i < WalkCount; i++) {
+    const auto* walk = Recording().motion.Find("walk" + std::to_string(i));
+    ASSERT_NE(walk, nullptr);
+    float alike = 1e9f;
+    for (float shift = .85f; shift < 2.7f; shift += .02f) {  // whatever the length of a double step
+      float apart = 0;
+      int n = 0;
+      for (float t = 3.f; t < 12.f; t += .1f, n++) {
+        film::Pose a, b;
+        film::Motion::Sample(*walk, t, a);
+        film::Motion::Sample(*walk, t + shift, b);
+        const auto one = filmcheck::Stand(a), two = filmcheck::Stand(b);
+        for (int s = 0; s < 2; s++)
+          apart += ((one.hand[s] - one.joint[0]) - (two.hand[s] - two.joint[0])).GetLength();
+      }
+      alike = std::min(alike, apart / float(n * 2));
+    }
+    EXPECT_GT(alike, .012f) << "walk" << i;  // the hands: more than a centimetre from step to step
+  }
+}
+
+// 2027.57.2: the ball leaves when the boot is at it - nobody kicks the air.
+TEST(Trailer, TheBootMeetsTheBall) {
+  const auto* ball = Recording().motion.Find("ball");
+  ASSERT_NE(ball, nullptr);
+  int kicks = 0;
+  for (float t = .2f; t < Strike + .05f; t += .01f) {
+    const float before = (At("ball", t) - At("ball", t - .02f)).GetLength() / .02f,
+                after = (At("ball", t + .03f) - At("ball", t + .01f)).GetLength() / .02f;
+    if (after - before < 6.f)
+      continue;
+    kicks++;
+    float gap = 9;
+    for (float at = t; at < t + .035f; at += .005f)  // the jump of the speed lies in these hundredths
+      for (int i = 0; i < StarCount; i++) {
+        film::Pose pose;
+        film::Motion::Sample(*Recording().motion.Find(Stars[i]), at, pose);
+        const auto body = filmcheck::Stand(pose);
+        for (int s = 0; s < 2; s++)
+          for (float along = -.06f; along < .19f; along += .03f)  // the boot from the heel to the toes
+            gap = std::min(gap, float((body.joint[11 + s] + body.world[11 + s] * Vector3(0, -along, -.05f) -
+                                       At("ball", at)).GetLength()));
+      }
+    EXPECT_LT(gap, .25f) << t;  // the ball's radius, half a boot and half a hundredth of a second
+    t += .3f;
+  }
+  EXPECT_EQ(kicks, 5);  // four passes and the shot
 }
 
 TEST(Trailer, TheFootballersMoveLikeMen) {
@@ -118,8 +175,6 @@ TEST(Trailer, TheFootballersMoveLikeMen) {
     const auto* track = Recording().motion.Find(name);
     ASSERT_NE(track, nullptr) << name;
     filmcheck::Limits limits;
-    if (std::string(name) == "joy_ronaldo")
-      limits.longest = .8f;
     filmcheck::Alive(*track, name, limits);
   }
   filmcheck::Limits keeper;

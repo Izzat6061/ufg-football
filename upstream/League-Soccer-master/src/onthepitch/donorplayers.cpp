@@ -671,7 +671,8 @@ SDL_Surface* MappedKit(const KitMap& map, SDL_Surface* model, SDL_Surface* kit, 
           }
         }
       }
-      if (plain && c[3] >= 128 && !(wearBib && mapV / 64.f < 408.f && mapU / 64.f > 95.f && mapU / 64.f < 930.f)) {
+      // 2027.57.2: the collar goes all the way round, also where the club's drawing has its neck hole.
+      if (plain && (c[3] >= 128 || (map.detail[i] & 1)) && !(wearBib && mapV / 64.f < 408.f && mapU / 64.f > 95.f && mapU / 64.f < 930.f)) {
         const Uint8 d = map.detail[i];
         const float U = mapU / 64.f, V = mapV / 64.f;
         if (d & (1 | 2 | 8 | 16 | 32)) {

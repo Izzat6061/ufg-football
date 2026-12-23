@@ -1041,14 +1041,17 @@ def slide(seq):
 
 
 # ---- files --------------------------------------------------------------------------------------
-def write_film(path, tracks, rate=50):
+def write_film(path, tracks, rate=50, fine=()):
     """UFGM version 2. tracks {name: (first second, data)}: data is a Seq (a body), an array
     [n, 7] with 'ball' in the name (place and rotation) or any other [n, k] array (a lens, a clock:
-    plain floats). Bodies: 16 bit integers, the root in the box of its own track."""
-    step = RATE // rate
+    plain floats). Bodies: 16 bit integers, the root in the box of its own track. The tracks named in
+    `fine` keep every frame of the scene."""
+    usual = rate
     blob = [struct.pack('<4sHH', b'UFGM', 2, len(tracks))]
     for name, (start, seq) in tracks.items():
         head = name.encode()[:15]
+        rate = RATE if name in fine else usual
+        step = RATE // rate
         if not isinstance(seq, Seq) and not name.startswith('ball'):
             data = np.asarray(seq, float)[::step].astype('<f4')
             blob.append(struct.pack('<16sfHHHH6f', head, start, rate, len(data), 0, data.shape[1], *[0.] * 6))

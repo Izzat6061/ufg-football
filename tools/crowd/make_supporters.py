@@ -3,22 +3,28 @@
 
 The people are the three MakeHuman (CC0) squad players the game already ships (squad_amir,
 squad_luka, squad_marcus) dressed for the terraces: a T-shirt that takes the colour of the club or
-the national team, jeans and white trainers. Their moves are keyed here on the engine's skeleton.
+the national team, jeans and white trainers. Their moves are recorded ones (fan_motion.py).
 
   media/objects/crowd/fan_<name>.ase/.object   mesh, UV.z = 1 + vertex number
   media/objects/crowd/crowd_donor_<name>.png   1024x1024 colour atlas (alpha: hair)
-  media/objects/crowd/crowd_vat_<name>.png     16-bit positions, 64 poses, 4 clips of 16: applause, applause over
-                                               the head, arms up, both hands on a flag pole
+  media/objects/crowd/crowd_vat_<name>.png     the skeleton in motion (2027.57.2): rows 0..31 hold which
+                                               three of the 15 bones move a vertex and how much, the
+                                               rows below 100 poses a second of every clip, a bone in
+                                               four texels: rotation and translation, 16 bits each
   media/textures/stadium/crowd01.png           4096x2048 cards: 32x8 cells of 128x256 (1.2x2.4 m)
+  media/shaders/simple.vert                    the table of the clips (between two marks)
 
 The shirt is stored in "magenta": texel = shade * (1, 0, 1) + the rest. No skin, hair or denim has
 both red and blue over green, so min(r, b) - g gives the shade back exactly, also after bilinear
 filtering and mip mapping, and the shader paints only the shirt (mobile.frag, FanShirt).
 
-    python3 make_supporters.py <old crowd01.png> [preview-dir]
-Needs numpy, Pillow and moderngl (EGL). The old picture gives two more people (front view only).
-UFG_MODIFIED_NOTICE: UFG Football 2027 crowd tooling, 2026-12-22.
+    python3 make_supporters.py --sources ../../project/mocap_sources/cmu --cache /tmp/film [--preview dir]
+Needs numpy, Pillow and moderngl (EGL). Block 7 of the cards (two more people, front view only) is
+kept as it is.
+UFG_MODIFIED_NOTICE: UFG Football 2027 crowd tooling, 2026-12-23.
 """
+import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -27,7 +33,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / 'models'), str(HERE.parent / 'mocap')]
-import throw_in as t  # noqa: E402
+import fan_motion as fm  # noqa: E402
 import ufg_mocap as m  # noqa: E402
 import ufgp  # noqa: E402
 from fan_files import write_fan  # noqa: E402
@@ -38,11 +44,12 @@ OUT = ASSETS / 'media/objects/crowd'
 PEOPLE = ['amir', 'luka', 'marcus']
 DENIM = {'amir': (44, 56, 84), 'luka': (34, 36, 42), 'marcus': (74, 92, 124)}
 BONE = [m.NAMES.index(n) for n in ufgp.BONES]
-VAT_LOW = np.array([-.80, -.75, -.05])
-VAT_SIZE = np.array([1.60, 1.40, 2.45])
 CELL_W, CELL_H, METRES = 128, 256, 2.4
-TWIST, TWIST_UP = 1.2, -.9
 ANGLES = [0, 40, 80, 155]  # how far a fan is turned away from the camera (mirrored for the left)
+
+
+SHADER = ASSETS / 'media/shaders/simple.vert'
+WEIGHT_ROWS, BONES, POSES_IN_ROW, REACH = 32, 15, 16, 4.
 
 
 # ---- mesh and colours ----------------------------------------------------------------------
@@ -160,105 +167,6 @@ def colours(name):
     return Image.fromarray(atlas)
 
 
-# ---- poses ---------------------------------------------------------------------------------
-def stand(phase, sway=.02, knees=.0, lean=.0, turn=.0, head=(-.02, 0.)):
-    """A relaxed standing body: the weight goes from foot to foot. phase: 0..1, a loop."""
-    a = 2 * np.pi * phase
-    root = np.array([sway * np.sin(a), 0, -.012 - knees])
-    local = [np.eye(3) for _ in m.NAMES]
-    local[0] = m.axis_angle([0, 1, 0], .8 * sway * np.sin(a)) @ t.rx(lean * .5)
-    local[1] = (m.axis_angle([0, 0, 1], turn) @ m.axis_angle([0, 1, 0], -1.6 * sway * np.sin(a)) @
-                t.rx(lean))
-    local[2] = m.axis_angle([0, 0, 1], head[1] - turn) @ t.rx(head[0] - lean)
-    for sign, joints in ((1, (7, 9)), (-1, (8, 10))):
-        foot = np.array([sign * .135, -.02 if sign > 0 else .03, .09])
-        t.set_limb(local, root, joints, foot, np.array([sign * .25, -1., 0]), True)
-    _, w = m.fk(local, root + [0, 0, m.PELVIS_HEIGHT])
-    for ankle, knee, out in ((11, 9, .22), (12, 10, -.22)):
-        local[ankle] = w[knee].T @ m.axis_angle([0, 0, 1], out)
-    return root, local
-
-
-def arms(root, local, left, right, pole_l, pole_r, twist=0.):
-    """twist: the forearms roll about their own axis, so that the palms face each other."""
-    for joints, target, pole in (((3, 5), left, pole_l), ((4, 6), right, pole_r)):
-        t.set_limb(local, root, joints, np.asarray(target, float), np.asarray(pole, float), False)
-    local[5] = local[5] @ m.axis_angle([0, 0, 1], twist)
-    local[6] = local[6] @ m.axis_angle([0, 0, 1], -twist)
-
-
-def beat(x):
-    """0 apart .. 1 together: the hands meet quickly and open slowly."""
-    x = x % 1
-    return .5 + .5 * np.cos(2 * np.pi * (x ** .8 if x < 1 else 1))
-
-
-def applause(phase, claps=2):
-    # there is no wrist: the hands go on in the line of the forearms and meet at the fingers
-    root, local = stand(phase, .022, lean=.03)
-    b = beat(phase * claps)
-    x = root[0]
-    half = .115 + .085 * (1 - b)
-    z = 1.36 + .025 * b
-    arms(root, local, (x + half, -.235, z), (x - half, -.215, z - .025), (.55, .1, -1),
-         (-.55, .1, -1), TWIST)
-    return root, local
-
-
-def applause_up(phase, claps=2):
-    root, local = stand(phase, .03, head=(-.10, 0))
-    b = beat(phase * claps)
-    x = root[0] * 1.3
-    half = .125 + .12 * (1 - b)
-    z = 1.985 + .025 * b
-    arms(root, local, (x + half, -.12, z), (x - half, -.11, z - .02), (.9, .3, -.1),
-         (-.9, .3, -.1), TWIST_UP)
-    return root, local
-
-
-def arms_up(phase):
-    a = 2 * np.pi * phase
-    root, local = stand(phase, .035, knees=.018 - .018 * np.cos(2 * a), head=(-.12, 0))
-    x = root[0] * 1.6
-    pump = .055 * np.cos(2 * a)
-    arms(root, local, (x + .30 + .03 * np.sin(a), -.12, 2.00 + pump),
-         (x - .30 + .03 * np.sin(a), -.12, 1.98 + pump), (.8, .5, .1), (-.8, .5, .1))
-    return root, local
-
-
-def pole(phase):
-    a = 2 * np.pi * phase
-    root, local = stand(phase, .035, lean=-.02)
-    x = .5 * root[0]
-    lean = .05 * np.sin(a)
-    arms(root, local, (x + .10 + lean, -.27, 1.42), (x - .10 - lean, -.27, 1.20), (.7, .2, -1),
-         (-.7, .2, -1))
-    return root, local
-
-
-def idle(phase, crossed):
-    root, local = stand(phase, .010)
-    x = root[0]
-    if crossed:
-        arms(root, local, (x + .02, -.215, 1.27), (x - .02, -.185, 1.23), (.8, .25, -.9),
-             (-.8, .25, -.9))
-    else:
-        arms(root, local, (x + .27, -.05, .86), (x - .27, -.03, .86), (.4, 1, 0), (-.4, 1, 0))
-    return root, local
-
-
-REST, _ = m.fk([np.eye(3)] * 13, [0, 0, m.PELVIS_HEIGHT])
-
-
-def skin(pos, weight, pose):
-    root, local = pose
-    p, w = m.fk(local, np.asarray(root) + [0, 0, m.PELVIS_HEIGHT])
-    out = np.zeros_like(pos)
-    for k, b in enumerate(BONE):
-        out += weight[:, k:k + 1] * ((pos - REST[b]) @ w[b].T + p[b])
-    return out
-
-
 def weld_normals(pos, tri):
     key = np.round(pos / 1e-5).astype(np.int64)
     _, same = np.unique(key, axis=0, return_inverse=True)
@@ -271,18 +179,58 @@ def weld_normals(pos, tri):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
 
 
-# ---- poses of the 3D fans ---------------------------------------------------------------------
-def vat_picture(frames):
-    """64 poses, 16 bits per coordinate: the upper half holds the high bytes, the lower the low."""
-    n = len(frames[0])
-    rows = 1 << int(np.ceil(np.log2(-(-n // 1024))))
-    high, low = np.zeros((2, 64 * rows, 1024, 3), np.uint8)
-    for f, v in enumerate(frames):
-        flat = np.zeros((rows * 1024, 3), int)
-        flat[:n] = np.round(np.clip((v - VAT_LOW) / VAT_SIZE, 0, 1) * 65535)
-        flat = flat.reshape(rows, 1024, 3)
-        high[f * rows:(f + 1) * rows], low[f * rows:(f + 1) * rows] = flat >> 8, flat & 255
-    return Image.fromarray(np.concatenate([high, low]))
+# ---- the skeleton of the 3D fans --------------------------------------------------------------
+def motion_picture(weight, moves):
+    """The texture of simple.vert (fanBone). weight: [n, 15]; moves: [(rotation, translation)]."""
+    q, p = (np.concatenate([v[k] for v in moves]) for k in (0, 1))
+    poses = len(q)
+    rows = WEIGHT_ROWS + -(-poses // POSES_IN_ROW)
+    out = np.zeros((rows, 1024, 3), np.uint8)
+    order = np.argsort(-weight, 1)[:, :3]
+    share = np.take_along_axis(weight, order, 1)
+    v = np.arange(len(weight))
+    assert len(weight) <= WEIGHT_ROWS * 512
+    out[v // 512, v % 512 * 2] = order
+    out[v // 512, v % 512 * 2 + 1] = np.round(share / share.sum(1, keepdims=True) * 255)
+    assert (q[..., 3] >= 0).all() and np.abs(p).max() < REACH, np.abs(p).max()
+    turn = np.round((q[..., :3] * .5 + .5) * 65535).astype(int)
+    shift = np.round((p / (2 * REACH) + .5) * 65535).astype(int)
+    texel = np.stack([turn >> 8, turn & 255, shift >> 8, shift & 255], 2)  # [poses, bones, 4, 3]
+    i = np.arange(poses)
+    for b in range(BONES):
+        for k in range(4):
+            out[WEIGHT_ROWS + i // POSES_IN_ROW, i % POSES_IN_ROW * 60 + b * 4 + k] = texel[:, b, k]
+    return Image.fromarray(out)
+
+
+def write_table(table):
+    """The clips by what they are for (0 watch, 1 applaud, 2 arms up, 3 joy, 4 pole) -> simple.vert."""
+    kinds = [[i for i, c in enumerate(table) if c[1] == k] for k in range(5)]
+    assert sorted(sum(kinds, [])) == list(range(len(table)))
+    starts = np.cumsum([0] + [c[2] for c in table])[:-1]
+    row = lambda name, values: f'const int {name}[{len(values)}]=int[{len(values)}]({",".join(map(str, values))});\n'  # noqa: E731
+    text = ''.join(f'//   {i:2d} {n}\n' for i, (n, _, _) in enumerate(table))
+    text += row('fanClipStart', starts.tolist()) + row('fanClipLength', [c[2] for c in table])
+    text += row('fanKindFirst', [k[0] for k in kinds]) + row('fanKindCount', [len(k) for k in kinds])
+    source = SHADER.read_text()
+    new, n = re.subn(r'(?s)(// fan clips: begin[^\n]*\n).*?(// fan clips: end)', lambda g: g[1] + text + g[2], source)
+    assert n == 1
+    SHADER.write_text(new)
+
+
+# what the people of the cards do: a loop of eight pictures each (about a second), and two who watch
+def card_moves(takes):
+    clap = fm.clapping
+    rec = fm.recorded
+    return {
+        'amir': (clap(takes, ('13_27', 8.0, 8.7), 2, .36, -.17, .28, 3),
+                 rec(takes, '34_02', 1.32, 2.38, blend=.28, roof=2.12)),
+        'luka': (clap(takes, ('14_24', 6.4, 7.2), 1, .38, -.08, .40, 5, up=.85),
+                 rec(takes, '14_26', 11.35, 12.25, roof=2.12)),
+        'marcus': (clap(takes, ('13_27', 9.0, 10.0), 2, .13, .34, .34, 9, up=4., elbow=(1., .35, .1)),
+                   rec(takes, '14_25', 21.5, 22.5, fist=(-.24, -.16, 1.90), roof=2.12)),
+        'watch': (rec(takes, '77_02', 1.0, 6.6), clap(takes, ('77_02', 1.0, 6.4), 1, .27, -.08, 0., 11, up=1.5)),
+    }
 
 
 # ---- pictures ------------------------------------------------------------------------------
@@ -361,79 +309,52 @@ def bleed(cell):
     return np.concatenate([rgb, cell[..., 3:]], 2)
 
 
-def old_person(sheet, variant, row, frame):
-    """A cell of the picture shipped before 2027.55 (170x256, 1.289x2.2 m), shirt in magenta."""
-    x0 = (variant * 8 + frame) * 170 + 2
-    src = sheet.crop((x0, row * 256, x0 + 165, row * 256 + 256))
-    w, h = round(1.289 / METRES * CELL_H), round(2.2 / METRES * CELL_H)
-    src = np.asarray(src.resize((w, h), Image.LANCZOS)).astype(float)
-    cell = np.zeros((CELL_H, CELL_W, 4))
-    left = (w - CELL_W) // 2
-    # the old feet end 14 of 256 lines over the bottom, the new ones 4
-    cell[CELL_H - h + 9:, :] = src[:h - 9, left:left + CELL_W]
-    rgb = cell[..., :3]
-    yy = np.arange(CELL_H)[:, None] / CELL_H
-    top, bottom = (.415, .68) if row == 3 else (.385, .66)
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    warm = (r > g * 1.10) & (r > b * 1.18)
-    bright = rgb.max(2) > (52 if variant == 2 else 95)
-    shirt = (yy > top) & (yy < bottom) & ~warm & bright
-    if row == 3 and variant == 1:  # raised sleeves reach over the head: everything white or grey away from it
-        xx = np.abs(np.arange(CELL_W)[None] - CELL_W / 2)
-        shirt |= (yy > .04) & (yy < bottom) & (xx > 13) & ~warm & (rgb.min(2) > 118)
-    shade = rgb.mean(2) / max(np.percentile(rgb.mean(2)[shirt & (cell[..., 3] > 200)], 90), 1)
-    value = np.clip(200 * shade, 0, 235)
-    rgb[shirt] = np.stack([value, 0 * value, value], 2)[shirt]
-    cell[..., :3] = rgb
-    return cell
-
-
 def main():
-    sheet = Image.open(sys.argv[1]).convert('RGBA')
-    preview = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--sources', required=True)
+    ap.add_argument('--cache', required=True)
+    ap.add_argument('--preview')
+    ap.add_argument('--no-cards', action='store_true')
+    a = ap.parse_args()
+    preview = Path(a.preview) if a.preview else None
+    takes = fm.f.Takes(a.sources, a.cache)
+    table = [(n, kind, fm.transforms(*v)) for n, kind, v in fm.clips(takes)]
+    write_table([(n, kind, len(v[0])) for n, kind, v in table])
+    print('%d clips, %.1f s' % (len(table), sum(len(v[0]) for _, _, v in table) / fm.RATE))
+    moves = {k: [fm.transforms(*x) for x in v] for k, v in card_moves(takes).items()}
     draw = Renderer(CELL_W, CELL_H)
-    cards = np.zeros((8 * CELL_H, 32 * CELL_W, 4), np.uint8)
+    path = ASSETS / 'media/textures/stadium/crowd01.png'
+    cards = np.array(Image.open(path).convert('RGBA'))
+    assert cards.shape == (8 * CELL_H, 32 * CELL_W, 4)
 
     def card(block, frame, picture):
         x, y = (block % 4 * 8 + frame) * CELL_W, block // 4 * CELL_H
+        edge = picture[:, [0, -1], 3].max(), picture[0, :, 3].max()
+        if max(edge) > 60:
+            print('   card %d/%d is cut off at %s' % (block, frame, 'the top' if edge[1] > 60 else 'a side'))
         cards[y:y + CELL_H, x:x + CELL_W] = np.clip(np.round(bleed(picture)), 0, 255)
 
     for who, name in enumerate(PEOPLE):
-        pos, uv, tri, weight = person(name)
+        pos, uv, tri, engine = person(name)
+        weight = np.zeros((len(pos), 13))
+        weight[:, BONE] = engine
+        weight = fm.with_hands(pos, weight)
         atlas = colours(name)
         print(name, len(pos), 'vertices', len(tri), 'triangles')
-        frames = [skin(pos, weight, clip(i / 16)) for clip in (applause, applause_up, arms_up, pole)
-                  for i in range(16)]
-        low, high = np.min(frames, (0, 1)), np.max(frames, (0, 1))
-        assert (low > VAT_LOW).all() and (high < VAT_LOW + VAT_SIZE).all(), (low, high)
-        write_fan(OUT, name, pos, uv, tri, weld_normals(pos, tri), atlas, vat_picture(frames))
+        write_fan(OUT, name, pos, uv, tri, weld_normals(pos, tri), atlas, motion_picture(weight, [v for _, _, v in table]))
+        if a.no_cards:
+            continue
+        body = lambda move, share: fm.skin(pos, weight, *(v[int(share * len(v))] for v in move))  # noqa: E731
         # blocks of 8 frames: angle * 8 + person * 2 + (0 applause, 1 arms up)
         for k, angle in enumerate(ANGLES):
+            turn = np.radians(angle)
             for f in range(8):
-                turn = np.radians(angle)
-                card(k * 8 + who * 2, f, draw.picture(
-                    skin(pos, weight, applause(f / 8, 1)), uv, tri, atlas, turn))
-                card(k * 8 + who * 2 + 1, f, draw.picture(
-                    skin(pos, weight, arms_up(f / 8)), uv, tri, atlas, turn))
-            for crossed in (0, 1):  # block 6: standing still, person * 2 + pose
-                card(k * 8 + 6, who * 2 + crossed, draw.picture(
-                    skin(pos, weight, idle(.2 + .3 * who, crossed)), uv, tri, atlas,
-                    np.radians(angle)))
-        if preview:
-            big = Renderer(256, 512, 2)
-            poses = [applause(0, 1), applause(.5, 1), applause_up(0), applause_up(.25), arms_up(.1),
-                     pole(.2), idle(.2, 0), idle(.2, 1)]
-            strip = np.concatenate([np.concatenate([big.picture(
-                skin(pos, weight, q), uv, tri, atlas, np.radians(a)) for q in poses], 1)
-                for a in (0, 40)], 0)
-            grey = strip[..., :3] * (strip[..., 3:] / 255) + 110 * (1 - strip[..., 3:] / 255)
-            Image.fromarray(grey.astype(np.uint8)).save(preview / f'{name}.png')
-            atlas.save(preview / f'{name}_atlas.png')
-    # block 7 of the four angles: two more people (front view): applause, arms up
-    for k, (variant, row) in enumerate(((1, 2), (1, 3), (2, 2), (2, 3))):
-        for f in range(8):
-            card(k * 8 + 7, f, old_person(sheet, variant, row, f))
-    Image.fromarray(cards).save(ASSETS / 'media/textures/stadium/crowd01.png', optimize=True)
+                for up in (0, 1):
+                    card(k * 8 + who * 2 + up, f, draw.picture(body(moves[name][up], f / 8), uv, tri, atlas, turn))
+            for calm in (0, 1):  # block 6: they watch, person * 2 + pose
+                card(k * 8 + 6, who * 2 + calm, draw.picture(body(moves['watch'][calm], .1 + .3 * who), uv, tri, atlas, turn))
+    if not a.no_cards:
+        Image.fromarray(cards).save(path, optimize=True)
     if preview:
         flat = cards[..., :3] * (cards[..., 3:] / 255.) + 110 * (1 - cards[..., 3:] / 255.)
         Image.fromarray(flat.astype(np.uint8)).save(preview / 'cards.png')

@@ -119,7 +119,7 @@ bool Match::StartTrailer() {
     if (T.reel.Body(T.ball, t, flight) &&
         std::fabs(flight.root.coords[0]) > std::fabs(T.hit.coords[0]))
       T.hit = flight.root;
-  T.ready = T.ball && T.star[Ronaldo] && T.walk[0] && T.walk[1] && T.walk[2] && T.walk[3];
+  T.ready = T.ball && T.star[Ronaldo] && std::all_of(std::begin(T.walk), std::end(T.walk), [](auto* w) { return w != nullptr; });
   T.finished = !T.ready;
   SDL_Log("[trailer] film of %.1f s: %d bodies, %d recorded shots, strike %.2f, net %.2f",
           T.plan.end * .001f, int(T.cast.size()), T.reel.ShotCount(), T.plan.strike * .001f,
@@ -298,7 +298,11 @@ void Match::PutTrailer() {
   ufg::crowdTimeSeconds.store(stands);
   ufg::filmStandsSeconds.store(stands);
   ufg::crowdCelebration.store(true);
-  ufg::crowdExcitement.store(Noise(T.plan, ms));
+  // 2027.57.2: before the goal they clap, wave and sing side by side; the home stands jump only after
+  // it, one after the other (simple.vert, fanMood: from .81 on).
+  const float noise = Noise(T.plan, ms);
+  ufg::crowdExcitement.store(ms < float(T.plan.net) ? std::min(noise, .80f) : noise);
+  ufg::crowdJoySide.store(-1.f);
   if (ms >= WalkEnd && ufg::flagBearersShown.load()) {
     // The men with the big flags leave the pitch before the football.
     for (size_t i = crowdIntroFans.size() - std::min<size_t>(crowdIntroFans.size(), ufg::kFlagBearerCount);

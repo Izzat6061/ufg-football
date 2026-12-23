@@ -40,6 +40,8 @@ inline std::atomic<float> crowdTimeSeconds{0};
 inline std::atomic<bool> crowdCelebration{false};
 // 0 = calm (seated), ~.5-.8 = attack near a goal (some stand), 1 = goal/intro.
 inline std::atomic<float> crowdExcitement{0};
+// Who is happy above .81: -1 the home stands (x < 0), 1 the away stands, 0 everybody.
+inline std::atomic<float> crowdJoySide{0};
 // Goal net impact: where the ball is in the net, how hard it arrived (0..1)
 // and when (crowdTimeSeconds clock). Read by the net vertex shader.
 inline std::atomic<float> netImpactX{0}, netImpactY{0}, netImpactZ{0};

@@ -9,8 +9,8 @@
 #include "filmreel.hpp"
 // 2027.57: how a goal is celebrated. Six directed scenes (media/film/joy_*.ufm, made by
 // tools/mocap/film_scenes.py from recordings of living people): the scorer runs to the stand, does
-// what everybody in the stadium understands at once - the airplane, the slide on the knees, the leap
-// with a turn, the fists, the hands to the sky, "louder!" - and four team mates run in and hug him.
+// what everybody in the stadium understands at once - the airplane, the slide on the knees, the arms
+// opened wide for those who run up from behind (2027.57.2: Ronaldo's), the fists, the hands to the sky, "louder!" - and four team mates run in and hug him.
 // The bodies and the shots come from the same recording and are drawn straight from it. Display
 // only: the simulation, the replay and the score know nothing of it.
 namespace ufg {
@@ -18,14 +18,16 @@ constexpr int GoalActorCount = 5;            // the scorer and the four who reac
 constexpr unsigned long GoalStart = 600;     // ms after the goal: the cut to the scene
 constexpr unsigned long GoalWipeTime = 380;  // the last of the scene lies under the wipe to the replay
 constexpr unsigned long GoalLongest = 9000;
-enum GoalJoy { JoyWings, JoyKnees, JoyLeap, JoyFists, JoySky, JoyCrowd, GoalJoyCount };
+enum GoalJoy { JoyWings, JoyKnees, JoyOpen, JoyFists, JoySky, JoyCrowd, GoalJoyCount };
 inline const char* GoalJoyName(int joy) {
-  static const char* const names[GoalJoyCount] = {"wings", "knees", "leap", "fists", "sky", "crowd"};
+  static const char* const names[GoalJoyCount] = {"wings", "knees", "open", "fists", "sky", "crowd"};
   return joy >= 0 && joy < GoalJoyCount ? names[joy] : "";
 }
-// The three with a face of their own have a celebration of their own.
+// Some of those with a face of their own have a celebration of their own.
 inline int GoalJoyForModel(const std::string& model) {
-  return model == "farrukh" ? JoyWings : model == "abdujabborov" ? JoyKnees : model == "israilov" ? JoyLeap : -1;
+  if (model == "ronaldo" || model == "israilov")
+    return JoyOpen;
+  return model == "farrukh" ? JoyWings : model == "abdujabborov" ? JoyKnees : -1;
 }
 // The others: another one from goal to goal.
 inline int GoalJoyForSeed(unsigned seed) {

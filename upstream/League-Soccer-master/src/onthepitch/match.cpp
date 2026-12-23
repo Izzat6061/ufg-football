@@ -387,8 +387,8 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   GetScene3D()->AddNode(stadiumNode);
 
 #ifdef __ANDROID__
-  // Actual donor Lewis mesh + baked donor poses. Shared reduced mesh, one
-  // material and GPU VAT interpolation: no Animator or CPU skinning per fan.
+  // Shared meshes with one material each and a skeleton that moves in the vertex shader (simple.vert,
+  // fanBone): no Animator and no CPU skinning per fan.
   crowdDetailNode = boost::intrusive_ptr<Node>(new Node("mobile 3d foreground supporters"));
   const auto homePrimary=teams[0]->GetTeamData()->GetColor1(),homeSecondary=teams[0]->GetTeamData()->GetColor2();
   const auto awayPrimary=teams[1]->GetTeamData()->GetColor1(),awaySecondary=teams[1]->GetTeamData()->GetColor2();
@@ -405,7 +405,10 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   const int quality3D = crowdOff ? 0 : ufg::graphicsQuality.load();
   crowdDetailBaseColumns = quality3D == 0 ? 0 : (quality3D == 1 ? 2 : 4);
   const bool introCrowd = quality3D > 0;
-  const int introColumns = !introCrowd ? crowdDetailBaseColumns : (quality3D == 1 ? 6 : 8);
+  // 2027.57.2: when the trailer is shot (tools/film/shoot.sh) time does not matter: six rows of them.
+  const bool filmCrowd = trailer.active && introCrowd && std::getenv("UFG_FILM_FRAMES") != nullptr;
+  const int introColumns = !introCrowd ? crowdDetailBaseColumns : filmCrowd ? 16 : (quality3D == 1 ? 6 : 8);
+  const int fanRows = filmCrowd ? 6 : 2;
   static const char* const fanMeshes[] = {"media/objects/crowd/fan_amir.object",
                                           "media/objects/crowd/fan_luka.object",
                                           "media/objects/crowd/fan_marcus.object"};
@@ -426,15 +429,15 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
   if (quality3D > 0) {
     for (int mesh = 0; mesh < 3; ++mesh)  // one mesh after another: they are drawn instanced
       for (int side = -1; side <= 1; side += 2)
-        for (int row = 0; row < 2; ++row)
+        for (int row = 0; row < fanRows; ++row)
           for (int column = 0; column < introColumns; ++column) {
             if ((column * 2 + row + (side > 0 ? 1 : 0)) % 3 != mesh) continue;
             const auto p = ufg::FanGroupPlace(side, row, column, introColumns);
             // nobody stands exactly in line or looks exactly the same way
             const float a = std::sin(column * 12.9f + row * 78.2f + side * 3.1f);
             const float b = std::sin(column * 39.3f + row * 11.1f + side * 7.7f);
-            const bool inside = std::fabs(column - (introColumns - 1) * .5f) <
-                                crowdDetailBaseColumns * .5f;
+            const bool inside = row < 2 && std::fabs(column - (introColumns - 1) * .5f) <
+                                               crowdDetailBaseColumns * .5f;
             addFan(mesh, Vector3(p.x + .05f * a, p.y + .04f * b, p.z), p.yaw + .16f * b, !inside);
           }
     // 2027.54: bearers of the big flags on the pitch before kick-off, the same people.
@@ -444,7 +447,7 @@ Match::Match(MatchData* matchData, const std::vector<IHIDevice*>& controllers)
         addFan(mesh++ % 3, Vector3(bearer.x, bearer.y, 0), bearer.yaw, true);
     }
   }
-  ufg::crowdDetailColumns.store(introColumns);
+  ufg::crowdDetailColumns.store(introColumns + 100 * (fanRows - 2));  // as simple.vert reads it
   crowdDetailNode->SetLocalMode(e_LocalMode_Absolute);
   GetScene3D()->AddNode(crowdDetailNode);
   ufg::matchImportance.store(matchImportance);
@@ -2110,6 +2113,7 @@ void Match::Process() {
     float target = 0.f;
     if (IsGoalScored()) {
       target = 1.f;
+      ufg::crowdJoySide.store(GetLastGoalTeamID() == 0 ? -1.f : 1.f);
     } else if (IsMobilePreMatchPresentationActive()) {
       // 2027.19: before kick-off the stands rise and applaud (standing clip, small sway), no
       // jumping: .70 sits above most rows' stand-up point and below the .85 "jump" level.
@@ -2143,7 +2147,8 @@ void Match::Process() {
       wasInNet = inNet;
     }
     static float excitement = 0.f;
-    const float step = target > excitement ? .015f : .0035f;  // per 10 ms tick
+    // Per 10 ms tick. The last step up is slower: one jumps after the other, not all at once.
+    const float step = target < excitement ? .0035f : excitement < .795f ? .015f : .003f;
     excitement += std::clamp(target - excitement, -step, step);
     ufg::crowdExcitement.store(excitement);
   }

@@ -128,7 +128,7 @@ inline float Noise(const Plan& plan, float ms) {
   if (ms < float(AttackStart))
     return 1.f;
   const float attack = .58f + .22f * Smooth((ms - float(AttackStart) - 8000.f) / 4000.f);
-  return attack + (1.f - attack) * Smooth((ms - float(plan.net)) / 260.f);
+  return attack + (1.f - attack) * std::clamp((ms - float(plan.net)) / 900.f, 0.f, 1.f);
 }
 struct Shot {
   Vector3 eye, focus;
@@ -166,8 +166,8 @@ inline Shot StadiumShot(float t) {
 }
 // ---- walk-out: two columns ----------------------------------------------------------------------
 // The pace of the recorded walks (film_scenes.py, walkers); every man walks his own way at it.
-constexpr float WalkSpeed = 1.35f, WalkGap = 1.62f, WalkLead = -19.0f;
-constexpr int WalkCount = 4;  // recorded walks
+constexpr float WalkSpeed = 1.25f, WalkGap = 1.62f, WalkLead = -19.0f;
+constexpr int WalkCount = 5;  // recorded walks: long ones, no step in them is played twice (2027.57.2)
 inline float WalkDistance(float seconds) {
   return std::max(0.f, seconds) * WalkSpeed;
 }
@@ -183,8 +183,10 @@ inline WalkPlace WalkoutPlace(int team, int order, unsigned seed) {
   // Small personal variation: no two players walk on an exact rail.
   p.position = Vector3((team == 0 ? -1.18f : 1.18f) + (float((seed >> 3) % 100) - 50.f) * .0024f,
                        WalkLead - order * WalkGap + (order ? (float((seed >> 11) % 100) - 50.f) * .0032f : 0.f), 0);
-  p.walk = int(seed >> 19) % WalkCount;
-  p.from = float((seed >> 22) % 97) * .02f;
+  // Neighbours in the column and across it never walk the same recording; who shares one is five
+  // places further back and at another step of it.
+  p.walk = (order * 2 + team * 2) % WalkCount;
+  p.from = float(order / WalkCount) * .57f + float((seed >> 22) % 40) * .02f;
   return p;
 }
 // Places in the home column: Ronaldo leads, the goalkeeper behind him, then the other stars with

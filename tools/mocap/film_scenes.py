@@ -13,11 +13,15 @@ UFG_MODIFIED_NOTICE: UFG Football 2027 animation tooling, 2026-12-22.
 """
 import argparse
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'models'))
 import film_lib as f
+import film_walk
+import ufgp
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'project/app/src/main/assets/media/film'
@@ -210,11 +214,79 @@ class Ball:
         return np.concatenate([self.pos, q], 1)
 
 
+class Boots:
+    """The boots of a player as they are on his model: where they really are, and what they touch
+    (2027.57.2: a boot that swings by ten centimetres off the ball kicks the air)."""
+
+    def __init__(self, model):
+        parts = ufgp.read(ASSETS.parent / 'objects/players/donor' / (model + '.ufgp'))
+        rest = f.Seq(np.zeros((1, 3)), np.tile([0, 0, 0, 1.], (1, f.BONES, 1))).fk()[0][0]
+        pos = np.concatenate([p['pos'][np.unique(p['tri'])] for p in parts]).astype(float)
+        weight = np.concatenate([p['weights'][np.unique(p['tri'])] for p in parts])
+        self.points = []
+        for name, (_, _, ankle) in zip(('left_ankle', 'right_ankle'), f.LEGS):
+            mine = pos[weight[:, ufgp.BONES.index(name)] > .6]
+            self.points.append(mine[::max(1, len(mine) // 260)] - rest[ankle])
+
+    def at(self, seq, i, side):
+        """The surface of a boot at the frame i [n, 3]."""
+        pos, world = seq[i:i + 1].fk()
+        ankle = f.LEGS[side][2]
+        p = self.points[side]
+        return f.qrot(np.broadcast_to(world[0, ankle], (len(p), 4)), p) + pos[0, ankle]
+
+    def ball(self, seq, i, side, way):
+        """The place of a ball on the turf that this boot is just touching, on its side `way`."""
+        boot = self.at(seq, i, side)
+        way = np.asarray(way, float)[:2] / np.linalg.norm(way[:2])
+        start = np.array([*seq[i:i + 1].sole()[0, side, :2], RADIUS])
+        for s in np.arange(.60, 0., -.004):
+            place = start + np.array([*(way * s), 0.])
+            if np.linalg.norm(boot - place, axis=1).min() <= RADIUS + .002:
+                break
+        return place
+
+
+def clear(path, players, boots, begin, ends, kicks=()):
+    """The ball never goes through a boot: where it would, the boot pushes it on. What happens after
+    a kick (`kicks`: frames) does not move the ball before it. Returns the deepest place left (m)."""
+    marks = [0] + [x for k in sorted(kicks) for x in (k, k + 1)] + [len(path)]
+    low = np.flatnonzero(path[:, 2] < .30)
+    deepest = 0.
+    for _ in range(9):
+        push, deepest = np.zeros((len(path), 3)), 0.
+        for p, b in zip(players, boots):
+            root = p.seq.root[:len(path), :2]
+            near = low[(np.linalg.norm(root[low] - path[low, :2], axis=1) < 1.3) & (low < ends)]
+            for i in near:
+                for side in (0, 1):
+                    boot = b.at(p.seq, i, side)
+                    d = np.linalg.norm(boot - path[i, :3], axis=1)
+                    k = d.argmin()
+                    if d[k] < RADIUS - .002:
+                        away = path[i, :2] - boot[k, :2]
+                        far = np.linalg.norm(away)
+                        away = away / far if far > .02 else p.seq.root[min(i + 5, len(root) - 1), :2] - root[i]
+                        push[i, :2] += away / max(np.linalg.norm(away), 1e-6) * (RADIUS - d[k]) * 1.05
+                        deepest = max(deepest, RADIUS - d[k])
+        if deepest < .004:
+            break
+        wide = np.zeros_like(push)
+        for a, b in zip(marks, marks[1:]):
+            part = np.zeros_like(push)
+            part[a:b] = push[a:b]
+            if part.any():
+                wide[a:b] = np.stack([f.gaussian(part[:, c], 2.2) for c in range(3)], 1)[a:b]
+        size = np.linalg.norm(push, axis=1).max() / max(np.linalg.norm(wide, axis=1).max(), 1e-9)
+        path[:, :3] += wide * min(size, 2.2)
+    return deepest
+
+
 def dribble(player, ball, start, end, stop=None):
     """He runs with it: every push meets a boot. `stop`: (second, place) where the piece ends."""
     marks = player.touches(start, end)
     marks = [k for k in marks if stop is None or k[0] < stop[0] - .22]
-    points = [(t, np.array([*(p[:2] + way * .17), RADIUS]), side) for t, side, p, way in marks]
+    points = [(t, player.boots.ball(player.seq, player.index(t), side, way), side) for t, side, p, way in marks]
     line = [(t, p) for t, p, _ in points] + ([(stop[0], np.asarray(stop[1], float))] if stop else [])
     for (a, p), (b, q) in zip(line, line[1:]):
         ball.push(a, p, b, q, ease=.55)
@@ -259,7 +331,7 @@ def attack(takes):
     abdu.run(T2 + .22, end, [(14.5, 11.6), (27., 12.), (37., 13.)], v1=3.)
     neymar = Player(gait, begin, end)
     neymar.run(begin, T3 - .40, [(1.5, 11.5), (10.4, 7.6), (17.9, 3.6), (21.2, .9), (23.2, -1.9)], v0=2.4)
-    neymar.clip(kick(takes, '10_05', T3, B3, M4, .62, .44, 1.2))
+    neymar.clip(kick(takes, '10_02', T3, B3, M4, .62, .44, 1.15))
     neymar.run(T3 + .22, end, [(31., -2.4), (45., -2.5)], v1=2.5)
     messi = Player(gait, begin, end)
     messi.run(begin, T4 - .40, [(4., -20.), (18.4, -18.2), (29.8, -15.4), (34.2, -12.6)], v0=2.)
@@ -273,8 +345,15 @@ def attack(takes):
     ronaldo.clip((at, strike), .20)
     ronaldo.run(T5 + 1.10, end, [(38.0, 2.0), (41.5, 1.4)], fade=.27, v1=2.4)  # he has seen it go in
     stars = [farrukh, abdu, neymar, messi, ronaldo]
-    for p in stars:
+    for p, model in zip(stars, ('farrukh', 'abdujabborov', 'neymar', 'messi', 'ronaldo')):
         p.build()
+        f.drop_to_turf(p.seq)
+        p.far = f.lock_feet(p.seq)
+        p.boots = Boots(model)
+    # Where the ball lies when it is played: on the boot of the man who plays it, on the side it goes to.
+    at_boot = lambda p, t, to, side=1: tuple(p.boots.ball(p.seq, p.index(t), side, np.asarray(to, float)[:2] - p.boot(t, side)[:2])[:2])
+    B1, B2, B3 = at_boot(farrukh, T1, M2), at_boot(abdu, T2, M3), at_boot(neymar, T3, M4)
+    B4, SHOT = at_boot(messi, T4, SHOT), np.array(at_boot(ronaldo, T5, (GOAL_X, -2.6)))
     # -- the ball: from boot to boot --
     ball = Ball(begin, end)
     dribble(farrukh, ball, begin, T1, (T1, (*B1, RADIUS)))
@@ -286,13 +365,13 @@ def attack(takes):
         t, side, place, way = marks[k]
         came = np.asarray(p, float) - place[:2]
         came /= np.linalg.norm(came)
-        meet = np.array([*(place[:2] + came * .14), RADIUS])
+        meet = who.boots.ball(who.seq, who.index(t), side, came + way[:2] * .8)  # it runs into his stride
         far = np.linalg.norm(meet[:2] - p)
         print('   %s takes it at %.2f with the %s boot, %.1f m at %.1f m/s' % (
             name, t, 'right' if side else 'left', far, far / (t - a)))
         ball.push(a, (*p, RADIUS), t, meet, ease=.22, hop=.16)
         first[name] = t
-        after = [(s, np.array([*(o[:2] + w * .17), RADIUS])) for s, _, o, w in marks[k + 1:] if s < b - .24]
+        after = [(s, who.boots.ball(who.seq, who.index(s), e, w)) for s, e, o, w in marks[k + 1:] if s < b - .24]
         line = [(t, meet)] + after + [(b, np.array([*q, RADIUS]))]
         for (a1, p1), (b1, q1) in zip(line, line[1:]):
             ball.push(a1, p1, b1, q1, ease=.5)
@@ -307,7 +386,7 @@ def attack(takes):
             (fly + .66, 56.0, -3.35, RADIUS)]
     ball.fly(fly + .055, drop, np.array([2., -4., 3.]))
     ball.push(fly + .66, (56.0, -3.35, RADIUS), fly + 1.5, (55.5, -3.1, RADIUS))
-    return gait, stars, ball, first, dict(T1=T1, T2=T2, T3=T3, T4=T4, T5=T5, goal=fly)
+    return gait, stars, ball, first, dict(T1=T1, T2=T2, T3=T3, T4=T4, T5=T5, goal=fly, M2=M2, M3=M3, M4=M4, SHOT=SHOT)
 
 
 def frame_of(up, front):
@@ -555,6 +634,8 @@ def attack_film(takes):
     begin, end = FILM
     T1, T2, T3, T4, T5, goal = (K[k] for k in ('T1', 'T2', 'T3', 'T4', 'T5', 'goal'))
     path = ball.track()
+    left = clear(path, stars, [p.boots for p in stars], begin, int((T5 - begin - .02) * f.RATE), [p.index(t) for p, t in zip(stars, (T1, T2, T3, T4))])
+    print('   the ball is never deeper than %.0f mm in a boot' % (left * 1000))
     n = len(path)
     clock = begin + np.arange(n) / f.RATE
     out = {}
@@ -570,13 +651,11 @@ def attack_film(takes):
         if name == 'ronaldo':
             w = f.smooth((clock - T5 - .15) / .3)[:, None]
             target = target * (1 - w) + np.array([55., -3., 1.6]) * w
-        f.drop_to_turf(p.seq)
-        far = f.lock_feet(p.seq)
         f.look(p.seq, target, np.full(n, .85))
         f.arms_clear(p.seq)
         k = {0: T1, 1: T2, 2: T3, 3: T4, 4: T5}[i]
-        gap = f.reach_ball(p.seq, 1, p.index(k), path[p.index(k), :3])
-        print('   %-8s steps %.0f mm, the boot met the ball at %.0f mm' % (name, far * 1000, gap * 1000))
+        gap = np.linalg.norm(p.boots.at(p.seq, p.index(k), 1) - path[p.index(k), :3], axis=1).min() - RADIUS
+        print('   %-8s steps %.0f mm, the ball leaves the boot at %.0f mm' % (name, p.far * 1000, gap * 1000))
         out[name] = (begin, p.seq)
     out['keeper'] = (begin, keeper(path, T5, goal, begin, end))
     for team, group in (('es', SPAIN), ('uz', UZBEKISTAN)):
@@ -602,38 +681,30 @@ def attack_film(takes):
     up = lambda z: vec(0, 0, z)
     lens = Lens()
 
-    def s0(t, u, s):  # Farrukh finds Abdujabborov: one move from the man to the pass to the man
-        w1, w2 = step(t, T1 + .02, T1 + .55), step(t, T1 + .45, first['abdu'] + .15)
-        focus = F(t) + up(.95)
-        focus = focus * (1 - w1) + (ball_at(t) + up(.55)) * w1
-        focus = focus * (1 - w2) + (A(t) + up(.95)) * w2
-        eye = F(np.minimum(t, T1 + .1)) + vec(-1.2, -5.0, 1.05) + ease(u) * vec(1.6, .5, .45)
-        return eye + hand(s, .006), focus, 41 - 13 * step(t, T1 + .1, first['abdu'] + .3)[:, 0]
-    lens.shot([(0, .30), (3.35, 3.65)], s0)
-
-    def s1(t, u, s):  # over Abdujabborov's shoulder: the ball he sends and the man it goes to
-        w1, w2 = step(t, T2 + .04, T2 + .5), step(t, T2 + .5, first['neymar'] + .1)
-        focus = (A(t) + up(1.0)) * (1 - w1) + (ball_at(t) + up(.6)) * w1
-        focus = focus * (1 - w2) + (N(t) + up(1.0)) * w2
-        eye = A(np.minimum(t, T2)) + vec(-3.0, 3.9, 1.62) + ease(u) * vec(.7, -.8, -.12)
-        return eye + hand(s, .006, 1.), focus, 40 - 14 * step(t, T2 + .1, first['neymar'] + .2)[:, 0]
-    lens.shot([(0, 3.62), (2.45, 6.07)], s1)
-
-    def s2(t, u, s):  # Neymar, low and close, past his man, and the ball to Messi
-        w = step(t, T3 + .03, T3 + .4)
-        eye = N(np.minimum(t, T3 + .1)) + vec(1.6, -4.3, .62) + ease(u) * vec(-.9, .7, .30)
-        # the ball leaves past the lens: nobody can turn a camera after it
-        focus = (N(t) + up(.86)) * (1 - w) + (ball_at(np.minimum(t, T3 + .10)) * .5 + N(t) * .5 + up(.7)) * w
-        return eye + hand(s, .005, 2.), focus, 35 - 3 * u
-    lens.shot([(0, 6.02), (.62, 6.62), (1.62, 7.10), (2.15, 7.60), (2.75, 8.16), (3.0, 8.40)], s2)
-
-    def s3(t, u, s):  # Messi takes it in his stride and rolls it across the box
-        w1, w2 = step(t, T4 + .03, T4 + .45), step(t, T4 + .35, T4 + .95)
-        focus = (M(t) + up(.92)) * (1 - w1) + (ball_at(t) + up(.6)) * w1
-        focus = focus * (1 - w2) + (R(t) + up(1.0)) * w2
-        eye = M(np.minimum(t, T4)) + vec(-1.9, -4.7, 1.15) + ease(u) * vec(1.0, .4, .35)
-        return eye + hand(s, .006, 3.), focus, 38 - 9 * step(t, T4, T4 + .9)[:, 0]
-    lens.shot([(0, 8.45), (2.75, 11.20)], s3)
+    def passer(man, T, to, first, off, ahead, high, wide, close, seed, face=1.50):
+        """A man plays the ball, seen from the front: his face, the ball at his feet and the boot that
+        meets it in one picture; the lens goes back with him, and when the ball has left past it, it
+        comes to his face. `off`: degrees off his way, to his left; `wide`, `close`: fields of view."""
+        at = f.steady(man.seq.root[:, :2], 45.)
+        i, j = man.index(first), man.index(T)
+        run = at[j] - at[i]
+        aim = np.asarray(to, float)[:2] - man.seq.root[j, :2]
+        way = run / np.linalg.norm(run) + aim / np.linalg.norm(aim)
+        yaw = math.atan2(way[1], way[0]) + math.radians(off)
+        soft = f.steady(man.seq.root[:, :2], 14.)
+        def shot(t, u, s):
+            c = lambda path, x: np.stack([np.interp(x, clock, path[:, 0]), np.interp(x, clock, path[:, 1]), 0 * x], 1)
+            stays = T + .25 - .25 * np.exp(-np.maximum(0, t - T) / .25)  # it comes to rest when the ball is gone
+            eye = c(at, np.where(t < T, t, stays)) + np.array([math.cos(yaw), math.sin(yaw), 0]) * ahead + up(high) + ease(u) * vec(0, 0, .16)
+            w = step(t, T + .06, T + .62)
+            focus = c(soft, t) + up(.90) * (1 - w) + up(face) * w
+            return eye + hand(s, .006, seed), focus, wide + (close - wide) * w[:, 0]
+        return shot
+    farrukh, abdu, neymar, messi, _ = stars
+    lens.shot([(0, .75), (1.05, 1.72), (1.75, 2.12), (2.75, 2.78)], passer(farrukh, T1, K['M2'], .7, 24., 5.3, .92, 28., 13.5, 0.))
+    lens.shot([(0, 3.20), (1.05, 4.22), (1.75, 4.62), (2.75, 5.28)], passer(abdu, T2, K['M3'], 3.2, 22., 5.4, .96, 28., 13.5, 1.))
+    lens.shot([(0, 6.30), (1.55, 7.72), (2.25, 8.12), (3.35, 8.84)], passer(neymar, T3, K['M4'], 6.3, -24., 5.2, .80, 29., 13.5, 2.))
+    lens.shot([(0, 9.15), (1.05, 10.20), (1.70, 10.62), (2.70, 11.28)], passer(messi, T4, K['SHOT'], 9.1, -20., 5.1, .92, 28., 14., 3.))
 
     def s4(t, u, s):  # Ronaldo comes to the ball, from the front
         eye = vec(42.2, .15, .60) + ease(u) * vec(-1.5, .25, -.08)
@@ -977,65 +1048,118 @@ def joy_knees(takes, gait):
         (3.10, lambda t, u, s: (orbit((0, -.3), 4.7, -.75 + .7 * f.smooth(u), 1.35 + .9 * f.smooth(u)), vec(0, -.25, .92) + 0 * ease(u), 38 + 2 * u))]
 
 
-def joyful(takes, gait, end, top, long, run_way, face_way):
-    """Joy as people show it, every bit of it recorded: he runs (104_37, 78_12) and slows down (104_56)
-    round a bend, jumps with his arms flung wide (142_09, `top`: the highest moment), and shouts with
-    both arms up (33_02), then opens them to his team (79_69). He runs along `run_way` (rad) and looks along `face_way`; the jump is over
-    (0, 0)."""
-    hop_at, slow_at, shout_at = top - .56, top - 1.88, top + .43
-    turn = (face_way - run_way + math.pi) % (2 * math.pi) - math.pi
-    slow = f.bend_way(facing(takes.cut('104_56', .40, 1.96), run_way, (0, 0)), turn, 18, 118)
-    hop = facing(takes.cut('142_09', 1.84, 3.05), face_way, slow.root[int((hop_at - slow_at) * f.RATE), :2])
-    shout = takes.cut('33_02', 4.67, 6.30)
-    shout = facing(shout, face_way, (0, 0), 75)
-    shout.root[:, :2] += hop.root[int((shout_at - hop_at) * f.RATE), :2] - shout.root[0, :2]
-    over = hop.root[int((top - hop_at) * f.RATE), :2].copy()
-    for piece in (slow, hop, shout):
-        piece.root[:, :2] -= over
+def open_arms(takes, seq, start, w, take=('132_01', 1.25, 10.6)):
+    """His arms open and stay open as a man holds them (CMU 132_01 walks with his arms out): the
+    shoulders and elbows of the recording, from the second `start` of `seq`, by the weight w(t)."""
+    arms = takes.cut(*take)
+    n = len(seq)
+    t = np.arange(n) / f.RATE
+    x = (t - start) * f.RATE
+    long = len(arms) - 1
+    x = np.where(x > 260, 260 + np.abs((x - 260 + (long - 260)) % (2 * (long - 260)) - (long - 260)), np.maximum(x, 0))  # there and back
+    held = arms.at(x)
+    use = w(t)
+    for b in (3, 4, 5, 6):
+        seq.q[:, b] = f.qlerp(seq.q[:, b], held.q[:, b], use)
+    return seq
+
+
+def arrives(takes, gait, end, stop, long):
+    """He runs to the stand (104_04, 104_37), eases off (104_57), walks the last steps and stands
+    (16_34); he stops at (0, 0) at the second `stop`, looking along +y."""
+    way = math.pi / 2
+    walk_at, slow_at = stop - 1.72, stop - 1.72 - 1.02
+    ends = facing(takes.cut('16_34', .52, 2.46), way, (0, 0))
+    ends.root[:, :2] -= ends.root[int(1.72 * f.RATE), :2]
+    slow = facing(takes.cut('104_57', .10, 1.36), way, (0, 0))
+    slow.root[:, :2] += ends.root[12, :2] - slow.root[int(1.02 * f.RATE) + 12, :2]
     hero = Player(gait, 0., end)
-    u = np.array([math.cos(run_way), math.sin(run_way)])
-    side = np.array([-u[1], u[0]])
     first = slow.root[0, :2]
-    hero.run(0., slow_at + .10, [tuple(first - u * long + side * .9), tuple(first - u * long * .5 + side * .35)], v0=4.6)
+    hero.run(0., slow_at + .10, [(first[0] - 1.5, first[1] - long), (first[0] - .5, first[1] - long * .5)], v0=4.8)
     hero.clip((slow_at, slow), .22)
-    hero.clip((hop_at, hop), .24)
-    hero.clip((shout_at, shout), .22)
-    open_at = shout_at + (len(shout) - 1) / f.RATE - .36
-    wide = facing(takes.cut('79_69', 2.98, 4.02), face_way, shout.root[-24, :2])  # come here, all of you
-    hero.clip((open_at, wide), .32)
-    stand_at = open_at + (len(wide) - 1) / f.RATE - .34
-    s = facing(takes.cut('14_24', 1.08, 4.2), face_way, wide.root[-20, :2])
-    at = stand_at
+    hero.clip((walk_at, ends), .24)
+    at = walk_at + (len(ends) - 1) / f.RATE - .34
+    place = ends.root[-20, :2]
     while at < end:
+        s = facing(takes.cut('77_02', 1., 6.4), way, place)
         hero.clip((at, s), .34)
         at += (len(s) - 1) / f.RATE - .3
     hero.build()
-    f.step_over(hero.seq, hop_at - .02, hop_at + .26, 1, .04)
-    f.step_over(hero.seq, open_at - .04, open_at + .36, 0, .06)
-    f.step_over(hero.seq, stand_at - .02, stand_at + .38, 1, .04)
+    f.step_over(hero.seq, stop + .02, stop + .44, 1, .03)
     return hero
 
 
-RUN_WAY, FACE_WAY = math.radians(62), math.radians(-24)  # to the stand, then round to his team
+def together(hero, beside, behind, at, end):
+    """They have reached him: one at each side with an arm round his back and a hand on his chest, his
+    own arms on their shoulders; the two who come last lay their hands on his shoulders from behind.
+    Nobody's arm is before a face (2027.57.2)."""
+    people = {'man0': hero, **{'man%d' % (i + 1): m for i, m in enumerate(beside + behind)}}
+    finish(people)
+    centre = hero.seq.root[int(min(len(hero.seq) - 1, (at + .6 - hero.begin) * f.RATE)), :2].copy()
+    huddle(hero, centre, lambda t: window(t, at + .2, end + 9, .9), 0.)
+    for i, m in enumerate(beside + behind):
+        huddle(m, centre, lambda t, a=m.arrive: window(t, a - .15, end + 9, .55), .07 if i < 2 else .10, .07, .03 * i)
+    head = shoulders(hero)
+    for m in beside + behind:
+        f.look(m.seq, head, np.full(len(m.seq), .60), .15)
+    clock = lambda p: p.begin + np.arange(len(p.seq)) / f.RATE
+    flat = lambda v: v * [1, 1, 0] / np.maximum(np.linalg.norm(v * [1, 1, 0], axis=1), 1e-6)[:, None]
+    def body(p):
+        pos, world = p.seq.fk()
+        ahead = flat(f.qrot(world[:, 1], f.FRONT))
+        return pos[:, 3], pos[:, 4], (pos[:, 3] + pos[:, 4]) / 2, ahead
+    near = lambda a, b, start: f.gaussian(f.smooth((start - np.linalg.norm((a - b)[:, :2], axis=1)) / .45), 10.)
+    down = np.array([0, 0, -1.])
+    L, R, middle, ahead = body(hero)
+    left = flat(L - R)
+    sides = {}
+    for i, m in enumerate(beside):
+        l, r, own, way = body(m)
+        s = 1. if ((own - middle) * left).sum(1)[-60:].mean() > 0 else -1.  # he stands at his left: 1
+        sides[s] = m
+        use = window(clock(m), m.arrive - .45, end + 9, .6) * near(own, middle, 1.25)
+        inner, outer = (1, 0) if s > 0 else (0, 1)  # the arm next to him
+        pat = np.abs(np.sin(math.pi * 1.3 * (clock(m) + .37 * i)))[:, None]
+        f.solve_arm(m.seq, inner, middle - ahead * .15 - left * (s * .10) + [0, 0, -.12], use, -ahead * .4 + down * .9 + left * s * .2)
+        f.solve_arm(m.seq, outer, middle + ahead * (.17 + .03 * pat) + left * (s * .10) + [0, 0, -.27], use * .96, down * .9 + left * s * .5 + ahead * .3)
+        # his arm on that man's shoulders, the hand on the far one
+        far = l if s > 0 else r
+        mine = window(clock(hero), m.arrive - .55, end + 9, .8) * near(own, middle, 1.35)
+        f.solve_arm(hero.seq, 0 if s > 0 else 1, far + way * .04 + [0, 0, -.03], mine, -ahead + down * .35 + left * s * .3)
+    for m in behind:
+        own = body(m)[2]
+        s = 1. if ((own - middle) * left).sum(1)[-60:].mean() > 0 else -1.
+        l, r = body(sides[s])[:2]
+        gap = lambda x: np.linalg.norm((x - middle)[:, :2], axis=1).mean()
+        other = l if gap(l) < gap(r) else r  # the near shoulder of the man beside
+        use = window(clock(m), m.arrive - .40, end + 9, .6) * near(own, middle, 1.45)
+        for side in (0, 1):
+            on = (L if s > 0 else R) if (side == 1) == (s > 0) else other
+            f.solve_arm(m.seq, side, on - ahead * .03 + [0, 0, .03], use, left * (1 if side == 0 else -1) - down * .25)
+    return people
 
 
-def joy_leap(takes, gait, end=8.3, top=2.95, long=5.2):
-    hero = joyful(takes, star_gait(takes), end, top, long, RUN_WAY, FACE_WAY)
-    m = top + 2.55
-    c = hero.seq.root[int((m + .4) * f.RATE), :2]
-    k, l = math.cos(FACE_WAY + math.pi / 2), math.sin(FACE_WAY + math.pi / 2)
-    P = lambda x, y: (c[0] + k * x - l * y, c[1] + l * x + k * y)  # he looks along -y here
-    r = [P(*p) for p in list(ring([(-.60, .02), (.60, .06)])) + list(ring([(-.34, .60), (.36, .58)], close=.66))]
-    mates = {'man1': mate(takes, gait, 0., end, P(-8., -19.), [P(-4.6, -6.)], m + .1, r[0], c, 0.),
-             'man2': mate(takes, gait, 0., end, P(7., -21.), [P(5., -7.)], m + .4, r[1], c, .35),
-             'man3': mate(takes, gait, 0., end, P(-12., -15.), [P(-5.6, -2.5), P(-2.4, 1.)], m + .8, r[2], c, .2),
-             'man4': mate(takes, gait, 0., end, P(12., -17.), [P(6., -3.6), P(2.6, 1.1)], m + 1.1, r[3], c, .5)}
-    return crowd_round(hero, mates, m, end), [
-        (top - .55, lambda t, u, s: (vec(4.6, 7.4, 1.0) + ease(u) * vec(-.5, -.5, .1), hero_at(hero, t, 1.02), 12.5 + 8 * f.smooth(u))),
-        (2.35, lambda t, u, s: (orbit((0, 0), 5.0 - .7 * u, FACE_WAY - math.pi / 2 - .25 + .35 * f.smooth(u), .50 + .28 * u),
-                                hero_at(hero, t, 1.18) + vec(0, 0, .12) * ease(1 - u), 34 + 0 * u)),
-        (end - top - 1.80, lambda t, u, s: (orbit(c, 4.7, FACE_WAY - math.pi / 2 + .45 - .85 * f.smooth(u), 1.15 + 1.1 * f.smooth(u)),
-                                            vec(c[0], c[1], 1.15) + 0 * ease(u), 38 + 2 * u))]
+def joy_open(takes, gait, end=8.3, stop=4.35, long=10.):
+    """He runs to his people, slows down, opens his arms and stands there; the others come running
+    from behind and fall round his neck."""
+    hero = arrives(takes, star_gait(takes), end, stop, long)
+    meet = stop + 1.25
+    open_arms(takes, hero.seq, stop - 1.75, lambda t: window(t, stop - 1.75, end + 9, .75))
+    lean(hero, lambda t: window(t, stop - 1.2, meet + .8, .8, .8), -.07)
+    c = hero.seq.root[int((meet + .3) * f.RATE), :2]
+    P = lambda x, y: (c[0] + x, c[1] + y)
+    # beside him and at his back: his face and his chest stay free
+    r = [P(*p) for p in list(ring([(-.60, -.16), (.60, -.12)], close=.55)) + list(ring([(-.34, -.78), (.36, -.80)], close=.86))]
+    mates = {'man1': mate(takes, gait, 0., end, P(-7., -18.5), [P(-3.0, -6.)], meet, r[0], P(.25, .7), 0.),
+             'man2': mate(takes, gait, 0., end, P(6.5, -20.5), [P(3.2, -7.)], meet + .35, r[1], P(-.25, .7), .35),
+             'man3': mate(takes, gait, 0., end, P(-2.5, -21.5), [P(-1.6, -8.)], meet + .7, r[2], c, .2),
+             'man4': mate(takes, gait, 0., end, P(3., -23.5), [P(1.8, -8.)], meet + 1.0, r[3], c, .5)}
+    people = together(hero, [mates['man1'], mates['man2']], [mates['man3'], mates['man4']], meet - .05, end)
+    return people, [
+        (stop - 1.95, lambda t, u, s: (vec(.9, 9.4, 1.15) + ease(u) * vec(-.5, -.6, .05), hero_at(hero, t, 1.04), 10.5 + 5. * f.smooth(u))),
+        (2.75, lambda t, u, s: (vec(-1.5, 4.9, .92) + ease(u) * vec(.7, -.5, .22), hero_at(hero, t, 1.16), 29 - 1 * u)),
+        (end - stop - .80, lambda t, u, s: (orbit(c, 4.6 - .2 * u, .42 - .80 * f.smooth(u), 1.22 + .40 * f.smooth(u)),
+                                            vec(c[0], c[1], 1.20) + vec(0, 0, .10) * ease(u), 27 - 2 * u))]
 
 
 def joy_fists(takes, gait):
@@ -1146,7 +1270,7 @@ def joy_crowd(takes, gait):
         (2.85, lambda t, u, s: (orbit((0, -.1), 4.7, -.70 + .7 * f.smooth(u), 1.25 + 1. * f.smooth(u)), vec(0, -.15, 1.12) + 0 * ease(u), 38 + 2 * u))]
 
 
-JOYS = (joy_wings, joy_knees, joy_leap, joy_fists, joy_sky, joy_crowd)
+JOYS = (joy_wings, joy_knees, joy_open, joy_fists, joy_sky, joy_crowd)
 
 
 # ---- the whole trailer ------------------------------------------------------------------------------
@@ -1156,23 +1280,27 @@ NET_TO_END = 12.75  # seconds of the film from the net to the last card (the mus
 FANS = 1.95     # the stand explodes (a shot of the game itself, between two of ours)
 
 
-def walkers(takes, seconds=17.5, speed=1.35):
-    """Four men on their way out of the tunnel: everybody walks as he walks, at one pace."""
+# Whose steps they walk: the takes of one actor each, none of them looped (film_walk.py).
+WALKS = (['35_%02d' % i for i in (1, 4, 8, 5, 13, 14, 16, 6, 2)],
+         ['16_15', '16_32', '16_16', '16_31', '16_47', '16_58', '16_22'],
+         ['07_06', '07_01', '07_02', '07_03', '07_08', '07_09', '07_01'],
+         ['35_%02d' % i for i in (33, 29, 34, 28, 31, 3, 30, 32)],
+         [('91_31', 0), ('91_31', 1), ('91_29', 0), ('91_29', 1)])
+
+
+def walkers(takes, seconds=17.5):
+    """Five men on their way out of the tunnel: everybody walks as he walks, at one pace."""
     out = {}
-    for i, (name, side) in enumerate((('07_01', 0), ('35_01', 0), ('08_04', 0), ('39_01', 0))):
-        cycle, _ = f.best_cycle(takes(name), side=side)
-        p = Player(f.Gait([cycle]), 0., seconds)
-        p.run(0., seconds, [(0., 0.), (0., speed * seconds)], v0=speed, v1=speed).build()
-        seq = p.seq
+    for i, plan in enumerate(WALKS):
+        seq = film_walk.walk(takes, plan, seconds)
+        far, mean = film_walk.plant(seq)
         t = np.arange(len(seq)) / f.RATE
-        # eyes: ahead, over the stand, to the turf; each in his own time
-        a = np.sin(t * (.55 + .07 * i) + i * 1.7) * f.smooth(np.sin(t * .42 + i * 2.1) * 1.6)
-        ahead = seq.root + np.stack([a * 5., np.full(len(t), 7.), 1.72 + .9 * np.clip(np.sin(t * .37 + i), -.35, 1.)], 1)
-        f.look(seq, ahead, np.full(len(t), .8), .2)
-        f.drop_to_turf(seq)
-        f.arms_clear(seq)
-        far = f.lock_feet(seq)
-        print('   walk%d %s steps %.0f mm, sliding %.1f cm/s' % (i, name, far * 1000, f.slide(seq)))
+        # eyes: ahead; now and then a look at the stand, each in his own time
+        a = np.sin(t * (.50 + .06 * i) + i * 1.7) * f.smooth(np.sin(t * .42 + i * 2.1) * 1.6)
+        ahead = f.gaussian(seq.root, 60.) + np.stack([a * 4.5, np.full(len(t), 9.), 1.66 + .55 * np.clip(np.sin(t * .37 + i), -.2, 1.)], 1)
+        f.look(seq, ahead, np.full(len(t), .72), .1)
+        f.calm(seq, 1.2)
+        print('   walk%d %s steps %.0f mm at most, %.0f mean, sliding %.1f cm/s' % (i, plan[0], far * 1000, mean * 1000, f.slide(seq)))
         out['walk%d' % i] = (0., seq)
     return out
 
@@ -1190,12 +1318,12 @@ def trailer(takes):
     T5, goal = 11.85, 12.55
     strike = film_at(T5, 13.)
     net = film_at(goal, strike + 2.)
-    # -- joy: he runs to the stand, jumps, shouts with both arms up, and they fall round his neck --
-    top = 3.7
-    people, _ = joy_leap(takes, make_gait(takes), 10.6, top, 8.8)
+    # -- joy: he runs to his people and opens his arms, and the others come running from behind --
+    stop = 4.9
+    people, _ = joy_open(takes, make_gait(takes), 10.9, stop, 13.)
     names = {'man0': 'ronaldo', 'man1': 'messi', 'man2': 'neymar', 'man3': 'abdu', 'man4': 'farrukh'}
     hero = people['man0']
-    c = hero.seq.root[int((top + 2.95) * f.RATE), :2] + np.array(SPOT)
+    c = hero.seq.root[int((stop + 1.6) * f.RATE), :2] + np.array(SPOT)
     for k, p in people.items():
         p.seq.root[:, :2] += np.array(SPOT)
         out['joy_' + names[k]] = (JOY, p.seq)
@@ -1204,15 +1332,14 @@ def trailer(takes):
     hero.begin = JOY
     lens = Lens()
     lens.now = done + FANS
-    lens.shot([(0, JOY + .45), (1.93, JOY + 2.38)], lambda t, u, s: (
-        vec(SPOT[0] + 3.9, SPOT[1] + 5.9, 1.0) + ease(u) * vec(-.6, -.5, .1), hero_at(hero, t, 1.02), 13.5 + 8.5 * f.smooth(u)))
-    lens.shot([(0, JOY + 2.80), (.45, JOY + 3.25), (1.15, JOY + 3.62), (1.55, JOY + 3.88), (2.75, JOY + 5.06)], lambda t, u, s: (
-        orbit(SPOT, 5.0 - .6 * u, FACE_WAY - math.pi / 2 - .24 + .30 * f.smooth(u), .46 + .26 * u),
-        hero_at(hero, t, 1.26) - vec(0, 0, .12) * ease(u), 35 + 0 * u))
+    lens.shot([(0, JOY + .95), (2.0, JOY + 2.95)], lambda t, u, s: (
+        vec(SPOT[0] + 1.0, SPOT[1] + 9.6, 1.15) + ease(u) * vec(-.5, -.6, .05), hero_at(hero, t, 1.04), 10.5 + 5. * f.smooth(u)))
+    lens.shot([(0, JOY + 2.98), (.75, JOY + 3.73), (2.9, JOY + 5.62)], lambda t, u, s: (
+        vec(SPOT[0] - 1.55, SPOT[1] + 5.0, .92) + ease(u) * vec(.8, -.55, .24), hero_at(hero, t, 1.16), 29 - 1 * u))
     left = net + NET_TO_END + 1.3 - lens.now
-    lens.shot([(0, JOY + 5.12), (left, JOY + 5.12 + left * .92)], lambda t, u, s: (
-        orbit(c, 4.5 + .9 * f.smooth(u), FACE_WAY - math.pi / 2 + .50 - .80 * f.smooth(u), .95 + 1.35 * f.smooth(u)),
-        vec(c[0], c[1], 1.18) + vec(0, 0, .35) * ease(u), 38 + 4 * u))
+    lens.shot([(0, JOY + 5.66), (left, JOY + 5.66 + left * .96)], lambda t, u, s: (
+        orbit(c, 4.6 - .2 * f.smooth(u), .42 - .80 * f.smooth(u), 1.22 + .40 * f.smooth(u)),
+        vec(c[0], c[1], 1.20) + vec(0, 0, .14) * ease(u), 27 - 3 * u))
     n = len(cams)
     for i, (at, data) in enumerate(lens.shots):
         out['cam%02d' % (n + i)] = (at, data)
@@ -1246,6 +1373,7 @@ def joy_scene(make):
     return scene
 
 
+FINE = ('ball', 'farrukh', 'abdu', 'neymar', 'messi', 'ronaldo')  # a boot and a ball move ten centimetres in 10 ms
 SCENES = dict(sent_off=sent_off, trailer=trailer, **{m.__name__: joy_scene(m) for m in JOYS})
 
 if __name__ == '__main__':
@@ -1259,7 +1387,7 @@ if __name__ == '__main__':
     for name in o.scenes:
         print(name)
         tracks = SCENES[name](takes)
-        size = f.write_film(Path(o.out) / (name + '.ufm'), tracks)
+        size = f.write_film(Path(o.out) / (name + '.ufm'), tracks, fine=FINE if name == 'trailer' else ())
         for k, (start, seq) in tracks.items():
             print('   %-8s %.2f s from %.2f' % (k, (len(seq) - 1) / f.RATE, start))
         print('   %d KB' % (size // 1024))

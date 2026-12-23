@@ -42,6 +42,32 @@ TEST(GoalCelebration, EveryGoalMayBeCelebratedInAnotherWay) {
   EXPECT_EQ(own.size(), 3u);
   EXPECT_EQ(own.count(-1), 0u);
   EXPECT_EQ(GoalJoyForModel("somebody"), -1);
+  EXPECT_EQ(GoalJoyForModel("ronaldo"), JoyOpen);
+}
+
+// 2027.57.2: Ronaldo runs to the stand, opens his arms and stays on the ground; the others come from
+// behind him and lay hold of him.
+TEST(GoalCelebration, TheArmsAreOpenAndTheOthersComeFromBehind) {
+  film::Reel reel;
+  ASSERT_TRUE(reel.Parse(filmcheck::Read("joy_open.ufm")));
+  const auto* hero = reel.motion.Find("man0");
+  ASSERT_NE(hero, nullptr);
+  int open = 0;
+  for (float t = 0; t < reel.End(); t += .05f) {
+    film::Pose pose;
+    film::Motion::Sample(*hero, t, pose);
+    EXPECT_LT(pose.root.coords[2], .12f) << "no jump at " << t;
+    const auto body = filmcheck::Stand(pose);
+    if ((body.hand[0] - body.hand[1]).GetLength() > 1.35f)
+      open++;
+  }
+  EXPECT_GT(open, 24);  // the arms are wide for more than a second
+  film::Pose man, mate;
+  film::Motion::Sample(*hero, 3.6f, man);
+  for (int i = 1; i < GoalActorCount; i++) {
+    film::Motion::Sample(*reel.motion.Find("man" + std::to_string(i)), 3.6f, mate);
+    EXPECT_LT(mate.root.coords[1], man.root.coords[1] - .8f) << i;  // he looks along +y
+  }
 }
 
 TEST(GoalCelebration, FiveLivingMenInEveryScene) {
@@ -62,8 +88,6 @@ TEST(GoalCelebration, FiveLivingMenInEveryScene) {
       filmcheck::Limits limits;
       if (i == 0 && joy == JoyKnees)
         limits.lies = true;
-      if (i == 0 && joy == JoyLeap)
-        limits.longest = .8f;
       filmcheck::Alive(*man, name + "_man" + std::to_string(i), limits);
     }
     // In the end they are together: every one within a step of the scorer.
@@ -105,7 +129,7 @@ TEST(GoalCelebration, TheSceneIsLaidInFrontOfTheStandForEverySide) {
   for (float side : {-1.f, 1.f})
     for (int team : {0, 1}) {
       const auto players = Players(side);
-      const auto s = BuildGoalScene(3, team, team * 100 + 9, int(-side), JoyLeap, players);
+      const auto s = BuildGoalScene(3, team, team * 100 + 9, int(-side), JoyOpen, players);
       ASSERT_TRUE(s.ready);
       EXPECT_EQ(s.ids[0], team * 100 + 9);
       std::set<int> all(s.ids.begin(), s.ids.end());

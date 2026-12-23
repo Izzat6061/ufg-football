@@ -1,5 +1,8 @@
 // UFG_MODIFIED_NOTICE: Checks of the 2027.55 gameplay for UFG Football Android, 2026-12-22.
 #include <gtest/gtest.h>
+#include <iterator>
+#include <sstream>
+#include <fstream>
 
 #include "onthepitch/cpuprofile.hpp"
 #include "onthepitch/keeperthrow.hpp"
@@ -184,6 +187,52 @@ TEST(Supporters, NationsShowTheirOwnFlagAndClubsTheirCrest) {
   const auto club = BadgeForLogo("databases/default/images_teams/ufg15/RMA.png");
   EXPECT_FALSE(club.nation);
   EXPECT_EQ(club.path, "databases/default/images_teams/ufg15/RMA.png");
+}
+
+// The table of the clips in simple.vert (written by tools/crowd/make_supporters.py) fits the pictures
+// with the poses: 16 poses of 60 texels a row, below 32 rows of weights.
+TEST(Supporters, TheShaderKnowsEveryRecordedMove) {
+  const std::string media = std::string(UFG_FILM_DIR) + "/../";
+  std::ifstream file(media + "shaders/simple.vert");
+  if (!file)
+    GTEST_SKIP() << "no assets";
+  const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  const auto table = [&](const std::string& name) {
+    std::vector<int> out;
+    const size_t at = text.find("const int " + name + "[");
+    if (at == std::string::npos)
+      return out;
+    const size_t open = text.find('(', at);
+    std::stringstream list(text.substr(open + 1, text.find(')', open) - open - 1));
+    for (std::string item; std::getline(list, item, ',');)
+      out.push_back(std::stoi(item));
+    return out;
+  };
+  const auto start = table("fanClipStart"), length = table("fanClipLength"),
+             first = table("fanKindFirst"), count = table("fanKindCount");
+  ASSERT_EQ(start.size(), length.size());
+  ASSERT_EQ(first.size(), 5u);  // watch, applaud, arms up, joy, the pole of a flag
+  ASSERT_EQ(count.size(), 5u);
+  int poses = 0, clips = 0;
+  for (size_t i = 0; i < start.size(); ++i) {
+    EXPECT_EQ(start[i], poses);
+    EXPECT_GE(length[i], 100);  // nothing repeats within a second
+    poses += length[i];
+  }
+  for (size_t k = 0; k < 5; ++k) {
+    EXPECT_EQ(first[k], clips);
+    EXPECT_GE(count[k], k == 4 ? 1 : 2);  // two neighbours need not do the same
+    clips += count[k];
+  }
+  EXPECT_EQ(clips, int(start.size()));
+  for (const char* who : {"amir", "luka", "marcus"}) {
+    std::ifstream png(media + "objects/crowd/crowd_vat_" + who + ".png", std::ios::binary);
+    unsigned char head[24] = {};
+    ASSERT_TRUE(png.read(reinterpret_cast<char*>(head), 24)) << who;
+    const int width = head[18] * 256 + head[19], height = head[22] * 256 + head[23];
+    EXPECT_EQ(width, 1024);
+    EXPECT_EQ(height, 32 + (poses + 15) / 16);
+  }
 }
 
 TEST(Supporters, StandOnTheStepAndLookAtThePitch) {

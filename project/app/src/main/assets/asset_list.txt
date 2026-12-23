@@ -909,7 +909,7 @@ media/donor/players.tsv
 media/film/joy_crowd.ufm
 media/film/joy_fists.ufm
 media/film/joy_knees.ufm
-media/film/joy_leap.ufm
+media/film/joy_open.ufm
 media/film/joy_sky.ufm
 media/film/joy_wings.ufm
 media/film/sent_off.ufm
