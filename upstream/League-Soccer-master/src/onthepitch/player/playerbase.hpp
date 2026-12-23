@@ -3,6 +3,7 @@
 #define _HPP_PLAYERBASE
 
 #include "../../data/playerdata.hpp"
+#include "../sprintmodel.hpp"
 #include "controller/icontroller.hpp"
 #include "humanoid/humanoidbase.hpp"
 #include "scene/scene3d/node.hpp"
@@ -144,6 +145,7 @@ protected:
   static int playerCount;
 
   float fatigueFactorInv;
+  ufg::SprintBreath breath;
   float confidenceFactor;
   float injuryLevel;
 

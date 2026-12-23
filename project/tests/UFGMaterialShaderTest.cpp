@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
   const MaterialShader kinds[] = {MaterialShader::Static, MaterialShader::Player,
                                   MaterialShader::Pitch, MaterialShader::Atlas,
                                   MaterialShader::Vat, MaterialShader::Shadow,
-                                  MaterialShader::Cutout};
+                                  MaterialShader::Cutout, MaterialShader::Depth};
   for (auto k : kinds) {
     assert(MaterialShaderForName(MaterialShaderName(k)) == k);
     for (const auto& entry : {std::make_pair("vert", vertex), std::make_pair("frag", fragment)}) {
@@ -28,10 +28,12 @@ int main(int argc, char** argv) {
       assert(specialized.find("uniform float planarshadow;") == std::string::npos);
       assert((specialized.find("const float planarshadow=1.0;") != std::string::npos) ==
              (k == MaterialShader::Shadow));
+      // 2027.59: so is the depth picture of the players' own shadows.
+      assert(specialized.find("uniform float depthonly;") == std::string::npos);
       // 2027.53: the opaque programs contain no discard at all; those with holes keep it.
       if (std::string(entry.first) == "frag") {
         const bool opaque = k == MaterialShader::Static || k == MaterialShader::Pitch ||
-                            k == MaterialShader::Shadow;
+                            k == MaterialShader::Shadow || k == MaterialShader::Depth;
         assert((specialized.find("discard;") == std::string::npos) == opaque);
         assert((specialized.find("uniform float goalnet;") != std::string::npos) ==
                (k == MaterialShader::Cutout));
@@ -49,5 +51,5 @@ int main(int argc, char** argv) {
   assert(MobileMaterialShader(false, false, false, false, false) == MaterialShader::Static);
   assert(MobileMaterialShader(true, false, false, false, true) == MaterialShader::Player);
   std::puts(
-      "PASS actual production material specialization: seven complete vertex/fragment programs, generic unchanged, correct exclusive material dispatch");
+      "PASS actual production material specialization: eight complete vertex/fragment programs, generic unchanged, correct exclusive material dispatch");
 }

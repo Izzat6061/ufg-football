@@ -10,11 +10,33 @@ namespace ufg {
 // by top speed alone (a 4% spread) and the acceleration stat barely mattered.
 inline float SprintTau(float accelerationStat, float accelerationFactor = .5f) {
   // 2027.10: ~28% quicker off the mark (eFootball-like responsiveness); stats still matter.
-  const float tau = .47f - .22f * std::clamp(accelerationStat, 0.f, 1.f);
+  // 2027.59: a third heavier again: 5 m/s from standing took 0.48 s, a real player needs 0.8 to 0.9.
+  const float tau = 1.3f * (.47f - .22f * std::clamp(accelerationStat, 0.f, 1.f));
   return tau / std::max(.25f, .5f + accelerationFactor);
 }
 inline float SprintAccelerationLimit(float speed, float maxSpeed, float accelerationStat,
                                      float accelerationFactor = .5f) {
   return std::max(.4f, (maxSpeed - speed) / SprintTau(accelerationStat, accelerationFactor));
 }
+// 2027.59: what the studs hold. A player can change his own movement - faster, slower, to the side,
+// all of it together - by no more than this (m/s2). Before there was no limit: one change of
+// movement in twenty was above 27 m/s2, nearly three times what a body can do, and the boots slid.
+inline float GripLimit(float agility) {
+  return 14.f * (.85f + .30f * std::clamp(agility, 0.f, 1.f));
+}
+// 2027.59: breath for sprints. Some seven seconds at full pace use it up and cost up to 6 % of the
+// top speed until he has jogged for a while; long-distance tiredness (fatigueFactorInv) is separate.
+struct SprintBreath {
+  float left = 1.f;
+  void Run(float speed, float topSpeed, float stamina, float seconds) {
+    const float effort = speed / std::max(1.f, topSpeed);
+    const float lungs = .75f + .5f * std::clamp(stamina, 0.f, 1.f);
+    if (effort > .86f)
+      left -= seconds / (7.f * lungs);
+    else if (effort < .72f)
+      left += seconds * lungs / 9.f;
+    left = std::clamp(left, 0.f, 1.f);
+  }
+  float Pace() const { return 1.f - .06f * std::clamp(1.f - left / .5f, 0.f, 1.f); }
+};
 }  // namespace ufg

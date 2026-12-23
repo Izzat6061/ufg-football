@@ -42,6 +42,8 @@ uniform vec3 skinColumns[52];
 // 2027.34 planar sun shadow: the "mobile_shadow" variant (a constant 1.0 there) flattens the
 // skinned player onto the turf along the sun, so the shadow follows legs, arms and pose.
 uniform float planarshadow;
+uniform float depthonly;     // 2027.59: 1 in the "mobile_depth" variant (a player's own shadow map)
+uniform vec3 shadowcenter;   // the middle of the box round the player, world
 
 in vec4 position;
 in vec3 normal;
@@ -66,6 +68,7 @@ uniform vec3 crowdhomeprimary,crowdhomesecondary,crowdawayprimary,crowdawaysecon
 out float frag_local_height;
 // 2027.6 keeper gloves: x = hand vertex, y = cuff (0) to fingertips (1).
 out vec2 frag_glove;
+out vec4 frag_bind;  // 2027.59 the place on the clothes: x and z in the bind pose; y: seen from the back? w: depth
 
 // 2027.55 the stands. Everybody is on their feet and looks at the pitch. The fan clubs have their
 // own sectors - behind "their" goal and two blocks of the far stand, home on the left (-1), away
@@ -199,10 +202,13 @@ void main(void) {
   frag_crowd_cells=vec4(0.0);frag_crowd_cloth=vec3(0.0);
   vec3 animatedNormal = normal;
   frag_glove=vec2(0.0);
+  frag_bind=vec4(position.x,normal.y,position.z,position.y);
+  vec3 skinX=vec3(1.0,0.0,0.0),skinZ=vec3(0.0,0.0,1.0);
   if(playerskin > 0.5){
     // Albedo-only donor parts carry original weights in otherwise-unused
     // tangent streams. Same affine linear blend as the CPU implementation.
     vec3 p=vec3(0.0),n=vec3(0.0);
+    skinX=vec3(0.0);skinZ=vec3(0.0);
     for(int b=0;b<3;b++){
       float w=bitangent[b];
       if(w<=0.0)continue;
@@ -216,6 +222,7 @@ void main(void) {
       mat3 r=mat3(skinColumns[j],skinColumns[j+1],skinColumns[j+2]);
       p+=(r*position.xyz+skinColumns[j+3])*w;
       n+=(r*normal)*w;
+      skinX+=r[0]*w;skinZ+=r[2]*w;
     }
     animatedPosition=vec4(p,1.0);animatedNormal=normalize(n);
   }
@@ -384,12 +391,12 @@ void main(void) {
   frag_position = viewMatrix * worldPosition;
 
   mat3 normalMatrix = mat3(worldMatrix);
-  // R*S*n is incorrect for non-uniform hero proportions. The known diagonal
-  // S lets us use R*S*(n/S^2), exactly the inverse transpose, without an inverse.
-  if(playerskin>.5) animatedNormal/=vec3(1.13*1.13,1.13*1.13,1.20*1.20);
 	frag_normal = normalMatrix * animatedNormal;
 	frag_tangent = normalMatrix * tangent;
 	frag_bitangent = normalMatrix * bitangent;
+  if(playerskin>.5){  // across and up the clothes, as they hang now
+    frag_tangent=normalMatrix*skinX;frag_bitangent=normalMatrix*skinZ;
+  }
   frag_texcoord = texcoord;
   if(crowdparams.x>.5){
     // no normal map on people: these two carry the place on the body (standing) and the accent
@@ -403,4 +410,9 @@ void main(void) {
   frag_local_height=animatedPosition.z;
 
   gl_Position = projectionMatrix * frag_position;
+  if(depthonly>.5){  // seen from the sun, one box of 2.7 m a player (mobile.frag, ufgSelfShadow)
+    vec3 at=(worldPosition.xyz-shadowcenter)/1.35;
+    gl_Position=vec4(dot(at,vec3(-.58822,-.80873,0.0)),dot(at,vec3(.59094,-.42981,.68073)),
+                     -dot(at,vec3(-.5505,.4004,.7307)),1.0);
+  }
 }

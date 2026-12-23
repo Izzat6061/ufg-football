@@ -77,6 +77,8 @@ public:
   virtual void RenderVertexBuffer(const std::deque<VertexBufferQueueEntry>& vertexBufferQueue,
                                   e_RenderMode renderMode = e_RenderMode_Full);
   virtual void RenderMobilePlanarShadows();
+  virtual void RenderMobileSelfShadows(const std::deque<VertexBufferQueueEntry>& queue,
+                                       const Matrix4& projection, const Matrix4& view);
   virtual void RenderAABB(std::list<VertexBufferQueueEntry>& vertexBufferQueue);
   virtual void RenderAABB(std::list<LightQueueEntry>& lightQueue);
 
@@ -176,6 +178,9 @@ protected:
   void SetMaxAnisotropy();
 #ifdef __ANDROID__
   void InitializePitchDetail();
+  void InitializePlayerDetail();
+  void BindPlayerDetail(const std::string& shader);
+  int reliefTexture=-1,meshTexture=-1;
   void ConfigurePitchTexture(int textureID);
   int pitchDetailTexture=-1;
   float pitchDetailInvMean=0.f;

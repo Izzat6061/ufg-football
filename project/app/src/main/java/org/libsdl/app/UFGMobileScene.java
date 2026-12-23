@@ -3775,10 +3775,10 @@ final class UFGMobileScene {
       boolean on = fps == Integer.parseInt(rates[i][0]);
       optionCard("local.fps", rates[i][0], rates[i][1], rates[i][2], x, 206, half, 84, on);
     }
-    kit.headline("КАЧЕСТВО ГРАФИКИ", 32, 337, 25, MINT, w - 60);
+    kit.headline("КАЧЕСТВО ГРАФИКИ · SSAA СО СЛЕДУЮЩЕГО ЗАПУСКА ИГРЫ", 32, 337, 25, MINT, w - 60);
     float cw = (w - 84) / 3;
-    String[] notes = {"Простые тени · меньше болельщиков", "Тени · полные трибуны · трава",
-        "Все эффекты · максимум деталей"};
+    String[] notes = {"Простые тени · меньше болельщиков", "SSAA 2× · тени и складки формы",
+        "SSAA 4× · FullHD · все эффекты"};
     for (int i = 0; i < 3; i++) {
       float x = 28 + i * (cw + 14);
       optionCard("local.quality", "" + i, new String[] {"Низкое", "Среднее", "Высокое"}[i],

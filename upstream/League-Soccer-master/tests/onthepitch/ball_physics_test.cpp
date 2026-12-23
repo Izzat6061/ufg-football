@@ -46,7 +46,7 @@ TEST(BallPhysicsTest, BounceClampsBallToGroundAndReturnsImpactStrength) {
   const BallGroundInteraction interaction = ApplyBallMotionForces(state, config, 0.1f);
 
   EXPECT_NEAR(state.position.coords[2], config.ballRadius, kEpsilon);
-  EXPECT_NEAR(state.momentum.coords[2], 6.35f, kEpsilon);
+  EXPECT_NEAR(state.momentum.coords[2], 6.14f, kEpsilon);  // 10 * bounce - linearBounce
   EXPECT_NEAR(interaction.frictionFactor, 9.5f / 12.0f, kEpsilon);
 }
 
@@ -80,9 +80,31 @@ TEST(BallPhysicsTest, GroundFrictionSlowsRollingBall) {
       blunted::Vector3(0.0f, 0.0f, config.ballRadius), blunted::Vector3(5.0f, 0.0f, 0.0f)};
   const BallGroundInteraction interaction = ApplyBallMotionForces(state, config, 0.1f);
 
-  EXPECT_NEAR(state.momentum.coords[0], 4.695f, kEpsilon);
+  EXPECT_NEAR(state.momentum.coords[0], 4.86f, kEpsilon);
   EXPECT_NEAR(state.momentum.coords[1], 0.0f, kEpsilon);
   EXPECT_NEAR(interaction.grassInfluenceBias, 1.0f, kEpsilon);
+}
+
+// 2027.59: the test of a real pitch: let off a one metre ramp (3.1 m/s) a ball rolls 4 to 8 m. And a
+// pass along the ground still has pace after 20 m, as a real one has.
+TEST(BallPhysicsTest, RollsAsFarAsOnARealPitch) {
+  const auto roll = [](float speed, float until, float& left) {
+    const BallPhysicsConfig config;
+    BallPhysicsState state{blunted::Vector3(0.0f, 0.0f, config.ballRadius), blunted::Vector3(speed, 0.0f, 0.0f)};
+    for (int i = 0; i < 2000 && state.momentum.coords[0] > 0.01f && state.position.coords[0] < until; i++) {
+      ApplyBallMotionForces(state, config, 0.01f);
+      state.position += state.momentum * 0.01f;
+    }
+    left = state.momentum.coords[0];
+    return state.position.coords[0];
+  };
+  float left = 0.0f;
+  const float ramp = roll(3.1f, 100.0f, left);
+  EXPECT_GT(ramp, 4.0f);
+  EXPECT_LT(ramp, 8.0f);
+  EXPECT_GE(roll(15.0f, 20.0f, left), 20.0f);
+  EXPECT_GT(left, 4.0f);
+  EXPECT_LT(left, 9.0f);
 }
 
 TEST(BallPhysicsTest, AirborneBallAvoidsGrassFriction) {
@@ -128,7 +150,7 @@ TEST(BallPhysicsTest, WindDoesNotShoveGroundedBall) {
                          blunted::Vector3(5.0f, 0.0f, 0.0f)};
   ApplyBallMotionForces(state, config, 0.1f);
 
-  EXPECT_NEAR(state.momentum.coords[0], 4.695f, kEpsilon);
+  EXPECT_NEAR(state.momentum.coords[0], 4.86f, kEpsilon);
   EXPECT_NEAR(state.momentum.coords[1], 0.0f, kEpsilon);
 }
 
@@ -149,8 +171,8 @@ TEST(BallPhysicsTest, WetPitchLetsBallSkid) {
   ApplyBallMotionForces(wetState, wetConfig, 0.1f);
 
   // A soaked pitch halves ground friction, so the ball keeps more speed.
-  EXPECT_NEAR(dryState.momentum.coords[0], 4.695f, kEpsilon);
-  EXPECT_NEAR(wetState.momentum.coords[0], 4.8475f, kEpsilon);
+  EXPECT_NEAR(dryState.momentum.coords[0], 4.86f, kEpsilon);
+  EXPECT_NEAR(wetState.momentum.coords[0], 4.93f, kEpsilon);
   EXPECT_GT(wetState.momentum.coords[0], dryState.momentum.coords[0]);
 }
 

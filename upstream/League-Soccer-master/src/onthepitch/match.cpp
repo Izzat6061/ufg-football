@@ -1,4 +1,5 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
+#include "motionstats.hpp"
 #include "match.hpp"
 #include "mobilecameraimpact.hpp"
 #include "mobiletraining.hpp"
@@ -823,6 +824,7 @@ void Match::Exit() {
                   ufg::shotstats::maxMilli / 1000.0, ufg::shotstats::count.load());
     std::printf("[match-stats] attacking runs %ld\n", ufg::shotstats::runs.load());
     PrintAttack(this);
+    ufg::motionstats::Print(ufg::motionstats::seconds);
     attackStats[0] = attackStats[1] = {};
     attackTeam = -1;
     std::printf("[match-stats] AI carrier decisions %ld: carry %ld, take on %ld\n",
@@ -1898,8 +1900,12 @@ void Match::Process() {
     // 10 m from the ball (where nothing calls them together), sampled twice a second.
     if (ufg::shotstats::Enabled() && IsInPlay() && !IsInSetPiece() && GetActualTime_ms() % 100 == 0)
       SampleAttack(this);
-    if (ufg::shotstats::Enabled() && GetActualTime_ms() % 30000 == 0)
+    if (ufg::shotstats::Enabled() && IsInPlay())
+      ufg::motionstats::seconds += .01;
+    if (ufg::shotstats::Enabled() && GetActualTime_ms() % 30000 == 0) {
       PrintAttack(this);
+      ufg::motionstats::Print(ufg::motionstats::seconds);
+    }
     if (std::getenv("UFG_MATCH_STATS") && IsInPlay() && !IsInSetPiece() &&
         GetActualTime_ms() % 500 == 0) {
       const Vector3 ball = GetBall()->Predict(0).Get2D();

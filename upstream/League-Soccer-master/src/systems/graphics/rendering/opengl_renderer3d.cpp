@@ -29,6 +29,7 @@
 #include "opengl_renderer3d.hpp"
 #ifdef __ANDROID__
 #include "systems/graphics/mobile_player_visual.hpp"
+#include "systems/graphics/mobile_player_detail.hpp"
 #endif
 #ifdef __ANDROID__
 #include "mobile_runtime.hpp"
@@ -133,6 +134,25 @@ std::map<std::tuple<int,int,int>,MobileSkinLodBuffer> mobileSkinLods;
 // entries stay alive until the frame's overlays are drawn), replayed flattened onto the turf.
 struct MobileShadowChunk {const VertexBufferQueueEntry* entry;VertexBuffer* buffer;int boundVao,start,count;};
 std::vector<MobileShadowChunk> mobileShadowChunks;
+// 2027.59: every near player has a square of his own in one depth picture, drawn from the sun.
+struct MobileSelfShadow {Vector3 center;float x,y,size,strength;};
+std::map<const VertexBufferQueueEntry*,MobileSelfShadow> mobileSelfShadows;
+GLuint selfShadowTexture=0,selfShadowBuffer=0;
+bool selfShadowReady=false;
+constexpr int kSelfShadowSize=1024;
+// 2027.59 SSAA: with 2x or 4x MSAA on the surface the colour of a player is computed for every
+// sample, not once a pixel (GL_SAMPLE_SHADING, ES 3.2 or OES_sample_shading); the rest of the
+// picture keeps the plain MSAA.
+constexpr GLenum kSampleShading=0x8C36;
+using MinSampleShading=void(*)(GLfloat);
+MinSampleShading minSampleShading=nullptr;
+bool sampleShadingOn=false;
+void SampleShading(bool on){
+  const float share=minSampleShading?ufg::PlayerSampleShare(ufg::playerDetailLevel.load()):0.f;
+  on=on&&share>0.f;
+  if(on)minSampleShading(share);
+  if(on!=sampleShadingOn){sampleShadingOn=on;if(on)glEnable(kSampleShading);else glDisable(kSampleShading);}
+}
 void ClearMobileSkinLod(int vao){
   for(auto i=mobileSkinLods.begin();i!=mobileSkinLods.end();){
     if(vao<0||std::get<0>(i->first)==vao){if(i->second.buffer)glDeleteBuffers(1,&i->second.buffer);i=mobileSkinLods.erase(i);}else ++i;
@@ -260,7 +280,21 @@ void OpenGLRenderer3D::SwapBuffers() {
     if(ufg::mobileFrozenFrames.load()>=3){SDL_Delay(33);return;}
     ufg::mobileFrozenFrames.fetch_add(1);
   }else ufg::mobileFrozenFrames.store(0);
-  ufg::PresentMobileFrame(window,ufg::mobilePlaying.load()||ufg::mobileLiveScene.load()?ufg::targetFps.load():30);
+  const bool live=ufg::mobilePlaying.load()||ufg::mobileLiveScene.load();
+  ufg::PresentMobileFrame(window,live?ufg::targetFps.load():30);
+#if defined(__aarch64__) || defined(__arm__)
+  {  // 2027.59: 60 fps come first, the finest detail of the players second.
+    static ufg::PlayerDetailGovernor governor;
+    static Uint64 before=0;
+    const Uint64 now=SDL_GetPerformanceCounter();
+    const float interval=before?float(double(now-before)*1000./double(SDL_GetPerformanceFrequency())):1000.f;
+    before=now;
+    ufg::playerDetailLevel.store(governor.Frame(interval,1000.f/std::max(1,ufg::targetFps.load()),live));
+  }
+#else
+  static const char* const detail=std::getenv("UFG_PLAYER_DETAIL");  // preview and tests on a PC
+  if(detail)ufg::playerDetailLevel.store(std::atoi(detail));
+#endif
 #else
   SDL_GL_SwapWindow(window);
 #endif
@@ -889,7 +923,7 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   LoadShader("simple", "media/shaders/simple");
 #ifdef __ANDROID__
   LoadShader("mobile", "media/shaders/simple");
-  for(auto kind:{ufg::MaterialShader::Static,ufg::MaterialShader::Player,ufg::MaterialShader::Pitch,ufg::MaterialShader::Atlas,ufg::MaterialShader::Vat,ufg::MaterialShader::Shadow,ufg::MaterialShader::Cutout})LoadShader(ufg::MaterialShaderName(kind),"media/shaders/simple");
+  for(auto kind:{ufg::MaterialShader::Static,ufg::MaterialShader::Player,ufg::MaterialShader::Pitch,ufg::MaterialShader::Atlas,ufg::MaterialShader::Vat,ufg::MaterialShader::Shadow,ufg::MaterialShader::Cutout,ufg::MaterialShader::Depth})LoadShader(ufg::MaterialShaderName(kind),"media/shaders/simple");
 #else
   // Android uses a forward material shader; do not compile PC deferred passes.
   LoadShader("lighting", "media/shaders/lighting");
@@ -929,6 +963,7 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
   InitializeOverlayAndQuadBuffers();
 #ifdef __ANDROID__
   InitializePitchDetail(); // Upload once during renderer startup, never at a kick.
+  InitializePlayerDetail();
 #endif
 
   mapping.glClearColor(0, 0, 0, 0);
@@ -945,6 +980,11 @@ bool OpenGLRenderer3D::CreateContext(int width, int height, int bpp, bool fullsc
 void OpenGLRenderer3D::Exit() {
 #ifdef __ANDROID__
   if(pitchDetailTexture>=0){DeleteTexture(pitchDetailTexture);pitchDetailTexture=-1;}
+  if(reliefTexture>=0){DeleteTexture(reliefTexture);reliefTexture=-1;}
+  if(meshTexture>=0){DeleteTexture(meshTexture);meshTexture=-1;}
+  if(selfShadowBuffer)glDeleteFramebuffers(1,&selfShadowBuffer);
+  if(selfShadowTexture)glDeleteTextures(1,&selfShadowTexture);
+  selfShadowBuffer=selfShadowTexture=0;selfShadowReady=false;sampleShadingOn=false;minSampleShading=nullptr;
   pitchTextureSampling.clear();pitchDetailInvMean=0.f;
   ufg::DestroyMobilePacing(); // Stop pacing workers/fences before deleting EGL.
 #endif
@@ -1722,6 +1762,75 @@ void OpenGLRenderer3D::RenderMobilePlanarShadows() {
 #endif
 }
 
+void OpenGLRenderer3D::RenderMobileSelfShadows(const std::deque<VertexBufferQueueEntry>& queue,
+                                               const Matrix4& projection, const Matrix4& view) {
+#ifdef __ANDROID__
+  mobileSelfShadows.clear();
+  if(!selfShadowReady||!ufg::PlayerSelfShadows(ufg::playerDetailLevel.load(),ufg::graphicsQuality.load()))return;
+  // Who is large enough on the screen for a shadow of an arm to be seen, the largest first.
+  struct Seen {const VertexBufferQueueEntry* entry;float height;};
+  std::vector<Seen> seen;
+  Matrix4 eye=view;  // MultiplyVec4 is not const
+  float largest=0;
+  for(const auto& entry:queue){
+    if(!entry.mobileSkinned)continue;
+    float x=0,y=0,z=0,w=0;
+    eye.MultiplyVec4(entry.position.coords[0],entry.position.coords[1],entry.position.coords[2]+1.f,1,x,y,z,w);
+    if(z>=-.2f)continue;
+    const float height=1.85f*projection.elements[5]*.5f*context_height/-z;
+    if(std::fabs(x*projection.elements[0]/-z)>1.f+height/context_height)continue;
+    largest=std::max(largest,height);
+    if(ufg::SelfShadowStrength(height)<=0.f)continue;
+    seen.push_back({&entry,height});
+  }
+  static const bool tell=std::getenv("UFG_SHADOW_STATS")!=nullptr;
+  static unsigned long frames=0;
+  if(tell&&frames++%30==0)SDL_Log("UFG own shadows: %d players, the largest on the picture %.0f px",int(seen.size()),double(largest));
+  if(seen.empty())return;
+  std::sort(seen.begin(),seen.end(),[](const Seen& a,const Seen& b){return a.height>b.height;});
+  const int side=std::min(ufg::SelfShadowGrid(int(seen.size())),ufg::graphicsQuality.load()>1?4:3),tile=kSelfShadowSize/side;
+  if(int(seen.size())>side*side)seen.resize(side*side);
+  const std::string name=ufg::MaterialShaderName(ufg::MaterialShader::Depth);
+  if(shaders.find(name)==shaders.end())return;
+  glBindFramebuffer(GL_FRAMEBUFFER,selfShadowBuffer);
+  glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDisable(GL_BLEND);
+  glViewport(0,0,kSelfShadowSize,kSelfShadowSize);glClear(GL_DEPTH_BUFFER_BIT);
+  glDisable(GL_CULL_FACE);  // sleeves and shorts are open at their ends
+  glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.6f,3.f);
+  UseShader(name);
+  Matrix4 transform;
+  for(size_t i=0;i<seen.size();i++){
+    const auto& entry=*seen[i].entry;
+    const int column=int(i)%side,row=int(i)/side;
+    const Vector3 center=entry.position+Vector3(0,0,1.02f);
+    mobileSelfShadows[&entry]={center,column/float(side),row/float(side),1.f/side,ufg::SelfShadowStrength(seen[i].height)};
+    glViewport(column*tile,row*tile,tile,tile);
+    transform.Construct(entry.position,ufg::MobilePlayerVisualScale(true),entry.rotation);
+    SetMatrix("modelMatrix",transform);
+    SetUniformFloat3(name,"shadowcenter",center.coords[0],center.coords[1],center.coords[2]);
+    auto columns=entry.mobileSkinColumns;SetUniformFloat3Array(name,"skinColumns[0]",52,columns.data());
+    VertexBuffer* buffer=entry.vertexBuffer->GetResource();
+    int vao=buffer->GetVaoID();
+    const auto second=VAOReadIndex.find(vao);
+    if(second!=VAOReadIndex.end()&&second->second==1){const auto other=VAOPingPongMap.find(vao);if(other!=VAOPingPongMap.end())vao=other->second;}
+    mapping.glBindVertexArray(vao);
+    for(const auto& part:entry.vertexBufferIndices){
+      // The coarse body is enough where the player is small.
+      const auto lod=seen[i].height<330.f?mobileSkinLods.find(std::make_tuple(buffer->GetVaoID(),part.startIndex*4+1,part.size)):mobileSkinLods.end();
+      if(lod!=mobileSkinLods.end()&&lod->second.buffer){
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,lod->second.buffer);
+        glDrawElements(GL_TRIANGLES,lod->second.count,GL_UNSIGNED_INT,nullptr);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,buffer->GetElementID());
+      }else DrawBufferChunk(part.startIndex,part.size);
+    }
+  }
+  mapping.glBindVertexArray(0);
+  glDisable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(0.f,0.f);glEnable(GL_CULL_FACE);
+  glBindFramebuffer(GL_FRAMEBUFFER,0);
+  UseShader("");
+#endif
+}
+
 void OpenGLRenderer3D::RenderVertexBuffer(
     const std::deque<VertexBufferQueueEntry>& vertexBufferQueue, e_RenderMode renderMode) {
 #ifdef __ANDROID__
@@ -1796,6 +1905,8 @@ void OpenGLRenderer3D::RenderVertexBuffer(
       const std::string desired=ufg::MaterialShaderName(ufg::MobileMaterialShader(queueEntry->mobileSkinned,material.pitchSurface,material.crowdAtlas,material.crowdVAT,material.cutout||material.goalNet));
       if(currentShader->first==desired)return false;
       UseShader(desired);
+      SampleShading(queueEntry->mobileSkinned);
+      if(queueEntry->mobileSkinned)BindPlayerDetail(desired);
       SetMatrix("projectionMatrix",mobileMaterialProjection);SetMatrix("viewMatrix",mobileMaterialView);
       SetUniformFloat2(desired,"pitchdetailparams",pitchDetailInvMean,80.f);
       SetUniformFloat(desired,"pitchdetailanisotropy",std::max(1.f,std::min(16.f,largest_supported_anisotropy)));
@@ -1984,6 +2095,18 @@ void OpenGLRenderer3D::RenderVertexBuffer(
     // This also applies in the depth/shadow pass, not just the colour pass.
     SetUniformFloat(currentShader->first,"playerskin",queueEntry->mobileSkinned?1.f:0.f);
     if(queueEntry->mobileSkinned){auto columns=queueEntry->mobileSkinColumns;SetUniformFloat3Array(currentShader->first,"skinColumns[0]",52,columns.data());}
+    if(splitMobileMaterials&&queueEntry->mobileSkinned){
+      const auto own=mobileSelfShadows.find(queueEntry);
+      const bool has=own!=mobileSelfShadows.end();
+      SetUniformFloat2(currentShader->first,"shadowstate",has?own->second.strength:0.f,1.f/kSelfShadowSize);
+      if(has){
+        const auto& c=own->second.center.coords;
+        SetUniformFloat3(currentShader->first,"shadowcenter",c[0],c[1],c[2]);
+        SetUniformFloat3(currentShader->first,"shadowtile",own->second.x,own->second.y,own->second.size);
+      }
+      SetUniformFloat2(currentShader->first,"playerdetail",reliefTexture>=0&&meshTexture>=0&&ufg::graphicsQuality.load()>0?1.f:0.f,
+                       queueEntry->vertexBuffer->GetResource()->GetVaoID()%2?1.f:-1.f);
+    }
 #endif
 
     bool sequential = true;  // buffer vertexbuffer chunks until a change happens (in texture or
@@ -2753,6 +2876,57 @@ void OpenGLRenderer3D::InitializePitchDetail(){
     SDL_LogWarn(SDL_LOG_CATEGORY_RENDER,"Pitch detail upload failed; retaining base turf");
   }
 }
+void OpenGLRenderer3D::InitializePlayerDetail(){
+  minSampleShading=nullptr;sampleShadingOn=false;selfShadowReady=false;
+  GLint samples=0,major=0,minor=0;
+  glGetIntegerv(GL_SAMPLES,&samples);glGetIntegerv(GL_MAJOR_VERSION,&major);glGetIntegerv(GL_MINOR_VERSION,&minor);
+  if(samples>1&&(major*10+minor>=32||SDL_GL_ExtensionSupported("GL_OES_sample_shading"))){
+    minSampleShading=reinterpret_cast<MinSampleShading>(SDL_GL_GetProcAddress("glMinSampleShading"));
+    if(!minSampleShading)minSampleShading=reinterpret_cast<MinSampleShading>(SDL_GL_GetProcAddress("glMinSampleShadingOES"));
+  }
+  const auto load=[this](const char* file){
+    SDL_Surface* raw=IMG_Load(file);
+    SDL_Surface* picture=raw?SDL_ConvertSurfaceFormat(raw,SDL_PIXELFORMAT_RGBA32,0):nullptr;
+    if(raw)SDL_FreeSurface(raw);
+    if(!picture)return -1;
+    const int texture=CreateTexture(e_InternalPixelFormat_RGBA8,e_PixelFormat_RGBA,picture->w,picture->h,false,true,true,true,false);
+    UpdateTexture(texture,picture,false,true);SDL_FreeSurface(picture);
+    return texture;
+  };
+  reliefTexture=load("media/objects/players/textures/garment_relief.png");
+  meshTexture=load("media/objects/players/textures/kit_mesh.png");
+  if(meshTexture>=0){
+    BindTexture(meshTexture);
+    mapping.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+    mapping.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);BindTexture(0);
+  }
+  // 2 MB of depth, compared by the sampler itself (four neighbours a look).
+  glGenTextures(1,&selfShadowTexture);
+  glActiveTexture(GL_TEXTURE0+6);glBindTexture(GL_TEXTURE_2D,selfShadowTexture);
+  glTexStorage2D(GL_TEXTURE_2D,1,GL_DEPTH_COMPONENT16,kSelfShadowSize,kSelfShadowSize);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
+  glActiveTexture(GL_TEXTURE0);_cache_activeTextureUnit=0;
+  glGenFramebuffers(1,&selfShadowBuffer);glBindFramebuffer(GL_FRAMEBUFFER,selfShadowBuffer);
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,selfShadowTexture,0);
+  const GLenum none=GL_NONE;glDrawBuffers(1,&none);glReadBuffer(GL_NONE);
+  selfShadowReady=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+  glBindFramebuffer(GL_FRAMEBUFFER,0);
+  if(mapping.glGetError()!=GL_NO_ERROR)selfShadowReady=false;
+  SDL_Log("UFG players: MSAA %d, SSAA %s, folds %s, own shadows %s",samples,minSampleShading?"yes":"no",
+          reliefTexture>=0?"yes":"no",selfShadowReady?"yes":"no");
+}
+// What the player shader needs, once a frame and shader (uniforms) and again after other passes (units).
+void OpenGLRenderer3D::BindPlayerDetail(const std::string& shader){
+  glActiveTexture(GL_TEXTURE0+5);glBindTexture(GL_TEXTURE_2D,reliefTexture>=0?reliefTexture:0);
+  glActiveTexture(GL_TEXTURE0+6);glBindTexture(GL_TEXTURE_2D,selfShadowTexture);
+  glActiveTexture(GL_TEXTURE0+7);glBindTexture(GL_TEXTURE_2D,meshTexture>=0?meshTexture:0);
+  glActiveTexture(GL_TEXTURE0);_cache_activeTextureUnit=0;
+}
 #endif
 // frame buffer objects
 
@@ -3169,6 +3343,9 @@ void OpenGLRenderer3D::LoadShader(const std::string& name, const std::string& fi
     SetUniformInt(name, "map_specular", 2);
     SetUniformInt(name, "map_illumination", 3);
     SetUniformInt(name, "map_pitchdetail", 4);
+    SetUniformInt(name, "map_relief", 5);
+    SetUniformInt(name, "map_selfshadow", 6);
+    SetUniformInt(name, "map_mesh", 7);
   }
   if (name == "ambient") {
     SetUniformInt("ambient", "map_albedo", 0);

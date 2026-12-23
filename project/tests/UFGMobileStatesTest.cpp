@@ -21,7 +21,7 @@ static bool near(float a, float b, float tolerance = .002f) {
   return std::fabs(a - b) < tolerance;
 }
 static Vector3 flightEnd(Vector3 origin, Vector3 velocity, bool driven,
-                         const BallPhysicsConfig& config, const Vector3& spin) {
+                         const BallPhysicsConfig& config, const Vector3& spin, float distance) {
   BallPhysicsState state{origin, velocity};
   bool air = false;
   for (int i = 0; i < 500; i++) {
@@ -32,7 +32,7 @@ static Vector3 flightEnd(Vector3 origin, Vector3 velocity, bool driven,
         (state.momentum.GetNormalized(Vector3(0)) * (amount * 30.f)).GetCrossProduct(-spin) * .01f;
     state.position += state.momentum * .01f;
     air |= state.position.coords[2] > .25f;
-    if (driven ? state.momentum.Get2D().GetLength() < 4.f
+    if (driven ? state.momentum.Get2D().GetLength() < MobileDrivenArrival(distance)
                : air && state.position.coords[2] <= .14f && state.momentum.coords[2] <= 0)
       break;
   }
@@ -130,7 +130,7 @@ int main() {
             "gesture elevation is driven6-10deg or loft24-32deg");
       check(kick.GetLength() <= 46.f && kick.GetLength() > 5.f,
             "distance-sized power remains bounded, not PC maximum on every pass");
-      const float endpoint = flightEnd(origin, kick, driven, physics, Vector3(0)).coords[0];
+      const float endpoint = flightEnd(origin, kick, driven, physics, Vector3(0), distance).coords[0];
       std::printf("trajectory=%s requested=%.1f actual=%.3f\n", driven ? "driven" : "loft",
                   distance, endpoint);
       check(std::fabs(endpoint - distance) < .18f,
@@ -152,7 +152,7 @@ int main() {
       // velocity has the opposite sign from the requested yRot coefficient.
       check(driven ? actualSpin.coords[1] < 0 : actualSpin.coords[1] > 0,
             "up flick retains native backspin; driven is distinct");
-      check(std::fabs(flightEnd(origin, refined, driven, physics, actualSpin).coords[0] -
+      check(std::fabs(flightEnd(origin, refined, driven, physics, actualSpin, distance).coords[0] -
                       distance) < .6f,
             "actual contact spin still reaches distance-sized target");
       std::printf("gesture=%s distance=%.1f speed=%.3f elevation=%.3f\n",

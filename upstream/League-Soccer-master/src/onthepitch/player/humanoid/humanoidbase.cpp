@@ -4009,6 +4009,16 @@ Vector3 HumanoidBase::CalculatePhysicsVector(Animation* anim, bool useDesiredMov
       }
     }
 
+    // 2027.59: the grip of the studs. A clip that ends standing gets there in its own time, evenly.
+    if (animType == "movement" || animType == "ballcontrol" || animType == "trap" || animType == "interfere") {
+      float grip = ufg::GripLimit(stat_agility);
+      if (FloatToEnumVelocity(anim->GetOutgoingVelocity()) == e_Velocity_Idle) {
+        const float left = std::max(.02f, (anim->GetFrameCount() - 2) * .01f - time_ms * .001f);
+        grip = std::max(grip, temporalMovement.GetLength() / left);
+      }
+      toDesired.NormalizeMax(grip * (timeStep_ms / 1000.0f));
+    }
+
     // MAKE IT SEW! http://static.wixstatic.com/media/fc58ad_c0ef2d69d98f4f7ba8e7e488f0e28ece.jpg
 
     Vector3 tmpTemporalMovement = temporalMovement + toDesired;

@@ -134,6 +134,11 @@ inline Vector3 MobileOneTouchError(Vector3 velocity, const Vector3& body, unsign
 // Distance-based velocity using the SAME native flight forces. The percentage
 // is of a distance-sized mobile kick budget, not 90% of the PC's 46.8m/s.
 // This avoids restoring the overpowered ordinary long passes fixed in V15.
+// 2027.59: the ball rolls more freely and has to come with some pace (5.4 m/s over 8 m, 7.2 over 40)
+// to be there as soon as before; it was 4 at the target with a heavier ball.
+inline float MobileDrivenArrival(float distance) {
+  return 5.f + std::min(distance, 40.f) * .055f;
+}
 inline Vector3 MobileGesturePassVelocity(const Vector3& origin, const Vector3& target, bool driven,
                                          const BallPhysicsConfig& physics,
                                          const Vector3& spin = Vector3(0)) {
@@ -141,6 +146,7 @@ inline Vector3 MobileGesturePassVelocity(const Vector3& origin, const Vector3& t
   const float distance = delta.GetLength();
   const Vector3 heading = delta.GetNormalized(Vector3(1, 0, 0));
   const float angle = (driven ? 8.f : 28.f) * 3.14159265359f / 180.f;
+  const float arrival = MobileDrivenArrival(distance);
   const Vector3 unit = heading * std::cos(angle) + Vector3(0, 0, std::sin(angle));
   auto reach = [&](float speed) {
     BallPhysicsState state{origin, unit * speed};
@@ -155,7 +161,7 @@ inline Vector3 MobileGesturePassVelocity(const Vector3& origin, const Vector3& t
       state.position += state.momentum * .01f;
       airborne |= state.position.coords[2] > .25f;
       if (driven) {
-        if (state.momentum.Get2D().GetLength() < 4.f)
+        if (state.momentum.Get2D().GetLength() < arrival)
           break;
       } else if (airborne && state.position.coords[2] <= .14f && state.momentum.coords[2] <= 0)
         break;

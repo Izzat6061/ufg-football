@@ -88,6 +88,8 @@ bool Renderer3DMessage_RenderView::Execute(void* caller) {
   }
   ufg::origFogScale.store(0.8f - NormalizedClamp(buffer.cameraFOV, 20, 100) * 0.6f);
   ufg::origViewW.store(float(view.width));ufg::origViewH.store(float(view.height));
+  renderer->RenderMobileSelfShadows(buffer.visibleGeometry, projectionMatrix, viewMatrix);
+  renderer->SetViewport(view.x, height - (view.y + view.height), view.width, view.height);
   renderer->BindFrameBuffer(0);
   renderer->SetRenderTargets({e_TargetAttachment_Back});
   renderer->UseShader("mobile");

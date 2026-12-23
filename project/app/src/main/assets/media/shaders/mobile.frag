@@ -13,6 +13,7 @@ uniform float crowdenergy;
 uniform float pitchsurface;
 uniform float playerskin;
 uniform float goalnet;  // 2027.48: set per material by opengl_renderer3d.cpp (goalnetting.png)
+uniform float depthonly; // 2027.59: 1 in the "mobile_depth" variant
 uniform float planarshadow; // 2027.34: 1 in the "mobile_shadow" variant (planar sun shadow)
 // 2027.37: 1 = the ORIGINAL League Soccer turf (config "ufg_turf" "original", the default):
 // the pitch is lit and graded with the original desktop renderer's formulas and none of the
@@ -54,6 +55,13 @@ flat in vec4 frag_crowd_cells;
 flat in vec3 frag_crowd_cloth;
 in float frag_local_height;
 in vec2 frag_glove;
+in vec4 frag_bind;
+// 2027.59 the players. materialparams.x says what a part is made of (donorplayers.cpp).
+uniform sampler2D map_relief,map_mesh;    // tools/graphics/garment_relief.py: the folds, the fabric
+uniform highp sampler2DShadow map_selfshadow;
+uniform vec3 shadowcenter,shadowtile;     // his box in the world; his place in the map: x, y, size
+uniform vec2 shadowstate;                 // x: how strong (0: he has none), y: one texel
+uniform vec2 playerdetail;                // x: folds of the clothes 0/1, y: which way round (-1 / 1)
 out vec4 stdout;
 // 2027.55 the pictures of the supporters store the shirt as shade*(1,0,1) plus the rest: skin, hair
 // and denim never have both red and blue over green, so the shirt - and nothing else - takes the
@@ -99,6 +107,48 @@ vec3 fanDress(vec3 c,vec3 p,bool front,bool near){
 // shadow: ~47 degrees high, from behind the far left stand (the near half of a TV frame is lit,
 // shadows fall towards the camera-right like an afternoon broadcast).
 const vec3 UFG_SUN=vec3(-.5505,.4004,.7307);
+// 2027.59 -------------------------------------------------------------------------------------------
+// The light on a player. The clothes have folds, the skin lets the light through, his own arm and
+// head throw a shadow on him; the level of the picture is the one of 2027.57.
+const vec3 UFG_BANK=vec3(.5505,-.4004,.7307);  // evening: the lamps over the opposite corner
+float ufgSelfShadow(vec3 world,vec3 n){
+  if(shadowstate.x<=0.0)return 1.0;
+  vec3 at=(world+n*.016-shadowcenter)/1.35;
+  vec3 p=vec3(dot(at,vec3(-.58822,-.80873,0.0)),dot(at,vec3(.59094,-.42981,.68073)),-dot(at,UFG_SUN))*.5+.5;
+  if(any(lessThan(p.xy,vec2(.01)))||any(greaterThan(p.xy,vec2(.99)))||p.z>=1.0)return 1.0;
+  vec2 uv=shadowtile.xy+p.xy*shadowtile.z;
+  vec2 r=vec2(shadowstate.y*1.35);
+  float lit=texture(map_selfshadow,vec3(uv+r*vec2(-.45,-1.25),p.z))+texture(map_selfshadow,vec3(uv+r*vec2(1.25,-.45),p.z))
+           +texture(map_selfshadow,vec3(uv+r*vec2(.45,1.25),p.z))+texture(map_selfshadow,vec3(uv+r*vec2(-1.25,.45),p.z));
+  return mix(1.0,lit*.25,shadowstate.x);
+}
+// Slope across and up the cloth, and how open it lies (garment_relief.py). Two views, front and back,
+// blended along the sides; every other player wears it the other way round.
+vec3 ufgFolds(){
+  float x=clamp(frag_bind.x*playerdetail.y/.60+.5,.004,.996),y=clamp((1.66-frag_bind.z)/1.66,.001,.999);
+  vec3 r=mix(texture(map_relief,vec2(x*.5,y)).rgb,texture(map_relief,vec2(x*.5+.5,y)).rgb,smoothstep(-.35,.35,frag_bind.y));
+  r.xy=(r.xy*2.0-1.0)*.60;
+  if(abs(r.x)+abs(r.y)<.012)r.xy=vec2(0.0);  // 8 bits have no exact middle
+  r.x*=playerdetail.y;
+  if(frag_bind.z<.475){  // knitted ribs of the socks
+    float rib=frag_bind.x/.0042,w=fwidth(rib);
+    r.x+=.30*cos(rib*6.2831853)*(1.0-smoothstep(.25,.6,w));
+  }
+  return r;
+}
+// The fabric from near: a fine perforated knit, 6.5 mm from hole to hole, gone in the distance (it
+// would only flicker). Laid on from the front and from the side, whichever the cloth faces.
+vec3 ufgMesh(){
+  vec2 front=frag_bind.xz/vec2(.0065,.0112583),side=frag_bind.wz/vec2(.0065,.0112583);
+  float w=smoothstep(.45,.75,abs(frag_bind.y)),f=length(fwidth(front)),s=length(fwidth(side)),seen=1.0-smoothstep(.38,.90,mix(s,f,w));
+  if(seen<=0.0||frag_bind.z<.475)return vec3(0.0);
+  vec3 m=mix(texture(map_mesh,side).rgb,texture(map_mesh,front).rgb,w)*2.0-1.0;
+  return vec3(m.xy*.55,m.z)*seen;
+}
+float ufgGloss(float nh,float nv,float nl,float lh,float rough,float f0){  // GGX
+  float a=rough*rough,a2=a*a,d=nh*nh*(a2-1.0)+1.0,k=a*.5,f=1.0-lh,f2=f*f;
+  return a2/(3.14159*d*d)*(.25/((nv*(1.0-k)+k)*(nl*(1.0-k)+k)))*(f0+(1.0-f0)*f2*f2*f)*nl;
+}
 // UFG 2026.21 turf: cheap value noise for large-scale grass variation.
 float turfHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float sq2(vec2 v){return dot(v,v);}
@@ -153,6 +203,7 @@ vec3 ufgNightTurf(vec3 c,vec3 p,vec3 toEye,float grass){
   return mix(mix(c,vec3(l),.8)*vec3(.95,1.0,1.06)*(.94+.22*spot),lawn,grass);
 }
 void main() {
+  if(depthonly>.5){stdout=vec4(1.0);return;}
   if(planarshadow>.5){
     // 2027.34 sun shadow of a player on the turf, drawn once per pixel (depth-tested plane, no
     // double darkening where limbs overlap). Output space colour, blended over the lit turf:
@@ -476,43 +527,72 @@ void main() {
   // Raise the shaded-side fill slightly while keeping sunlit whites at 1.0.
   // 2027.34: the turf keeps its level with the lower sun (.76+.24*.90 before).
   float light = 0.78 + 0.27 * max(dot(normal, UFG_SUN), 0.0);
-  vec3 playerTint=vec3(1.0);
-  // Original face/cloth normals and albedo, no whitening or painted details.
-  if(playerskin>0.5){
-    // 2027.34 natural daylight on the players instead of a flat 60% fill: a wrapped sun key
-    // (soft terminator like cloth and skin, not a hard plastic edge) over a sky/turf
-    // hemisphere - cool sky light from above, a green bounce from the grass below - and a
-    // deeper ambient occlusion towards the boots, so bodies have volume and sit in the scene.
-    float ndl=dot(normal,UFG_SUN);
-    float sun=clamp((ndl+.25)/1.25,0.0,1.0);sun*=sun*(3.0-2.0*sun);
-    float verticalAO=mix(.80,1.03,smoothstep(.0,1.10,frag_local_height));
-    // 2027.48: deeper shade side and a lower peak (.42..0.98 instead of .50..1.06): the owner
-    // found faces and kits washed out ("faces so bright you cannot see them") next to the
-    // reference game, where players have clear light and shade.
-    light=(.42+.56*sun)*verticalAO;
-    float up=normal.z*.5+.5;
-    playerTint=mix(vec3(.90,1.0,.88),vec3(1.0,1.0,1.04),up)*mix(vec3(.97,.99,1.04),vec3(1.03,1.0,.95),sun);
-    if(evening>.5)playerTint*=vec3(.94,.98,1.05);  // 2027.48: cool white floodlight key
-    // 2026.21.3 broadcast rim: a soft cool edge where the surface turns away
-    // from the camera, separating players from the turf like TV floodlights.
-    vec3 toEye=-normalize(frag_position.xyz*mat3(viewMatrix));
-    float rim=1.0-max(dot(normal,toEye),0.0);
-    light+=.13*rim*rim*rim*smoothstep(.2,1.0,frag_local_height);  // 2027.48 (was .22)
-    // 2026.21.9 face key: a soft fill from the camera side on the head only, like the
-    // broadcast fill light - faces turned to the lens no longer sit in the sun's shadow.
-    float head=smoothstep(1.38,1.58,frag_local_height);
-    // 2027.48: .26 -> .07 - with the sun on top it pushed every face past white.
-    light+=.07*head*max(dot(normal,toEye),0.0);
-    if(keylight>0.0){
-      // 2027.56: soft, from above the lens, only a few metres deep; warm like a film lamp. The
-      // floodlights behind a player used to leave his face in the dark.
-      float near=1.0-smoothstep(6.0,17.0,length(frag_position.xyz));
-      float lamp=clamp(dot(normal,normalize(toEye+vec3(0.0,0.0,.55)))*.8+.2,0.0,1.0);
-      // Dark skin and kits need it most; a pale face must not burn out.
-      float pale=dot(base.rgb,vec3(.2126,.7152,.0722));
-      light+=keylight*near*lamp*mix(.30,.52,head)*(1.0-.62*smoothstep(.12,.62,pale));
-      playerTint*=mix(vec3(1.0),vec3(1.05,1.0,.93),keylight*near*.8);
+  vec3 playerLit=vec3(0.0),playerShine=vec3(0.0);
+  if(playerskin>.5){
+    float kind=materialparams.x;  // donorplayers.cpp: .03 print, .06 cloth, .10 skin, .14 hair, .18 boots, .22 eyes
+    bool cloth=kind<.08||frag_glove.x>.5,skin=!cloth&&kind<.12,hair=kind>.12&&kind<.16,boot=kind>.16&&kind<.20;
+    float open=1.0-clamp(frag_texcoord.z,0.0,1.0);  // baked: how much of the sky the body leaves free here
+    if(cloth&&playerdetail.x>0.0&&frag_glove.x<.5){
+      vec3 fold=ufgFolds();
+      if(kind>.045){
+        vec3 knit=ufgMesh();
+        fold.xy+=knit.xy;base.rgb*=1.0+knit.z*.34;
+      }
+      vec3 g=(frag_tangent*fold.x+frag_bitangent*fold.y)*playerdetail.x;
+      normal=normalize(normal-(g-normal*dot(g,normal)));
+      open*=mix(1.0,fold.z,playerdetail.x);
     }
+    vec3 toEye=-normalize(frag_position.xyz*mat3(viewMatrix));
+    float ndl=dot(normal,UFG_SUN),nv=clamp(dot(normal,toEye),.02,1.0);
+    float shade=ufgSelfShadow(frag_world_position,normalize(frag_normal))*mix(.55,1.0,open);
+    vec3 key,shaded=vec3(shade);
+    if(skin){
+      // Under the skin the light wanders, the red one farthest: no hard edge between light and shade,
+      // and a warm one.
+      vec3 w=vec3(.46,.27,.20);
+      key=clamp((vec3(ndl)+w)/(1.0+w),0.0,1.0);
+      shaded=vec3(shade*(1.0+.55*(1.0-shade)),shade*(1.0+.08*(1.0-shade)),shade);
+      float luma=dot(base.rgb,vec3(.2126,.7152,.0722)),fair=smoothstep(1.06,1.25,base.r/max(base.b,.001));
+      // no skin throws back more than about half of the light: the fair ones were chalk
+      base.rgb=mix(base.rgb,mix(vec3(luma),base.rgb,1.0+.30*smoothstep(.22,.55,luma))/(1.0+max(luma-.24,0.0)*1.30),fair);
+    }else key=vec3(clamp((ndl+.25)/1.25,0.0,1.0));
+    key*=key*(3.0-2.0*key);
+    float up=normal.z*.5+.5,low=mix(.80,1.03,smoothstep(.0,1.10,frag_local_height));
+    float bank=evening>.5?clamp(dot(normal,UFG_BANK)*.75+.25,0.0,1.0):0.0;
+    playerLit=vec3(mix(.42,.575,up)*open)+key*shaded*(evening>.5?.59:.655)+vec3(.15*bank*open);
+    playerLit*=low;
+    float sun=key.g*shade;
+    vec3 tint=mix(vec3(.90,1.0,.88),vec3(1.0,1.0,1.04),up)*mix(vec3(.97,.99,1.04),vec3(1.03,1.0,.95),sun);
+    if(evening>.5)tint*=vec3(.94,.98,1.05);
+    float rim=1.0-nv,rim3=rim*rim*rim;
+    float edge=(.13*rim3*smoothstep(.2,1.0,frag_local_height)+(evening>.5?.11*rim*rim:0.0))*open;
+    if(cloth)edge+=.10*rim3*open;  // the nap of the cloth
+    float head=smoothstep(1.38,1.58,frag_local_height);
+    playerLit+=vec3(edge+.07*head*nv);
+    if(keylight>0.0){  // 2027.56: the lamp above the lens, a few metres deep
+      float near=1.0-smoothstep(6.0,17.0,length(frag_position.xyz));
+      float lamp=clamp(dot(normal,normalize(toEye+vec3(0.0,0.0,.55)))*.8+.2,0.0,1.0)*mix(.6,1.0,open);
+      float pale=dot(base.rgb,vec3(.2126,.7152,.0722));
+      playerLit+=vec3(keylight*near*lamp*mix(.30,.52,head)*(1.0-.62*smoothstep(.12,.62,pale)));
+      tint*=mix(vec3(1.0),vec3(1.05,1.0,.93),keylight*near*.8);
+    }
+    playerLit*=tint;
+    // What shines: damp skin, the smooth knit, hair along its strands, the leather of the boots.
+    float wet=clamp(rain,0.0,1.0),rough=skin?.60:cloth?.78:boot?.36:.20,f0=skin?.026:cloth?.030:.045;
+    rough=mix(rough,rough*.80,wet);
+    float gleam=0.0;
+    for(int i=0;i<2;i++){
+      vec3 l=i==0?UFG_SUN:UFG_BANK;
+      float power=i==0?shade*1.9:(evening>.5?1.2:.35)*open,nl=clamp(dot(normal,l),0.0,1.0);
+      if(nl<=0.0)continue;
+      vec3 h=normalize(l+toEye);
+      if(hair){
+        vec3 strand=normalize(cross(normal,frag_tangent)+normal*.12);
+        float t=dot(strand,h);
+        gleam+=pow(max(1.0-t*t,0.0),14.0)*.045*power*smoothstep(0.0,.5,nl)*clamp(dot(base.rgb,vec3(.3,.6,.1))*3.0,.03,.30);
+      }else gleam+=ufgGloss(clamp(dot(normal,h),0.0,1.0),nv,nl,clamp(dot(l,h),0.0,1.0),rough,f0)*power;
+    }
+    playerShine=vec3(1.0,.985,.95)*min(gleam,.9)*(cloth?.45:skin?.62*smoothstep(.012,.05,dot(base.rgb,vec3(.2126,.7152,.0722))):1.0);  // hair painted on the head stays dull
   }
   // Offline hemisphere AO on the two static concrete tribunes. Tagged spare
   // UV.z carries a neutral scalar; no dynamic crowd shadows or extra texture.
@@ -612,11 +692,7 @@ void main() {
   float facing2 = facing * facing;
   float facing4 = facing2 * facing2;
   float facing8 = facing4 * facing4;
-  // 2027.34: players no longer get the top-facing gloss (shoulders/heads read as plastic).
-  float gloss = pitchsurface > 0.5 ? 0.0015 : (playerskin > 0.5 ? 0.008 : 0.035);
-  // 2027.44: soaked kits and skin catch the light in the rain (a wet sheen on shoulders and
-  // folds), as on broadcasts of rainy matches.
-  if(playerskin>0.5)gloss=mix(gloss,0.05,clamp(rain,0.0,1.0));
+  float gloss = pitchsurface > 0.5 ? 0.0015 : 0.035;
   if(evening>.5){
     // Floodlights: the pitch is the brightest thing in the stadium, stands
     // and roofs fall into shade, a warm-white key with stronger player rims.
@@ -637,11 +713,6 @@ void main() {
     }else if(playerskin<=.5){
       light*=.62;
     }
-    if(playerskin>.5){
-      vec3 toEyeN=-normalize(frag_position.xyz*mat3(viewMatrix));
-      float rimN=1.0-max(dot(normal,toEyeN),0.0);
-      light+=.18*rimN*rimN;
-    }
   }
   // 2027 stadium shadow (as on the PC/GRF renderer, which casts the stands' shadow across the
   // turf): an analytic shadow of the main stand roof for the turf and the players, from a low
@@ -656,7 +727,8 @@ void main() {
     standShade=smoothstep(27.5,24.5,rise)*(1.0-smoothstep(58.0,66.0,along))*step(-48.0,wp.y);
     light*=1.0-.30*standShade;
   }
-  vec3 color = base.rgb * playerTint * (light + emission) + vec3(spec * gloss * facing8);
+  vec3 color = base.rgb * (light + emission) + vec3(spec * gloss * facing8);
+  if(playerskin>.5)color=base.rgb*playerLit+playerShine;
   if(standShade>0.0)color*=mix(vec3(1.0),vec3(.94,.97,1.05),standShade);  // cool sky fill in shade
   // Rain: wet turf is darker and more saturated with a soft sheen towards the light; the
   // whole scene loses some sun (overcast).

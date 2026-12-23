@@ -17,6 +17,7 @@
 #include "../../main.hpp"
 #include "../../utils.hpp"
 #include "../gameplaytuning.hpp"
+#include "../motionstats.hpp"
 #include "../match.hpp"
 #include "humanoid/humanoid_utils.hpp"
 #include "../team.hpp"
@@ -393,12 +394,19 @@ void Player::Process() {
     float distance = (posAfter - posBefore).GetLength();
     if (ufg::shotstats::Enabled() && match->IsInPlay() &&
         GetFormationEntry().role != e_PlayerRole_GK)
-      ufg::speedstats::Add(GetID(), distance * 100.0f, PlayerBase::GetStat("physical_velocity"));
+      {
+        ufg::speedstats::Add(GetID(), distance * 100.0f, PlayerBase::GetStat("physical_velocity"));
+        ufg::motionstats::Add(GetID(), posAfter, int(CastHumanoid()->GetCurrentFunctionType()));
+      }
     const float fatigueWorkload = GameplayTuning::GetFatigueWorkloadFactor(
         (posAfter - posBefore).GetLength() * 100.0f, GetMaxVelocity(), hasPossession);
     fatigueFactorInv -= distance * 0.00003f * (2.0f - GetStaminaStat()) * fatigueWorkload *
                         (1.0f / match->GetMatchDurationFactor());
     fatigueFactorInv = clamp(fatigueFactorInv, 0.01f, 1.0f);
+    if (match->IsInPlay())
+      breath.Run(distance * 100.0f, GetMaxVelocity(), GetStaminaStat(), .01f);
+    else
+      breath.Run(0.0f, 1.0f, GetStaminaStat(), .01f);
     // 2026.21.3: knocks from tackles/collisions wear off (a slide-tackle knock
     // of 0.3 = -7.5% top speed clears in ~30 s of real play).
     if (injuryLevel > 0.0f)

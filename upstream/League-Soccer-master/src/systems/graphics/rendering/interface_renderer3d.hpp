@@ -211,6 +211,9 @@ public:
                                   e_RenderMode renderMode = e_RenderMode_Full) = 0;
   // 2027.34 phone: sun shadows of the players drawn in the last full RenderVertexBuffer.
   virtual void RenderMobilePlanarShadows() {}
+  // 2027.59 phone: the shadows a player throws on himself, before the picture is begun.
+  virtual void RenderMobileSelfShadows(const std::deque<VertexBufferQueueEntry>&, const Matrix4&,
+                                       const Matrix4&) {}
   virtual void RenderAABB(std::list<VertexBufferQueueEntry>& vertexBufferQueue) = 0;
   virtual void RenderAABB(std::list<LightQueueEntry>& lightQueue) = 0;
 

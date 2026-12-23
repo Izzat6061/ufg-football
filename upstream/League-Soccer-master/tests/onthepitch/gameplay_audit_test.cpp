@@ -501,9 +501,34 @@ static float TimeTo90(float stat) {
   return t;
 }
 TEST(SprintModelTest, RealisticAndRatingDependent) {
-  EXPECT_NEAR(TimeTo90(.5f), .74f, .08f);
+  EXPECT_NEAR(TimeTo90(.5f), .97f, .08f);
   EXPECT_LT(TimeTo90(.9f), TimeTo90(.5f) * .85f);
   EXPECT_GT(TimeTo90(.3f), TimeTo90(.5f));
+}
+// 2027.59: a body has a limit; the agile hold a sharper turn.
+TEST(SprintModelTest, GripIsHuman) {
+  EXPECT_GT(ufg::GripLimit(.9f), ufg::GripLimit(.3f));
+  EXPECT_GT(ufg::GripLimit(0.f), 10.f);
+  EXPECT_LT(ufg::GripLimit(1.f), 17.f);
+}
+TEST(SprintModelTest, BreathIsSpentInASprintAndComesBack) {
+  ufg::SprintBreath breath;
+  const auto run = [&](float speed, float stamina, float seconds) {
+    for (int i = 0; i < int(seconds * 100.f); i++)
+      breath.Run(speed, 8.f, stamina, .01f);
+  };
+  run(7.8f, .6f, 3.f);
+  EXPECT_FLOAT_EQ(breath.Pace(), 1.f);  // a normal burst costs nothing
+  run(7.8f, .6f, 7.f);
+  EXPECT_NEAR(breath.Pace(), .94f, .001f);  // out of breath, not on his knees
+  run(6.2f, .6f, 5.f);
+  EXPECT_NEAR(breath.Pace(), .94f, .001f);  // still running hard: nothing comes back
+  run(3.f, .6f, 5.f);
+  EXPECT_GT(breath.Pace(), .99f);
+  ufg::SprintBreath strong = breath = ufg::SprintBreath(), weak;
+  for (int i = 0; i < 600; i++)
+    strong.Run(7.8f, 8.f, .95f, .01f), weak.Run(7.8f, 8.f, .2f, .01f);
+  EXPECT_GT(strong.left, weak.left);
 }
 
 }  // namespace

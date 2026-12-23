@@ -1,6 +1,7 @@
 // UFG_MODIFIED_NOTICE: Modified for UFG Football Android, 2026-10-16; see MODIFICATIONS.md and NOTICE-UFG.md.
 #include "donorplayers.hpp"
 #include "donorformat.hpp"
+#include "donorocclusion.hpp"
 #include "donorkit.hpp"
 #include "squadbody.hpp"
 #include "data/donorcatalog.hpp"
@@ -44,26 +45,55 @@ std::string ReadBinary(const std::string& filename) {
     throw std::runtime_error("Incomplete donor model read");
   return bytes;
 }
+// 2027.59 what a part is made of, for the player shader (mobile.frag, materialparams.x): print .03, cloth .06,
+// skin .10, hair .14, boots .18, eyes .22 - told by its picture and where on the body it is.
+template <class Part>
+float DonorSurface(const Part& part) {
+  const std::string& name = part.texture;
+  if (name.find("ufg_numbers") != std::string::npos)
+    return .03f;  // printed on the shirt: its folds, but no holes
+  if (name.find("_kit_") != std::string::npos ||
+      name.find("_clubkit_") != std::string::npos)
+    return .06f;
+  float low = 9.f, high = -9.f;
+  for (const auto& v : part.vertices) {
+    low = std::min(low, v.data[2]);
+    high = std::max(high, v.data[2]);
+  }
+  if (high < .2f)
+    return .18f;
+  if (low > 1.70f && high < 1.80f)
+    return .22f;
+  return low > 1.55f ? .14f : .10f;
+}
 Vector3 V(const DonorVertex& vertex, int at) {
   return Vector3(vertex.data[at], vertex.data[at + 1], vertex.data[at + 2]);
 }
-void Build(const DonorAsset& source, GeometryData* geometry) {
+void Build(DonorAsset source, const std::vector<std::vector<uint8_t>>& shade, GeometryData* geometry) {
   // 2027.19: parts that share a texture are one draw (football_player came as 9 parts over 4
   // textures; every part is a separate skinned draw call with its own bone upload).
   DonorAsset asset;
-  for (const auto& part : source.parts) {
+  // The number of a vertex in `shades`, kept through the merging below.
+  std::vector<std::vector<uint8_t>> shades;
+  for (size_t p = 0; p < source.parts.size(); p++) {
+    const auto& part = source.parts[p];
+    const auto dark = p < shade.size() ? shade[p] : std::vector<uint8_t>(part.vertices.size(), 0);
     auto same = std::find_if(asset.parts.begin(), asset.parts.end(),
                              [&](const auto& p) { return p.texture == part.texture; });
     if (same == asset.parts.end()) {
       asset.parts.push_back(part);
+      shades.push_back(dark);
       continue;
     }
     const auto base = static_cast<decltype(same->indices)::value_type>(same->vertices.size());
     same->vertices.insert(same->vertices.end(), part.vertices.begin(), part.vertices.end());
     for (auto index : part.indices)
       same->indices.push_back(index + base);
+    auto& all = shades[size_t(same - asset.parts.begin())];
+    all.insert(all.end(), dark.begin(), dark.end());
   }
-  for (const auto& part : asset.parts) {
+  for (size_t p = 0; p < asset.parts.size(); p++) {
+    const auto& part = asset.parts[p];
     const size_t points = part.indices.size(), stream = points * 3;
     float* mesh = new float[stream * 5];
     for (size_t t = 0; t < points; t += 3) {
@@ -89,7 +119,7 @@ void Build(const DonorAsset& source, GeometryData* geometry) {
         std::memcpy(mesh + stream + at, v.data.data() + 3, 12);
         mesh[stream * 2 + at] = v.data[6];
         mesh[stream * 2 + at + 1] = v.data[7];
-        mesh[stream * 2 + at + 2] = 0;
+        mesh[stream * 2 + at + 2] = shades[p][part.indices[t + corner]] / 255.f;  // mobile.frag: open
         std::memcpy(mesh + stream * 3 + at, tangent.coords, 12);
         std::memcpy(mesh + stream * 4 + at, bitangent.coords, 12);
       }
@@ -98,7 +128,7 @@ void Build(const DonorAsset& source, GeometryData* geometry) {
     material.diffuseTexture = ResourceManagerPool::GetInstance()
                                   .GetManager<Surface>(e_ResourceType_Surface)
                                   ->Fetch(part.texture, true, true);
-    material.shininess = .10f;
+    material.shininess = DonorSurface(part);
     material.specular_amount = .003f;
     material.self_illumination = Vector3(0);
     geometry->AddTriangleMesh(material, mesh, int(stream * 5), {});
@@ -458,7 +488,13 @@ bool AttachDonorModel(const std::string& model, int instanceID, Geometry* geomet
     auto original = manager->Fetch(filename, false, exists, true);
     if (!exists) {
       const auto asset = ParseDonorAsset(ReadBinary(filename));
-      Build(asset, original->GetResource());
+      std::vector<std::vector<uint8_t>> shade;
+      const std::string shadeFile = "media/objects/players/donor/" + model + ".ao";
+      if (SDL_RWops* probe = SDL_RWFromFile(shadeFile.c_str(), "rb")) {
+        SDL_RWclose(probe);
+        shade = ParseDonorOcclusion(ReadBinary(shadeFile), asset);
+      }
+      Build(asset, shade, original->GetResource());
       cachedRigs[model] = asset.rig;
       auto& map = cachedWeights[model];
       for (const auto& w : asset.weights)

@@ -1397,7 +1397,8 @@ Player* AI_GetBestSwitchTargetPlayer(Match* match, Team* team, const Vector3& de
 void AI_GetAutoPass(e_FunctionType passType, const Vector3& vector, Vector3& resultingDirection,
                     float& resultingPower) {
   float heightOffset = 0.11f;
-  float powerFactor = 1.8f;  // 1.6f
+  // 2027.59: 1.8 before the ball rolled freely; the same ball is as long on its way with less.
+  float powerFactor = 1.6f;
   float distanceExp = 1.4f;
   if (passType == e_FunctionType_HighPass) {
     heightOffset = 0.45f - NormalizedClamp(vector.GetLength(), 0.0f, 60.0f) * 0.15f;  // 0.37f;

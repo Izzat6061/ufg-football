@@ -409,6 +409,10 @@ Vector3 GetBallControlVector(Ball* ball, Player* player, const Vector3& nextStar
   // to get the ball to the planned position in timeToGo seconds, we need to do some pow() magic,
   // since the ball also slows down faster at higher ball velos
   float power = std::pow((toPlannedBall.GetLength() / divisor), 0.7f);
+  // 2027.59: the ball brakes less on its way to the next touch (ballphysics.hpp): the same half
+  // second takes it as far with 5 % less.
+  if (ball->Predict(0).coords[2] < .25f)
+    power *= .95f;
   Vector3 direction = toPlannedBall.GetNormalized(Vector3(0, -1, 0).GetRotated2D(nextBodyAngle));
 
   // SetYellowDebugPilon(nextStartPos);

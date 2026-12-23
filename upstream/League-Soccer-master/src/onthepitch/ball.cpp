@@ -20,13 +20,14 @@ constexpr float kBallVisualScale = .95f;
 #include "base/geometry/trianglemeshutils.hpp"
 
 Ball::Ball(Match* match) : match(match) {
-  bounce = 0.62f;         // 1 = full bounce, 0 = no bounce
-  linearBounce = 0.06f;   // bigger = more brake force
-  drag = 0.015f;          // previously 0.025f; // bigger = more
-  friction = 0.04f;       // bigger = more
-  linearFriction = 1.38f;  // PES 5/6 ground roll balance
-  gravity = -9.81f;
-  grassHeight = 0.025f;
+  const BallPhysicsConfig physics;
+  bounce = physics.bounce;
+  linearBounce = physics.linearBounce;
+  drag = physics.drag;
+  friction = physics.friction;
+  linearFriction = physics.linearFriction;
+  gravity = physics.gravity;
+  grassHeight = physics.grassHeight;
 
   // Weather defaults to calm and dry; a match/season can override it via config
   // or SetWeather() to bend balls in the wind and skid them on a wet pitch.
