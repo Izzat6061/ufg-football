@@ -77,6 +77,8 @@ protected:
 
   float TurnTempo() const;    // 2027.55: extra frames of a turning clip per 10 ms
   // 2027.55: strikes the ball at a point of the goal (strike.hpp); false: not such a shot.
+  // The ball as he expects it; only a goalkeeper's save differs from the prediction.
+  Vector3 ExpectedBall(unsigned int time_ms, e_FunctionType what) const;
   bool PlaceShot(Vector3& velocity, float offset, bool computer);
   Vector3 RollPass(const Vector3& target, float seconds, float speed, float curl);
   bool CarrierShieldsBall();  // 2027.55: the human dribbler keeps the ball from this opponent

@@ -129,6 +129,32 @@ public final class UFGGestureStateTest {
     check(s.mask() == 32, "chip modifier survives release");
     s.advance(1409);
     check(s.mask() == 0, "chip expires");
+    // 2027.60 the curled shot bends to the side the thumb is pulled to, and more the further it is.
+    for (int dx : new int[] {-1, 0, 1}) {
+      int bend = dx < 0 ? UFGGestureState.BEND_LEFT_FLAG : dx > 0 ? UFGGestureState.BEND_RIGHT_FLAG : 0;
+      s = swipe(UFGGestureState.SHOT, 0, 80);
+      check(s.curl() == 0 && s.mask() == 0, "the curled shot waits for the release");
+      s.move(1, 500 + dx * 60, 580, 100, 1050);
+      check(s.curl() == bend, "bend to the side of the thumb");
+      s.move(1, 500 + dx * 110, 620, 100, 1100);
+      check(s.curl() == (bend | (dx == 0 ? 0 : UFGGestureState.FULL_CURL_FLAG)), "pulled far: all his curl");
+      s.move(1, 500 + dx * 80, 640, 100, 1150);
+      check(s.curl() == (bend | UFGGestureState.FULL_CURL_FLAG), "far down as well");
+      s.up(1, 1250);
+      check(s.mask() == (130 | bend | UFGGestureState.FULL_CURL_FLAG), "the bend is sent with the shot");
+    }
+    s = swipe(UFGGestureState.SHOT, 80, 0);
+    s.move(1, 580, 575, 100, 1050);
+    check(!s.shotDragging() && s.curl() == UFGGestureState.BEND_RIGHT_FLAG, "from the cannon down into the curl");
+    s.move(1, 590, 560, 100, 1080);
+    check(!s.shotDragging(), "no flicker between them");
+    s.move(1, 600, 540, 100, 1100);
+    check(s.shotDragging() && s.power(1, 1100) < .6f, "and back into the cannon, charged anew");
+    s = swipe(UFGGestureState.SHOT, 0, 80);
+    s.move(1, 500, 510, 100, 1100);
+    check(s.curl() == -1, "back on the button the curl is given up");
+    s.up(1, 1200);
+    check(s.mask() == 2, "and an ordinary shot is sent");
     s = swipe(UFGGestureState.SHOT, 0, 80);
     s.up(1, 1250);
     check(s.mask() == 130, "curl shot modifier");

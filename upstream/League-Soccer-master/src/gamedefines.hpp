@@ -140,6 +140,8 @@ struct TouchInfo {
     mobileKickSeed = 0;
     mobileInputFlags = 0;
     mobileTargetValid = false;
+    shotBend = 0;
+    shotCurl = .6f;
   }
 
   Vector3 inputDirection;
@@ -160,6 +162,7 @@ struct TouchInfo {
   // 2026.21.12 aimed set piece: exact landing point chosen by the player.
   Vector3 mobileTarget;
   bool mobileTargetValid;
+  float shotBend, shotCurl;  // 2027.60, strike.hpp
 };
 
 enum e_StrictMovement { e_StrictMovement_False, e_StrictMovement_True, e_StrictMovement_Dynamic };

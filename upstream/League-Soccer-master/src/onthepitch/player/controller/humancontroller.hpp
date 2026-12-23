@@ -72,6 +72,9 @@ protected:
   int gauge_ms;
   float mobileActionCharge = 0.0f;
   unsigned int mobileActionFlags=0;
+  // 2027.60: chip or finesse as it was when the button was let go. The buttons were read at the
+  // kick, a quarter of a second later, when the pulse of the gesture was often over.
+  bool mobileChip=false,mobileFinesse=false;
   Vector3 mobileActionDirection;
   Player* mobilePassTarget = nullptr;
   Vector3 mobileActionStick,mobileActionBody;

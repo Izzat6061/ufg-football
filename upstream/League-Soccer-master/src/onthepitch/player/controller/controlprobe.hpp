@@ -85,7 +85,7 @@ public:
       struck = now;
     const bool shoot = now - start > 350 && now - start < 450;
     // The stick is in screen axes for the left-to-right team; y is mirrored by TouchGamepad.
-    touch->SubmitSnapshot(side, now - start < 900 ? -aim * side : 0.f, shoot ? (std::strchr(on, 'c') ? 2u | ufg::MobilePowerShotFlag : 2u) : 0u, true, charge);
+    touch->SubmitSnapshot(side, now - start < 900 ? -aim * side : 0.f, shoot ? (std::strchr(on, 'c') ? 2u | ufg::MobilePowerShotFlag : std::strchr(on, 'f') ? 2u | 128u | (std::strchr(on, 'l') ? ufg::MobileBendLeftFlag : std::strchr(on, 'r') ? ufg::MobileBendRightFlag : 0u) : 2u) : 0u, true, charge);
   }
 
 private:

@@ -305,3 +305,59 @@ TEST(Cannon, IsNoSaferThanAPlacedBall) {
   in.shotPower = .4f;  // who cannot strike a ball misses with it
   EXPECT_GT(PlanStrike(in).y, strong);
 }
+
+// 2027.60: the curled shot.
+TEST(CurledShotTest, BendsTheWayTheFootTurnsItAndTheThumbAsks) {
+  ufg::StrikeInput in;
+  in.finesse = true;
+  in.hold = .5f;
+  in.distance = 20.f;
+  in.finishing = .8f;
+  const float inside = ufg::PlanStrike(in).curl;
+  EXPECT_GT(inside, 45.f);  // right foot: to his left, seven turns a second and more
+  EXPECT_LT(inside, 65.f);
+  in.rightFoot = false;
+  EXPECT_FLOAT_EQ(ufg::PlanStrike(in).curl, -inside);
+  in.rightFoot = true;
+  in.bend = -1.f;
+  EXPECT_FLOAT_EQ(ufg::PlanStrike(in).curl, inside);
+  EXPECT_FALSE(ufg::OutsideOfTheFoot(in));
+  const float spread = ufg::StrikeSpread(in);
+  in.bend = 1.f;  // to his right with the right foot: the outside of it
+  EXPECT_TRUE(ufg::OutsideOfTheFoot(in));
+  EXPECT_LT(ufg::PlanStrike(in).curl, -25.f);
+  EXPECT_GT(ufg::PlanStrike(in).curl, -inside);
+  EXPECT_GT(ufg::StrikeSpread(in), spread);
+  in.bend = 0.f;
+  in.curl = 1.f;
+  EXPECT_GT(ufg::PlanStrike(in).curl, inside);
+  in.curl = .6f;
+  in.aimY = 2.8f;
+  EXPECT_GT(ufg::PlanStrike(in).y, 2.9f);  // for the inside of the post
+  EXPECT_LE(ufg::PlanStrike(in).y, 3.45f);
+}
+
+TEST(CurledShotTest, WeakFootIsSlowerAndLessSure) {
+  ufg::StrikeInput in;
+  in.hold = .6f;
+  const float speed = ufg::PlanStrike(in).speed, spread = ufg::StrikeSpread(in);
+  in.ownFoot = false;
+  EXPECT_LT(ufg::PlanStrike(in).speed, speed);
+  EXPECT_GT(ufg::PlanStrike(in).speed, speed * .9f);
+  EXPECT_GT(ufg::StrikeSpread(in), spread * 1.2f);
+}
+
+TEST(CurledShotTest, KeeperReadsTheLineAtOnceAndTheBendLate) {
+  using blunted::Vector3;
+  const Vector3 now(0, 0, 0), soon(.27f, 0, 0), later(13.f, 1.5f, 1.f);
+  const Vector3 good = ufg::KeeperReadsBend(now, soon, later, 1.f);
+  const Vector3 slow = ufg::KeeperReadsBend(now, soon, later, 0.f);
+  EXPECT_NEAR(good.coords[0], 13.f, 1e-4f);
+  EXPECT_FLOAT_EQ(good.coords[2], 1.f);
+  EXPECT_GT(good.coords[1], slow.coords[1]);
+  EXPECT_LT(good.coords[1], 1.5f);
+  EXPECT_GT(slow.coords[1], 0.f);
+  // A straight ball and a slow one are where they are.
+  EXPECT_FLOAT_EQ(ufg::KeeperReadsBend(now, soon, Vector3(13, 0, 1), 0.f).coords[1], 0.f);
+  EXPECT_FLOAT_EQ(ufg::KeeperReadsBend(now, Vector3(.1f, 0, 0), later, 0.f).coords[1], 1.5f);
+}

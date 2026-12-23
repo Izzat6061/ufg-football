@@ -1453,6 +1453,14 @@ void ElizaController::GetOnTheBallCommands(std::vector<PlayerCommand>& commandQu
       const float minPwr = 0.58f + goalDist * 0.22f;
       const float maxPwr = 0.78f + goalDist * 0.20f;
       command.touchInfo.desiredPower = clamp(random(minPwr, maxPwr), 0.55f, 0.98f);
+      // 2027.60: a good finisher with a little time curls it round the keeper.
+      const float finishing = player->GetStat("technical_shot");
+      const float away = (Vector3(pitchHalfW * -team->GetSide(), 0, 0) - player->GetPosition()).Get2D().GetLength();
+      if (away > 12.f && away < 25.f && finishing > .6f && CastPlayer()->GetClosestOpponentDistance() > 1.3f &&
+          random(0.f, 1.f) < (finishing - .5f) * aiDiff) {
+        command.modifier |= e_PlayerCommandModifier_Finesse;
+        command.touchInfo.shotCurl = random(.3f, 1.f);
+      }
       // A clear shooting chance outranks the pass queued above: the queue is
       // executed first-applicable, so appending made the CPU almost always pass.
       // 2027.6: inside the box (17 m) a decided shot always goes first - with more team-mates

@@ -17,7 +17,7 @@ final class UFGGestureState {
     boolean loft;
     // 2027.39 shot drag: how far the finger is pulled sideways from where it pressed, and the
     // button radius it is measured in.
-    float dragX, dragRadius;
+    float dragX, dragY, dragRadius;
     long pulledAt;  // when the pull began (2027.56)
   }
   private final Finger[] fingers = new Finger[32];
@@ -68,6 +68,28 @@ final class UFGGestureState {
   private static float shotCharge(Finger f, long now) {
     return f.mode == 3 ? cannonCharge(f.dragX, f.dragRadius, now - f.pulledAt)
                        : shotCharge(Math.max(0, now - f.downAt));
+  }
+  // 2027.60 the curled shot: "Удар" pulled down. Straight down the ball bends the way the inside of
+  // his foot turns it; down and to a side it bends to that side, as the shooter sees it (the side of
+  // his weaker technique is the outside of the foot). Pulled further he gives it all his curl.
+  static final int BEND_LEFT_FLAG = THROUGH_FLAG, BEND_RIGHT_FLAG = DRIVEN_FLAG,
+                   FULL_CURL_FLAG = LOFT_FLAG;
+  static final float BEND_START = .40f, FULL_CURL = 1.35f;
+  private static int bendFlags(Finger f) {
+    if (f.dragRadius <= 0)
+      return 0;
+    float x = f.dragX / f.dragRadius, y = f.dragY / f.dragRadius;
+    int side = Math.abs(x) > BEND_START && Math.abs(x) > .45f * y
+        ? (x < 0 ? BEND_LEFT_FLAG : BEND_RIGHT_FLAG)
+        : 0;
+    return side | (Math.hypot(x, y) > FULL_CURL ? FULL_CURL_FLAG : 0);
+  }
+  /** The flags of the curled shot under the thumb, -1 when there is none. */
+  int curl() {
+    for (Finger f : fingers)
+      if (f.id != -1 && f.action == SHOT && f.mode == 2)
+        return bendFlags(f);
+    return -1;
   }
   /** True while the shot button is pulled to the side: a cannon is being charged. */
   boolean shotDragging() {
@@ -138,7 +160,7 @@ final class UFGGestureState {
         f.mode = 0;
         f.loft = false;
         f.downAt = now;
-        f.dragX = f.dragRadius = 0;
+        f.dragX = f.dragY = f.dragRadius = 0;
         f.mask = attack(action) ? 0 : MASK[action];
         if (action == STICK) {
           stick = id;
@@ -219,15 +241,28 @@ final class UFGGestureState {
     } else {
       if (f.action == SHOT) {
         f.dragX = px - f.x;
+        f.dragY = py - f.y;
         f.dragRadius = radius;
-        if (f.mode == 3 && Math.abs(f.dragX) < radius * SHOT_DRAG_BACK)
+        // Back on the button: an ordinary shot again (2027.60: from the chip and the curl as well).
+        if ((f.mode == 1 || f.mode == 2) && Math.hypot(f.dragX, f.dragY) < radius * SHOT_DRAG_BACK)
           f.mode = 0;
+        if (f.mode == 3 && Math.max(Math.abs(f.dragX), f.dragY) < radius * SHOT_DRAG_BACK)
+          f.mode = 0;
+        // The cannon and the curled shot lie next to each other: the thumb may slide from one to the
+        // other, with a gap between them so that it does not flicker.
+        if (f.mode == 3 && f.dragY > .8f * Math.abs(f.dragX) && f.dragY > radius * SHOT_DRAG_START)
+          f.mode = 2;
+        else if (f.mode == 2 && Math.abs(f.dragX) > 1.8f * Math.abs(f.dragY)
+            && Math.abs(f.dragX) > radius * SHOT_DRAG_START) {
+          f.mode = 3;
+          f.pulledAt = now;
+        }
       }
       if (f.mode != 0)
         return;
       float dx = px - f.x, dy = py - f.y;
       if (Math.max(Math.abs(dx), Math.abs(dy)) > radius * (quickPass(f.action) ? .65f : .42f)) {
-        f.mode = Math.abs(dx) > Math.abs(dy) ? 3 : (dy < 0 ? 1 : 2);
+        f.mode = Math.abs(dx) > Math.abs(dy) * (f.action == SHOT && dy > 0 ? 1.25f : 1) ? 3 : (dy < 0 ? 1 : 2);
         f.pulledAt = now;
         if (quickPass(f.action))
           f.loft = f.mode == 1 || f.mode == 2 || f.mode == 3 && dx > 0;
@@ -257,7 +292,7 @@ final class UFGGestureState {
         if (f.mode == 1)
           modifier = 32;
         else if (f.mode == 2)
-          modifier = 128;
+          modifier = 128 | bendFlags(f);
         else if (f.mode == 3)
           modifier = CANNON_FLAG;
       } else if (quickPass(f.action)) {

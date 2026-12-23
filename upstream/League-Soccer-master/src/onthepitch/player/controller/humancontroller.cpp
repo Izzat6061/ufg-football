@@ -283,11 +283,17 @@ void HumanController::RequestCommand(PlayerCommandQueue& commandQueue) {
             inputVelocityFloat;  // this is so we can use sprint/dribble buttons as shot modifiers
 
         // Classic PES 5/6 Chip Shot: L1 + Shoot
-        if (hid->GetButton(e_ButtonFunction_Switch)) {
+        if (mobileAction ? mobileChip : hid->GetButton(e_ButtonFunction_Switch)) {
           command.modifier |= e_PlayerCommandModifier_Chip;
-        } else if (hid->GetButton(e_ButtonFunction_Dribble)) {
+        } else if (mobileAction ? mobileFinesse : hid->GetButton(e_ButtonFunction_Dribble)) {
           // Controlled shot: chip takes precedence when both modifiers are held.
           command.modifier |= e_PlayerCommandModifier_Finesse;
+          if (mobileAction) {
+            command.touchInfo.shotBend = mobileActionFlags & ufg::MobileBendLeftFlag    ? -1.f
+                                         : mobileActionFlags & ufg::MobileBendRightFlag ? 1.f
+                                                                                        : 0.f;
+            command.touchInfo.shotCurl = mobileActionFlags & ufg::MobileFullCurlFlag ? 1.f : .5f;
+          }
         }
 
         command.touchInfo.inputDirection = inputDirection;
@@ -882,6 +888,8 @@ void HumanController::Process() {
       mobileActionCharge = static_cast<TouchGamepad*>(hid)->GetActionCharge();
       mobileActionFlags = static_cast<TouchGamepad*>(hid)->GetActionFlags();
 #endif
+      mobileChip = hid->GetButton(e_ButtonFunction_Switch);
+      mobileFinesse = hid->GetButton(e_ButtonFunction_Dribble);
       float velocity;
       _GetHidInput(mobileActionDirection, velocity);
       mobileActionStick=hid->GetDirection().Get2D();

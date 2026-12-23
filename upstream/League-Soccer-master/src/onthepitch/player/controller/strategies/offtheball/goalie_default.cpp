@@ -1,3 +1,4 @@
+#include "../../../../strike.hpp"
 #include "goalie_default.hpp"
 
 #include "../../../../../main.hpp"
@@ -369,8 +370,10 @@ void GoalieDefaultStrategy::CalculateIfBallIsBoundForGoal(const MentalImage* men
             fabs(xTravel) > 0.0001f
                 ? clamp((goalLineX - previousPosition.coords[0]) / xTravel, 0.0f, 1.0f)
                 : 1.0f;
-        const Vector3 goalLinePosition =
-            previousPosition + (predictedPosition - previousPosition) * crossingBias;
+        const Vector3 goalLinePosition = ufg::KeeperReadsBend(
+            match->GetBall()->Predict(0), match->GetBall()->Predict(10),
+            previousPosition + (predictedPosition - previousPosition) * crossingBias,
+            player->GetStat("physical_reaction"));
         intersect = GameplayTuning::IsGoalMouthThreat(goalLinePosition.coords[1],
                                                       goalLinePosition.coords[2], goalHalfWidth,
                                                       goalHeight, panic);

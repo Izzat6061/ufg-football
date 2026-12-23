@@ -234,6 +234,21 @@ final class UFGControlScene {
     // from .88 back to 1 with a damped overshoot (a ball springing back)
     return 1 - .12f * (float) (Math.exp(-5 * t) * Math.cos(t * 9.5f));
   }
+  /** 2027.60: which way the ball will bend: both ways small and pale, the chosen one bright. */
+  private static void bend(UFGMobileScene.Surface s, float x, float y, float r, int flags, float weight) {
+    boolean full = (flags & UFGGestureState.FULL_CURL_FLAG) != 0;
+    for (int side = -1; side <= 1; side += 2) {
+      boolean on = (flags & (side < 0 ? UFGGestureState.BEND_LEFT_FLAG : UFGGestureState.BEND_RIGHT_FLAG)) != 0;
+      float size = r * (on ? full ? .86f : .70f : .50f), start = x + side * r * .10f;
+      int color = on ? 0xffffd66b : 0x90ffffff;
+      // A quarter of a circle: up from the button and away to the side.
+      float cx = start + side * size;
+      s.arcFrom(cx, y, size, side < 0 ? 0 : 180, side < 0 ? -78 : 78, color, weight * (on ? 3.4f : 2f));
+      float end = (float) Math.toRadians(side < 0 ? -78 : 258);
+      chevron(s, cx + (float) Math.cos(end) * size, y + (float) Math.sin(end) * size, r * .11f,
+          side < 0 ? 188 : -8, color, weight * (on ? 3.4f : 2f));
+    }
+  }
   static void draw(UFGMobileScene.Surface s, UFGControlLayout l, UFGGestureState state, float width,
       float height) {
     draw(s, l, state, width, height, false, false, 0);
@@ -337,6 +352,11 @@ final class UFGControlScene {
       String text = flick ? (clearance ? "Вынос" : "Навес") : (defending ? DEFENSE[i] : LABELS[i]);
       if (cannon)
         text = "Пушка";
+      int curl = !defending && down && action == UFGGestureState.SHOT ? state.curl() : -1;
+      if (curl >= 0)
+        text = "Закрутка";
+      else if (!defending && down && action == UFGGestureState.SHOT && state.mode(action) == 1)
+        text = "Парашют";
       if (tackle)
         text = "Отбор";
       float size = Math.min(u * .028f, r * .38f);  // 2027.11: bolder captions
@@ -361,6 +381,8 @@ final class UFGControlScene {
             Math.max(3, u * .0075f));
         if (cannon)
           cannonGauge(s, x, y - r0 * 1.62f, r0, u, shown);
+        if (curl >= 0)
+          bend(s, x, y - r0 * 1.32f, r0, curl, weight);
       }
     }
     // 2027.11 eFootball-style top-right buttons: light, translucent rounded tiles.

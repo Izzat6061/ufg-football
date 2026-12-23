@@ -1096,8 +1096,12 @@ void Humanoid::Process() {
         // save (CPU logs: about one shot in seven was caught). Better handling lowers the bar.
         const float atBody = (match->GetBall()->Predict(0).Get2D() - spatialState.position).GetLength();
         const float handling = clamp(CastPlayer()->GetStat("technical_ballcontrol"), 0.0f, 1.0f);
-        const float closeBlast = (shotSpdNow > 22.0f && atBody < 0.85f) ? 0.14f : 0.0f;
-        const float holdBar = (atBody < 0.65f ? 0.25f - 0.05f * handling : 0.44f) + closeBlast;
+        // 2027.60: a ball at his body is held up to some 90 km/h, a harder one is beaten away, and a
+        // wet one slips through the gloves more often. (One shot in sixteen was caught.)
+        const float hard = .13f * NormalizedClamp(shotSpdNow, 23.f, 33.f);
+        const float wetBall = .09f * match->GetBall()->GetWeatherWetness();
+        const float holdBar = .10f + .28f * NormalizedClamp(atBody, .45f, 1.05f) - .07f * handling +
+                              hard + wetBall + random(-.05f, .05f);
         if ((1.0f - veloDifficulty) * (1.0f - reactionDifficulty) < holdBar)
           canRetain = false;  // too hard!
         if (Verbose())
@@ -1395,6 +1399,14 @@ void Humanoid::ShowCannonAim() const {
 // 2027.55: whether the human with the ball at his feet keeps it when this opponent plays at it.
 // Every touch asks, whatever clip it comes with: the chance used to protect him only from the
 // "interfere" clip, but most balls were taken by a plain dribble touch or after a bump.
+Vector3 Humanoid::ExpectedBall(unsigned int time_ms, e_FunctionType what) const {
+  const Vector3 later = currentMentalImage->GetBallPrediction(time_ms);
+  if (what != e_FunctionType_Deflect || match->GetBallRetainer() || match->IsInSetPiece())
+    return later;
+  return ufg::KeeperReadsBend(match->GetBall()->Predict(0), match->GetBall()->Predict(10), later,
+                              player->GetStat("physical_reaction"));
+}
+
 bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   const auto& command = currentAnim->originatingCommand;
   const ShotStyle style =
@@ -1426,6 +1438,10 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   in.finishing = player->GetStat("technical_shot");
   in.shotPower = player->GetStat("physical_shotpower");
   in.finesse = style == ShotStyle::Finesse;
+  in.rightFoot = currentAnim->anim->GetVariable("touch_bodypart") != "left_foot";
+  in.ownFoot = in.rightFoot != player->GetPlayerData()->IsLeftFooted();
+  in.bend = command.touchInfo.shotBend;
+  in.curl = command.touchInfo.shotCurl;
   in.pressure = 1.f - NormalizedClamp(CastPlayer()->GetClosestOpponentDistance(), .7f, 2.2f);
   // Off balance: the ball is not where the clip meets it, or he runs away from the goal.
   const Vector3 run = spatialState.movement.Get2D();
@@ -1438,15 +1454,12 @@ bool Humanoid::PlaceShot(Vector3& velocity, float offset, bool computer) {
   in.errorY = bell() * (computer ? 1.45f : 1.f);
   in.errorZ = bell();
   const ufg::Strike strike = ufg::PlanStrike(in);
-  // The curl leaves the ball the way the clip strikes it: across the body.
-  const float body = spatialState.bodyDirectionVec.GetAngle2D(aim);
-  const float curl = strike.curl * (body < 0.f ? 1.f : -1.f);
-  const Vector3 spin(aim.coords[1] * strike.topspin, aim.coords[0] * strike.topspin, curl);
+  const Vector3 spin(aim.coords[1] * strike.topspin, aim.coords[0] * strike.topspin, strike.curl);
 
   float y = strike.y, z = strike.z;  // aimed at, corrected by where the ball really comes
   Vector3 best = velocity;
   bool good = false;
-  for (int i = 0; i < 6 && !good; i++) {
+  for (int i = 0; i < 8 && !good; i++) {
     const float t = along / std::max(8.f, strike.speed * .9f);
     const Vector3 flat(goalX - origin.coords[0], y - origin.coords[1], 0);
     best = (flat.GetNormalized(aim) +
@@ -3502,7 +3515,7 @@ signed int Humanoid::GetBestCheatableAnimID(
           animTouchFrame);  // already anim space so no: .GetRotated2D(-spatialState.angle);
 
       Vector3 ballPos, ballMovement;
-      ballPos = currentMentalImage->GetBallPrediction(touchTime_ms);
+      ballPos = ExpectedBall(touchTime_ms, functionType);
       ballMovement = (currentMentalImage->GetBallPrediction(touchTime_ms + 10) -
                       currentMentalImage->GetBallPrediction(touchTime_ms)) *
                      100.0f;
@@ -3761,7 +3774,7 @@ signed int Humanoid::GetBestCheatableAnimID(
   }
 
   if (found) {
-    touchPos_ret = currentMentalImage->GetBallPrediction((animTouchFrame_ret - entryFrame) * 10);
+    touchPos_ret = ExpectedBall((animTouchFrame_ret - entryFrame) * 10, functionType);
 
     fullActionSmuggle_ret = bestActionSmuggleVec2D.GetRotated2D(spatialState.angle);
     actionSmuggle_ret = fullActionSmuggle_ret;

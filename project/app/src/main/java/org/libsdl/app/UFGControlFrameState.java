@@ -13,6 +13,7 @@ final class UFGControlFrameState {
     long nextButtons = ((long) state.mask()) << 32;
     if (state.loft())
       nextButtons |= 1L << 30;
+    nextButtons ^= ((long) (state.curl() + 1)) << 15;  // the way of the curled shot
     for (int action = 0; action <= UFGGestureState.CLEAR; action++) {
       if (state.pressed(action))
         nextButtons |= 1L << (action * 3);
